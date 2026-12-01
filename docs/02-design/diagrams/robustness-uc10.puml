@@ -1,4 +1,4 @@
-@startuml UC-10 提交处方审核-鲁棒图
+@startuml robustness-uc10
 left to right direction
 actor 医生
 boundary "处方编辑页面" as UI

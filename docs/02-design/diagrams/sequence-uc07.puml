@@ -1,4 +1,4 @@
-@startuml UC-07 接诊与拒诊
+@startuml sequence-uc07
 actor 医生
 boundary "医生工作台接口" as DoctorWorklistController
 control "问诊订单服务" as ConsultationOrderAppService

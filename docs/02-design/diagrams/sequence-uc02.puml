@@ -1,4 +1,4 @@
-@startuml UC-02 账号维护
+@startuml sequence-uc02
 actor 管理员
 boundary "账号管理接口" as AccountController
 control "账号管理服务" as AccountAppService

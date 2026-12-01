@@ -1,4 +1,4 @@
-@startuml UC-15 结束问诊
+@startuml sequence-uc15
 actor 医生
 boundary "问诊订单接口" as ConsultationController
 control "问诊订单服务" as ConsultationOrderAppService

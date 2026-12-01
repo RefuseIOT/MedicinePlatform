@@ -1,4 +1,4 @@
-@startuml UC-11 审核通过
+@startuml sequence-uc11
 actor 药师
 boundary "审方接口" as ReviewController
 control "审方服务" as ReviewAppService

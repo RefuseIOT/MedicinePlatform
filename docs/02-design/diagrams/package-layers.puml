@@ -1,4 +1,4 @@
-@startuml 模块内四层结构
+@startuml package-layers
 skinparam packageStyle rectangle
 package "接口层" as I
 package "应用层" as A

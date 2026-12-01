@@ -1,4 +1,4 @@
-@startuml 处方聚合设计类图
+@startuml class-design-prescription
 hide empty members
 
 class "处方" as Prescription {

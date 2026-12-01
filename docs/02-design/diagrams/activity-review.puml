@@ -1,4 +1,4 @@
-@startuml 审方活动图
+@startuml activity-review
 start
 :读取待审核处方;
 if (审核通过?) then (是)

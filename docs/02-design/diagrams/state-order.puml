@@ -1,4 +1,4 @@
-@startuml 问诊订单状态图
+@startuml state-order
 hide empty description
 state "待支付" as PENDING_PAYMENT
 state "待接诊" as PENDING_ACCEPT

@@ -1,4 +1,4 @@
-@startuml UC-06 支付问诊费
+@startuml sequence-uc06
 actor 患者
 boundary "问诊订单接口" as ConsultationController
 control "支付确认服务" as PaymentAppService
@@ -14,7 +14,7 @@ else 密码正确
   PaymentAppService -> PaymentAppService : 校验待支付且未过期
   PaymentAppService -> OrderRepository : 按版本更新为待接诊
   alt 更新行数=0
-    PaymentAppService --> ConsultationController : 40903
+    PaymentAppService --> ConsultationController : 40902
   else 成功
     PaymentAppService --> ConsultationController : order summary
   end

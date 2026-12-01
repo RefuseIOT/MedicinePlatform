@@ -1,4 +1,4 @@
-@startuml 问诊订单聚合设计类图
+@startuml class-design-order
 hide empty members
 
 class "问诊订单" as ConsultationOrder {

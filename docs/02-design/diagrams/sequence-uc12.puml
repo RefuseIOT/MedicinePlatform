@@ -1,4 +1,4 @@
-@startuml UC-12 驳回处方
+@startuml sequence-uc12
 actor 药师
 boundary "审方接口" as ReviewController
 control "审方服务" as ReviewAppService

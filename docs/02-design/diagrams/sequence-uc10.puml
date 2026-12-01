@@ -1,4 +1,4 @@
-@startuml UC-10 提交处方审核
+@startuml sequence-uc10
 actor 医生
 boundary "处方接口" as PrescriptionController
 control "处方应用服务" as PrescriptionAppService
@@ -14,7 +14,7 @@ PrescriptionAppService -> PrescriptionStateMachine : 执行提交迁移
 PrescriptionStateMachine --> PrescriptionAppService : 目标状态为待审核
 PrescriptionAppService -> PrescriptionRepository : 按版本更新
 alt 更新冲突
-  PrescriptionAppService --> PrescriptionController : 40903
+  PrescriptionAppService --> PrescriptionController : 40902
 else 成功
   PrescriptionAppService -> FlowRecordRepository : 追加提交记录
   PrescriptionAppService --> PrescriptionController : prescription summary

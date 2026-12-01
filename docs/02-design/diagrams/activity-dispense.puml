@@ -1,4 +1,4 @@
-@startuml 核销处方活动图
+@startuml activity-dispense
 start
 :读取处方;
 if (状态为待核销?) then (是)

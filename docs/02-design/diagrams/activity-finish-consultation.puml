@@ -1,4 +1,4 @@
-@startuml 结束问诊活动图
+@startuml activity-finish-consultation
 start
 :读取本人问诊中订单;
 :查询订单关联处方;

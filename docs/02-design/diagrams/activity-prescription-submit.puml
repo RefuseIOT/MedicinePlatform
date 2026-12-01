@@ -1,4 +1,4 @@
-@startuml 提交处方活动图
+@startuml activity-prescription-submit
 start
 :读取处方聚合;
 :校验开方医生与可提交状态;
