@@ -1,0 +1,56 @@
+@startuml sequence-authorization
+title 图 6-3  归属越权拦截时序（患者 A 读取患者 B 的订单）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  sequenceMessageAlign left
+}
+
+autonumber
+
+actor "患者 A" as PA
+participant "JwtAuthenticationFilter" as F
+participant "OrderController" as C
+participant "ConsultationAppService" as S
+participant "OrderRepository" as R
+database "MySQL" as DB
+participant "GlobalExceptionHandler" as H
+
+PA -> F : GET /api/v1/orders/1002\nAuthorization: Bearer <token>
+F -> F : 解析 JWT，写入 SecurityContext\nCurrentUser(A, PATIENT)
+
+alt token 缺失 / 过期 / 非法
+  F --> PA : 401 UNAUTHORIZED
+else token 有效
+  F -> C : 继续过滤链
+  C -> C : @PreAuthorize(hasRole('PATIENT'))
+
+  alt 角色不符（如药师访问患者订单）
+    C --> PA : 403 FORBIDDEN
+  else 角色通过
+    C -> S : getOrder(orderId=1002, currentUser=A)
+    S -> R : findByIdAndPatientId(1002, A.userId)
+    R -> DB : SELECT ... WHERE id = ? AND patient_id = ?
+    DB --> R : 0 行（订单属于 B，或根本不存在）
+    R --> S : Optional.empty()
+    S -> H : throw ForbiddenException
+    H --> PA : 403\n{code:40301, message:"无权访问或资源不存在"}
+  end
+end
+
+note over R, DB
+  归属条件直接写进 SQL，不先 SELECT 全量再在内存比较；
+  患者 A 无法通过状态码或响应体区分
+  “订单属于他人”与“订单不存在”。
+end note
+
+note over S
+  写操作在同一入口继续做状态检查：
+  归属通过后交给处方状态机，非法迁移返回 409；
+  更新语句带 version，影响行数为 0 也返回 409。
+end note
+
+@enduml

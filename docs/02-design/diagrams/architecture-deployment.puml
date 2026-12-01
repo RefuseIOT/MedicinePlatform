@@ -1,0 +1,71 @@
+@startuml architecture-deployment
+title 图 2-4  系统物理架构部署图（开发环境 / Docker Compose 演示环境）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  nodesep 30
+  ranksep 40
+}
+
+actor "浏览器\nChrome / Edge" as BROWSER
+
+node "开发环境" as DEV #F8FAFC {
+  node "开发者电脑" as DEV_PC {
+    artifact "Vite 开发服务器\n:5173" as VITE
+    artifact "Spring Boot\n:8080" as DEV_APP
+    database "MySQL 8.0\n:3306" as DEV_DB
+  }
+}
+
+node "演示 / 验收环境：单台主机 + Docker Compose" as HOST #F5F3FF {
+  node "nginx 容器" as NGINX {
+    artifact "Vue dist 静态资源" as DIST
+    artifact "/api/v1 反向代理" as PROXY
+  }
+  node "backend 容器" as BACKEND {
+    component "Spring Boot 3.5\nJWT / 授权 / 状态机 / 审计\n@Scheduled 定时任务" as APP
+  }
+  database "mysql 容器\nMySQL 8.0 :3306" as MYSQL
+  folder "命名卷\nuploads（问诊图片）" as VOL_UP
+  folder "命名卷\nmysql-data" as VOL_DB
+}
+
+cloud "外部系统（本期不接入）" as EXT #F1F5F9 {
+  [真实支付通道] as PAY
+  [医保结算] as INSURANCE
+}
+
+BROWSER --> DIST : HTTP :80
+BROWSER --> VITE : 开发访问 :5173
+VITE --> DEV_APP : /api 代理
+DEV_APP --> DEV_DB : JDBC :3306
+DIST --> PROXY
+PROXY --> APP : :8080
+APP --> MYSQL : JDBC :3306
+MYSQL --> VOL_DB : 数据文件
+APP --> VOL_UP : 上传 / 读取
+APP ..> PAY : 本期不接入
+APP ..> INSURANCE : 本期不接入
+
+note bottom of MYSQL
+  演示环境只暴露 Nginx 的 80 端口；
+  MySQL 与 backend 仅在 Compose 内部网络可达，
+  数据库账号只授予业务库 DML 权限。
+end note
+
+note bottom of APP
+  JWT_SECRET、数据库口令由 .env 注入，不提交 Git；
+  后端无状态，但 @Scheduled 定时任务需单实例运行，
+  水平扩展时用开关只让一个实例执行。
+end note
+
+note bottom of DEV
+  开发环境不启 Nginx：Vite 把 /api 代理到 localhost:8080，
+  前后端同源，避免 CORS。
+end note
+
+@enduml

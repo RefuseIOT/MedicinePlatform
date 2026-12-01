@@ -1,0 +1,61 @@
+@startuml sequence-login
+title 图 6-2  登录认证时序（UC-01）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  sequenceMessageAlign left
+}
+
+autonumber
+
+actor "用户" as U
+participant "AuthController" as C
+participant "AuthAppService" as S
+participant "UserRepository" as R
+database "MySQL" as DB
+participant "BCryptPasswordEncoder" as B
+participant "JwtTokenProvider" as J
+participant "AuditPort" as A
+
+U -> C : POST /api/v1/auth/login\n{phone, password}
+C -> S : login(phone, password)
+S -> R : findByPhone(phone)
+R -> DB : SELECT ... FROM sys_user WHERE phone = ?
+DB --> R : 用户行 / 空
+R --> S : Optional<User>
+
+alt 用户不存在
+  S --> C : 401（统一提示：手机号或密码错误）
+else 密码错误（matches = false）
+  S -> B : matches(raw, hash)
+  B --> S : false
+  S --> C : 401（同上，不区分账号是否存在）
+else 密码正确但账号已停用
+  S -> B : matches(raw, hash)
+  B --> S : true
+  S --> C : 403（账号已停用，请联系管理员）
+else 校验通过
+  S -> B : matches(raw, hash)
+  B --> S : true
+  S -> J : generateToken(userId, role, name)
+  J --> S : JWT（HS256，2 小时，含 jti）
+  S -> A : record(LOGIN_SUCCESS, userId, ip)
+  A --> S : ok（失败不影响登录）
+  S --> C : LoginResult(token, expiresIn, user)
+  C --> U : 200 {token, expiresIn, user{id,name,role}}
+end
+
+note over S, B
+  密码只用于本次比对，不落库、不回显、不写日志；
+  失败提示统一，避免手机号枚举。
+end note
+
+note over J
+  Claims：sub=userId、role、name、iat、exp、jti。
+  注销由客户端丢弃 token；即时失效需 tokenVersion（本期限制）。
+end note
+
+@enduml
