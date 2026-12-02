@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS prescription (
     KEY idx_prescription_doctor_status (doctor_id, status),
     KEY idx_prescription_patient_created (patient_id, created_at),
     KEY idx_prescription_status_created (status, created_at),
+    KEY idx_prescription_status_submitted (status, submitted_at),
     KEY idx_prescription_status_valid (status, valid_until),
     CONSTRAINT fk_prescription_order FOREIGN KEY (order_id) REFERENCES consultation_order (id)
         ON DELETE RESTRICT ON UPDATE RESTRICT,

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS consultation_order (
     KEY idx_order_patient_created (patient_id, created_at),
     KEY idx_order_doctor_status (doctor_id, status, created_at),
     KEY idx_order_status_created (status, created_at),
+    KEY idx_order_status_paid (status, paid_at),
     CONSTRAINT fk_order_patient FOREIGN KEY (patient_id) REFERENCES sys_user (id)
         ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_order_doctor FOREIGN KEY (doctor_id) REFERENCES sys_user (id)
