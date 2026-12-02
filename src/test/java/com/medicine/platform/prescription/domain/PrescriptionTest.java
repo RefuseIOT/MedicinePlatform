@@ -259,6 +259,26 @@ class PrescriptionTest {
     }
 
     @Test
+    void dispenseAtExactlyValidUntilIsAllowed() {
+        Prescription prescription = pendingReview();
+        prescription.approve(9L, 1, NOW.plusHours(1));
+
+        prescription.dispense(9L, 2, prescription.getValidUntil());
+
+        assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+    }
+
+    @Test
+    void expireAtExactlyValidUntilIsRejected() {
+        Prescription prescription = pendingReview();
+        prescription.approve(9L, 1, NOW.plusHours(1));
+
+        BizException exception = catchThrowableOfType(
+                () -> prescription.expire(2, prescription.getValidUntil()), BizException.class);
+        assertCode(exception, 40901);
+    }
+
+    @Test
     void expireAfterValidityReturnsT9RecordWithSystemOperator() {
         Prescription prescription = pendingReview();
         prescription.approve(9L, 1, NOW.plusHours(1));

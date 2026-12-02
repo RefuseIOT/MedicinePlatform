@@ -53,6 +53,13 @@ class ConsultationOrderTest {
     }
 
     @Test
+    void payAtExactlyThirtyMinutesIsAllowed() {
+        ConsultationOrder order = order();
+        order.pay(1L, 0, NOW.plusMinutes(30));
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_ACCEPT);
+    }
+
+    @Test
     void payByAnotherPatientIsForbidden() {
         ConsultationOrder order = order();
         BizException exception = catchThrowableOfType(
@@ -85,6 +92,13 @@ class ConsultationOrderTest {
         BizException exception = catchThrowableOfType(
                 () -> order.accept(2L, 1, NOW.plusMinutes(5).plusHours(25)), BizException.class);
         assertCode(exception, 40901);
+    }
+
+    @Test
+    void acceptAtExactlyTwentyFourHoursIsAllowed() {
+        ConsultationOrder order = paid();
+        order.accept(2L, 1, NOW.plusMinutes(5).plusHours(24));
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
     }
 
     @Test
@@ -186,6 +200,23 @@ class ConsultationOrderTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(order.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
+    }
+
+    @Test
+    void systemCancelOnInConsultationIsRejected() {
+        ConsultationOrder order = inConsultation();
+        BizException exception = catchThrowableOfType(
+                () -> order.cancelBySystem("不应取消", 2, NOW.plusHours(30)), BizException.class);
+        assertCode(exception, 40901);
+    }
+
+    @Test
+    void systemCancelOnCompletedIsRejected() {
+        ConsultationOrder order = inConsultation();
+        order.finish(2L, true, false, 2, NOW.plusHours(2));
+        BizException exception = catchThrowableOfType(
+                () -> order.cancelBySystem("不应取消", 3, NOW.plusHours(30)), BizException.class);
+        assertCode(exception, 40901);
     }
 
     @Test
