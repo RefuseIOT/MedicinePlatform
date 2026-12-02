@@ -1,0 +1,26 @@
+# 后端配置模板
+# 使用方法：
+#   拷贝一份模板，重命名为 application-local.yml，在该文件中修改本机数据库配置
+
+# 在 src/main/resources/application.yml 中引用
+
+# 本机 MySQL 数据库配置
+mysql:
+  # 可用 SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD 临时覆盖
+  host: localhost
+  port: 3306
+  database: medicine
+  username: root
+  password: "root"
+
+# 本机后端监听端口
+server:
+  # 可用 SERVER_PORT 或启动参数 --server.port=... 临时覆盖
+  port: 8080
+
+# 数据源配置（不要改动）
+spring:
+  datasource:
+    url: jdbc:mysql://${mysql.host}:${mysql.port}/${mysql.database}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${mysql.username}
+    password: ${mysql.password}

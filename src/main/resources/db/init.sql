@@ -1,6 +1,9 @@
 -- 智慧医疗在线问诊与处方流转平台 · S0 数据库初始化脚本（identity 模块）
 -- 只建 sys_user 表；其余表按 Sprint 增量创建（见《系统设计规格说明书》§7.1）。
 -- 本脚本可重复执行。
+CREATE DATABASE IF NOT EXISTS medicine
+  DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE medicine;
 
 CREATE TABLE IF NOT EXISTS sys_user (
     id         BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',

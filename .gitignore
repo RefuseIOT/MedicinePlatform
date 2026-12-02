@@ -18,6 +18,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 #  环境与密钥 
+application-local.yml
 .env
 .env.*
 !.env.example
