@@ -1,0 +1,37 @@
+@startuml prescription-state
+!pragma layout smetana
+title 图 3-2 处方状态机（6 状态 / 9 迁移）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  StateBackgroundColor #FFFFFF
+  StateBorderColor #64748B
+}
+hide empty description
+
+state "待提交\nDRAFT" as DRAFT
+state "待审核\nPENDING_REVIEW" as PENDING_REVIEW
+state "已驳回\nREJECTED" as REJECTED
+state "待核销\nPENDING_DISPENSING" as PENDING_DISPENSING
+state "已核销\nDISPENSED" as DISPENSED
+state "已作废\nCANCELLED" as CANCELLED
+
+[*] --> DRAFT : 医生创建草稿
+DRAFT --> PENDING_REVIEW : T1 提交审核 / 医生
+PENDING_REVIEW --> DRAFT : T2 撤回 / 医生
+PENDING_REVIEW --> PENDING_DISPENSING : T3 审核通过 / 药师\n有效期 +3 天
+PENDING_REVIEW --> REJECTED : T4 审核驳回 / 药师\n理由 ≥10 字
+REJECTED --> PENDING_REVIEW : T5 修改后重提 / 医生
+REJECTED --> CANCELLED : T6 废弃处方 / 医生
+DRAFT --> CANCELLED : T7 作废草稿 / 医生
+PENDING_DISPENSING --> DISPENSED : T8 核销 / 药师\nnow ≤ 有效期
+PENDING_DISPENSING --> CANCELLED : T9 过期作废 / 系统\nnow > 有效期
+
+DISPENSED --> [*]
+CANCELLED --> [*]
+
+@enduml

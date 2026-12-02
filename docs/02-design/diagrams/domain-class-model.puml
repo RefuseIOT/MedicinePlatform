@@ -1,0 +1,294 @@
+@startuml domain-class-model
+!pragma layout smetana
+title 图 3-1 领域模型设计类图（聚合、状态机与端口）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 10
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  ClassBackgroundColor #FFFFFF
+  ClassBorderColor #94A3B8
+  PackageBorderColor #64748B
+  PackageBackgroundColor #F8FAFC
+}
+hide circle
+skinparam classAttributeIconSize 0
+
+package "consultation 问诊上下文" as consultation {
+  class "问诊订单\nConsultationOrder" as ConsultationOrder {
+    - id : Long
+    - orderNo : String
+    - patientId : Long
+    - doctorId : Long
+    - illnessDescription : String
+    - consultationFee : BigDecimal
+    - status : OrderStatus
+    - paidAt / acceptedAt / completedAt : LocalDateTime
+    - cancelReason : String
+    - refundStatus : RefundStatus
+    - noPrescription : boolean
+    - version : int
+    --
+    + create(orderNo, patientId, doctorId, desc, fee, now)$
+    + pay(patientId, expectedVersion, now)
+    + accept(doctorId, expectedVersion, now)
+    + reject(doctorId, reason, expectedVersion, now)
+    + cancelByPatient(patientId, reason, expectedVersion, now)
+    + cancelBySystem(reason, expectedVersion, now)
+    + finish(doctorId, noPrescription, hasPrescription, expectedVersion, now)
+  }
+
+  enum "订单状态\nOrderStatus" as OrderStatus {
+    PENDING_PAYMENT 待支付
+    PENDING_ACCEPT 待接诊
+    IN_CONSULTATION 问诊中
+    COMPLETED 已完成
+    CANCELLED 已取消
+  }
+
+  enum "退款状态\nRefundStatus" as RefundStatus {
+    NONE 无需退款
+    PENDING 待退款
+    REFUNDED 已退款
+  }
+
+  class "问诊消息\nConsultationMessage" as ConsultationMessage {
+    - id : Long
+    - orderId : Long
+    - senderId : Long
+    - messageType : MessageType
+    - content : String
+    - sentAt : LocalDateTime
+    --
+    + create(orderId, senderId, type, content, now)$
+  }
+
+  enum "消息类型\nMessageType" as MessageType {
+    TEXT 文本
+    IMAGE 图片
+  }
+
+  interface "订单仓储\nOrderRepository" as OrderRepository {
+    + findById(id) : Optional
+    + findByIdAndPatientId(id, patientId) : Optional
+    + findByIdAndDoctorId(id, doctorId) : Optional
+    + insert(order) : Long
+    + updateWithVersion(order, expectedVersion) : boolean
+    + findForTimeout(status, before, limit) : List
+  }
+
+  interface "消息仓储\nMessageRepository" as MessageRepository {
+    + append(message) : Long
+    + listByOrderId(orderId) : List
+  }
+
+  interface "处方可用性端口\nPrescriptionLookupPort" as PrescriptionLookupPort {
+    + hasPrescriptionForFinish(orderId) : boolean
+  }
+}
+
+package "prescription 处方上下文" as prescription {
+  class "处方\nPrescription" as Prescription {
+    - id : Long
+    - prescriptionNo : String
+    - orderId / doctorId / patientId : Long
+    - diagnosis : String
+    - status : PrescriptionStatus
+    - rejectReason / cancelReason : String
+    - submittedAt / validUntil / dispensedAt : LocalDateTime
+    - version : int
+    - items : List~PrescriptionItem~
+    --
+    + createDraft(no, orderId, doctorId, patientId, diagnosis, items, now)$
+    + updateDraft(doctorId, diagnosis, items, expectedVersion, now)
+    + submit(doctorId, allDrugsEnabled, expectedVersion, now) : PrescriptionFlowRecord
+    + withdraw(doctorId, expectedVersion, now) : PrescriptionFlowRecord
+    + approve(pharmacistId, expectedVersion, now) : PrescriptionFlowRecord
+    + reject(pharmacistId, reason, expectedVersion, now) : PrescriptionFlowRecord
+    + dispense(pharmacistId, expectedVersion, now) : PrescriptionFlowRecord
+    + discard(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
+    + abandon(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
+    + expire(expectedVersion, now) : PrescriptionFlowRecord
+    + totalAmount() : BigDecimal
+  }
+
+  class "处方明细\nPrescriptionItem" as PrescriptionItem {
+    - id : Long
+    - drugId : Long
+    - drugNameSnapshot : String
+    - specificationSnapshot : String
+    - unitPriceSnapshot : BigDecimal
+    - quantity : int
+    - dosage : String
+    - days : int
+    - sortNo : int
+    --
+    + create(...)$
+    + subtotal() : BigDecimal
+  }
+
+  class "处方流转记录\nPrescriptionFlowRecord" as PrescriptionFlowRecord {
+    + id : Long
+    + prescriptionId : Long
+    + action : PrescriptionAction
+    + fromStatus : PrescriptionStatus
+    + toStatus : PrescriptionStatus
+    + operatorId : Long
+    + reason : String
+    + createdAt : LocalDateTime
+  }
+
+  enum "处方状态\nPrescriptionStatus" as PrescriptionStatus {
+    DRAFT 待提交
+    PENDING_REVIEW 待审核
+    REJECTED 已驳回
+    PENDING_DISPENSING 待核销
+    DISPENSED 已核销
+    CANCELLED 已作废
+  }
+
+  enum "处方动作\nPrescriptionAction" as PrescriptionAction {
+    SUBMIT T1
+    WITHDRAW T2
+    APPROVE T3
+    REJECT T4
+    RESUBMIT T5
+    ABANDON T6
+    DISCARD T7
+    DISPENSE T8
+    EXPIRE T9
+  }
+
+  class "处方状态机\nPrescriptionStateMachine" as PrescriptionStateMachine <<utility>> {
+    + next(from, action) : PrescriptionStatus$
+    + canTransition(from, action) : boolean$
+    + actionsFrom(from) : Set$
+    + assertTransition(from, action)$
+  }
+
+  class "处方流转事件\nPrescriptionCirculatedEvent" as PrescriptionCirculatedEvent <<record>> {
+    + prescriptionId : Long
+    + orderId : Long
+    + patientId : Long
+    + doctorId : Long
+    + occurredAt : LocalDateTime
+  }
+
+  interface "处方仓储\nPrescriptionRepository" as PrescriptionRepository {
+    + findAggregateById(id) : Optional
+    + findAggregateByIdAndDoctorId(id, doctorId) : Optional
+    + findAggregateByIdAndPatientId(id, patientId) : Optional
+    + insert(prescription) : Long
+    + updateWithVersion(prescription, expectedVersion) : boolean
+    + findByStatus(status, limit) : List
+  }
+
+  interface "流转记录仓储\nPrescriptionFlowRecordRepository" as PrescriptionFlowRecordRepository {
+    + append(record) : Long
+    + listByPrescriptionId(prescriptionId) : List
+  }
+}
+
+package "catalog 基础数据上下文" as catalog {
+  class "医生档案\nDoctorProfile" as DoctorProfile {
+    - userId : Long
+    - departmentId : Long
+    - title / specialty : String
+    - consultationFee : BigDecimal
+    - introduction : String
+    - online : boolean
+    - version : int
+    --
+    + create(...)$
+    + updateProfile(...)
+    + changeOnlineStatus(online, expectedVersion, now)
+  }
+
+  class "药品\nDrug" as Drug {
+    - id : Long
+    - code / name / specification : String
+    - unitPrice : BigDecimal
+    - prescriptionRequired : boolean
+    - status : DrugStatus
+    - version : int
+    --
+    + create(...)$
+    + assertEnabled()
+    + changePrice(price, expectedVersion, now)
+    + updateCatalog(...)
+    + changeStatus(status, expectedVersion, now)
+  }
+
+  enum "药品状态\nDrugStatus" as DrugStatus {
+    ENABLED 启用
+    DISABLED 停用
+  }
+
+  interface "医生档案仓储\nDoctorProfileRepository" as DoctorProfileRepository {
+    + findByUserId(userId) : Optional
+    + findByDepartmentId(departmentId) : List
+    + insert(profile) : Long
+    + updateWithVersion(profile, expectedVersion) : boolean
+  }
+
+  interface "药品仓储\nDrugRepository" as DrugRepository {
+    + findById(id) : Optional
+    + findEnabledByIds(ids) : List
+    + insert(drug) : Long
+    + updateWithVersion(drug, expectedVersion) : boolean
+  }
+}
+
+package "common.audit 审计内核" as audit {
+  class "操作日志\nOperationLog" as OperationLog <<record>> {
+    + id : Long
+    + traceId : String
+    + operatorId : Long
+    + actorRole : String
+    + action : String
+    + targetType : String
+    + targetId : Long
+    + result : OperationResult
+    + clientIp / userAgent : String
+    + detail : String
+    + createdAt : LocalDateTime
+  }
+
+  enum "操作结果\nOperationResult" as OperationResult {
+    SUCCESS 成功
+    FAILURE 失败
+  }
+
+  interface "审计写入端口\nAuditPort" as AuditPort {
+    + record(log)
+  }
+
+  interface "日志查询端口\nOperationLogQueryPort" as OperationLogQueryPort {
+    + search(action, operatorId, from, to, limit) : List
+  }
+}
+
+Prescription "1" *-- "1..5" PrescriptionItem : 明细
+Prescription "1" o-- "0..*" PrescriptionFlowRecord : 时间线
+Prescription ..> PrescriptionStateMachine : 迁移白名单
+PrescriptionStateMachine ..> PrescriptionStatus
+PrescriptionStateMachine ..> PrescriptionAction
+Prescription ..> PrescriptionCirculatedEvent : 审核通过后发布
+ConsultationOrder "1" -- "0..*" ConsultationMessage : 订单消息
+ConsultationOrder ..> OrderStatus
+ConsultationOrder ..> RefundStatus
+ConsultationMessage ..> MessageType
+ConsultationOrder ..> PrescriptionLookupPort : 结束问诊前查询
+
+OrderRepository ..> ConsultationOrder
+MessageRepository ..> ConsultationMessage
+PrescriptionRepository ..> Prescription
+PrescriptionFlowRecordRepository ..> PrescriptionFlowRecord
+DrugRepository ..> Drug
+DoctorProfileRepository ..> DoctorProfile
+AuditPort ..> OperationLog
+OperationLogQueryPort ..> OperationLog
+
+@enduml

@@ -1,0 +1,174 @@
+@startuml database-er
+!pragma layout smetana
+title 图 2-24 数据库 ER 图（10 张表）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 10
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  EntityBackgroundColor #FFFFFF
+  EntityBorderColor #94A3B8
+}
+hide circle
+hide empty methods
+top to bottom direction
+
+entity "sys_user\n用户表" as sys_user {
+  * id : BIGINT <<PK>>
+  --
+  * phone : VARCHAR(20) <<UK>>
+  * password : VARCHAR(100)
+  * name : VARCHAR(50)
+  * role : VARCHAR(20)
+  * status : VARCHAR(20)
+  last_login_at : DATETIME(3)
+  * version : INT
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "department\n科室表" as department {
+  * id : BIGINT <<PK>>
+  --
+  * code : VARCHAR(30) <<UK>>
+  * name : VARCHAR(50) <<UK>>
+  * sort_no : INT
+  * status : VARCHAR(20)
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "doctor_profile\n医生档案表" as doctor_profile {
+  * user_id : BIGINT <<PK,FK>>
+  --
+  * department_id : BIGINT <<FK>>
+  * title : VARCHAR(50)
+  * specialty : VARCHAR(500)
+  * consultation_fee : DECIMAL(10,2)
+  introduction : VARCHAR(1000)
+  * online_status : TINYINT(1)
+  * version : INT
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "consultation_order\n问诊订单表" as consultation_order {
+  * id : BIGINT <<PK>>
+  --
+  * order_no : VARCHAR(32) <<UK>>
+  * patient_id : BIGINT <<FK>>
+  * doctor_id : BIGINT <<FK>>
+  * illness_description : VARCHAR(500)
+  * consultation_fee : DECIMAL(10,2)
+  * status : VARCHAR(32)
+  paid_at : DATETIME(3)
+  accepted_at : DATETIME(3)
+  completed_at : DATETIME(3)
+  cancel_reason : VARCHAR(255)
+  * refund_status : VARCHAR(20)
+  * no_prescription : TINYINT(1)
+  * version : INT
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "consultation_message\n问诊消息表" as consultation_message {
+  * id : BIGINT <<PK>>
+  --
+  * order_id : BIGINT <<FK>>
+  * sender_id : BIGINT <<FK>>
+  * message_type : VARCHAR(20)
+  * content : VARCHAR(2000)
+  * sent_at : DATETIME(3)
+}
+
+entity "drug\n药品表" as drug {
+  * id : BIGINT <<PK>>
+  --
+  * code : VARCHAR(50) <<UK>>
+  * name : VARCHAR(100)
+  * specification : VARCHAR(100)
+  * unit_price : DECIMAL(10,2)
+  * prescription_required : TINYINT(1)
+  * status : VARCHAR(20)
+  * version : INT
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "prescription\n处方表" as prescription {
+  * id : BIGINT <<PK>>
+  --
+  * prescription_no : VARCHAR(32) <<UK>>
+  * order_id : BIGINT <<FK>>
+  * doctor_id : BIGINT <<FK>>
+  * patient_id : BIGINT <<FK>>
+  * diagnosis : VARCHAR(500)
+  * status : VARCHAR(32)
+  reject_reason : VARCHAR(500)
+  cancel_reason : VARCHAR(255)
+  submitted_at : DATETIME(3)
+  valid_until : DATETIME(3)
+  dispensed_at : DATETIME(3)
+  * version : INT
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "prescription_item\n处方明细表" as prescription_item {
+  * id : BIGINT <<PK>>
+  --
+  * prescription_id : BIGINT <<FK>>
+  * drug_id : BIGINT <<FK>>
+  * drug_name_snapshot : VARCHAR(100)
+  * specification_snapshot : VARCHAR(100)
+  * unit_price_snapshot : DECIMAL(10,2)
+  * quantity : INT
+  * dosage : VARCHAR(255)
+  * days : INT
+  * sort_no : INT
+}
+
+entity "prescription_flow_record\n处方流转记录表" as prescription_flow_record {
+  * id : BIGINT <<PK>>
+  --
+  * prescription_id : BIGINT <<FK>>
+  * action : VARCHAR(32)
+  * from_status : VARCHAR(32)
+  * to_status : VARCHAR(32)
+  operator_id : BIGINT <<FK>>
+  reason : VARCHAR(500)
+  * created_at : DATETIME(3)
+}
+
+entity "operation_log\n操作日志表" as operation_log {
+  * id : BIGINT <<PK>>
+  --
+  trace_id : VARCHAR(36)
+  operator_id : BIGINT <<FK>>
+  * actor_role : VARCHAR(20)
+  * action : VARCHAR(50)
+  target_type : VARCHAR(30)
+  target_id : BIGINT
+  * result : VARCHAR(20)
+  client_ip : VARCHAR(45)
+  user_agent : VARCHAR(255)
+  detail : JSON
+  * created_at : DATETIME(3)
+}
+
+sys_user ||--o| doctor_profile : 1:0..1 医生扩展
+department ||--o{ doctor_profile : 1:0..* 科室医生
+sys_user ||--o{ consultation_order : 1:0..* 患者下单
+sys_user ||--o{ consultation_order : 1:0..* 医生接诊
+consultation_order ||--o{ consultation_message : 1:0..* 订单消息
+consultation_order ||--o{ prescription : 1:0..* 问诊处方
+prescription ||--|{ prescription_item : 1:1..5 处方明细
+drug ||--o{ prescription_item : 1:0..* 药品引用
+prescription ||--o{ prescription_flow_record : 1:0..* 状态时间线
+sys_user ||--o{ prescription_flow_record : 1:0..* 操作人
+sys_user ||--o{ operation_log : 1:0..* 操作审计
+
+@enduml

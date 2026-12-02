@@ -21,9 +21,13 @@ public class BizException extends RuntimeException {
     }
 
     public BizException(int code, String message) {
+        this(code, message, null);
+    }
+
+    public BizException(int code, String message, Object data) {
         super(message);
         this.code = code;
-        this.data = null;
+        this.data = data;
     }
 
     public int getCode() {
