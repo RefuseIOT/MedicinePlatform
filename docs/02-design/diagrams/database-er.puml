@@ -165,7 +165,7 @@ sys_user ||--o{ consultation_order : 1:0..* 患者下单
 sys_user ||--o{ consultation_order : 1:0..* 医生接诊
 consultation_order ||--o{ consultation_message : 1:0..* 订单消息
 consultation_order ||--o{ prescription : 1:0..* 问诊处方
-prescription ||--|{ prescription_item : 1:1..5 处方明细
+prescription ||--o{ prescription_item : 1:0..5 草稿可空，提交 1..5
 drug ||--o{ prescription_item : 1:0..* 药品引用
 prescription ||--o{ prescription_flow_record : 1:0..* 状态时间线
 sys_user ||--o{ prescription_flow_record : 1:0..* 操作人

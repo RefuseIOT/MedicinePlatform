@@ -1,5 +1,6 @@
 package com.medicine.platform.prescription.domain;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,7 +30,13 @@ public interface PrescriptionRepository {
     boolean updateWithVersion(Prescription prescription, int expectedVersion);
 
     /**
-     * 药师队列/过期扫描：按状态查询，按提交时间升序。
+     * 药师队列/管理查询：按状态查询，按提交时间升序。
      */
     List<Prescription> findByStatus(PrescriptionStatus status, int limit);
+
+    /**
+     * 过期扫描：查询 {@code PENDING_DISPENSING} 且 {@code valid_until < before} 的处方，
+     * 按 {@code valid_until} 升序。把时间条件下推到 SQL，避免先取一批再内存过滤导致漏单。
+     */
+    List<Prescription> findExpired(LocalDateTime before, int limit);
 }

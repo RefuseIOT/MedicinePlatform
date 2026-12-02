@@ -33,7 +33,7 @@ public class ConsultationMessage {
                                              String content, LocalDateTime now) {
         DomainAssert.positive(orderId, "订单");
         DomainAssert.positive(senderId, "发送人");
-        Objects.requireNonNull(messageType, "messageType");
+        DomainAssert.notNull(messageType, "消息类型不能为空");
         Objects.requireNonNull(now, "now");
 
         int maxLength = messageType == MessageType.TEXT ? TEXT_MAX_LENGTH : IMAGE_PATH_MAX_LENGTH;

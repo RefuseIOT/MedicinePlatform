@@ -96,6 +96,17 @@ class ConsultationOrderTest {
     }
 
     @Test
+    void acceptWithoutPaidAtIsRejected() {
+        ConsultationOrder order = ConsultationOrder.reconstitute(100L, "CO202612020001", 1L, 2L,
+                DESCRIPTION, new BigDecimal("49.00"), OrderStatus.PENDING_ACCEPT, null,
+                null, null, null, RefundStatus.NONE, false, 0, NOW, NOW);
+
+        BizException exception = catchThrowableOfType(
+                () -> order.accept(2L, 0, NOW.plusHours(1)), BizException.class);
+        assertCode(exception, 40901);
+    }
+
+    @Test
     void rejectRequiresReasonAndMarksRefundPending() {
         ConsultationOrder order = paid();
 
@@ -113,6 +124,28 @@ class ConsultationOrderTest {
         BizException exception = catchThrowableOfType(
                 () -> order.reject(2L, "不", 1, NOW.plusHours(1)), BizException.class);
         assertCode(exception, 40002);
+    }
+
+    @Test
+    void markRefundedCompletesPendingRefund() {
+        ConsultationOrder order = paid();
+        order.reject(2L, "病情需要线下检查，不适合线上问诊", 1, NOW.plusHours(1));
+
+        order.markRefunded(2, NOW.plusHours(2));
+
+        assertThat(order.getRefundStatus()).isEqualTo(RefundStatus.REFUNDED);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getVersion()).isEqualTo(3);
+    }
+
+    @Test
+    void markRefundedWithoutPendingRefundIsRejected() {
+        ConsultationOrder order = order();
+        order.cancelByPatient(1L, null, 0, NOW.plusMinutes(3));
+
+        BizException exception = catchThrowableOfType(
+                () -> order.markRefunded(1, NOW.plusMinutes(4)), BizException.class);
+        assertCode(exception, 40901);
     }
 
     @Test

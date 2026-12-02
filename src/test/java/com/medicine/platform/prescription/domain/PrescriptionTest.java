@@ -118,6 +118,7 @@ class PrescriptionTest {
 
         assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
         assertThat(prescription.getVersion()).isEqualTo(2);
+        assertThat(prescription.getSubmittedAt()).isNull();
         assertThat(record.action()).isEqualTo(PrescriptionAction.WITHDRAW);
         assertThat(record.toStatus()).isEqualTo(PrescriptionStatus.DRAFT);
     }

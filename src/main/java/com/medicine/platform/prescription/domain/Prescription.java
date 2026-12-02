@@ -64,6 +64,10 @@ public class Prescription {
     /**
      * 创建处方草稿（待提交）。草稿允许 0 条明细、诊断可为空，便于医生分步编辑；
      * 真正提交审核时再执行 T1 的完整性校验。
+     *
+     * <p><b>应用层不变式：</b>{@code doctorId}/{@code patientId} 必须与 {@code orderId}
+     * 对应订单的医生/患者一致。领域层只持有 ID，无法跨聚合校验，须由 application
+     * 在创建前查询订单并拒绝不一致的请求。</p>
      */
     public static Prescription createDraft(String prescriptionNo, Long orderId, Long doctorId,
                                            Long patientId, String diagnosis,
@@ -171,6 +175,7 @@ public class Prescription {
         PrescriptionStatus from = status;
         PrescriptionStatus to = PrescriptionStateMachine.next(from, PrescriptionAction.WITHDRAW);
         this.status = to;
+        this.submittedAt = null;
         touch(now);
         return flow(from, PrescriptionAction.WITHDRAW, to, doctorId, null, now);
     }

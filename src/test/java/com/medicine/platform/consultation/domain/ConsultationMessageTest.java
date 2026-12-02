@@ -51,6 +51,14 @@ class ConsultationMessageTest {
     }
 
     @Test
+    void missingMessageTypeIsRejectedAsBadRequest() {
+        BizException exception = catchThrowableOfType(
+                () -> ConsultationMessage.create(1L, 1L, null, "hello", NOW),
+                BizException.class);
+        assertThat(exception.getCode()).isEqualTo(40002);
+    }
+
+    @Test
     void reconstituteKeepsContent() {
         ConsultationMessage message = ConsultationMessage.reconstitute(10L, 1L, 2L,
                 MessageType.IMAGE, "uploads/a.png", NOW);

@@ -25,20 +25,23 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS medicine DEFAULT CHARACTER SET
 
 ```bat
 cd /d D:\path\to\MedicinePlatform\src\main\resources\db
-mysql -uroot -p medicine < init.sql
-mysql -uroot -p medicine < V1__s1_catalog_consultation.sql
-mysql -uroot -p medicine < V2__s2_prescription.sql
-mysql -uroot -p medicine < V4__s4_operation_log.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < init.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V1__s1_catalog_consultation.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V2__s2_prescription.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V4__s4_operation_log.sql
 ```
 
-PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`。路径含中文时，建议先把脚本复制到 ASCII 路径再执行。
+PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`；不要用 `Get-Content | mysql`，避免编码变化。路径含中文时，建议先把脚本复制到 ASCII 路径再执行；命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
 ### 3. 验证
 
 ```sql
--- 10 张表
+-- 10 张表（干净库；只统计本项目表，避免旧库其他表干扰）
 SELECT COUNT(*) FROM information_schema.tables
-WHERE table_schema = 'medicine';
+WHERE table_schema = 'medicine'
+  AND table_name IN ('sys_user', 'department', 'doctor_profile', 'consultation_order',
+                     'consultation_message', 'drug', 'prescription', 'prescription_item',
+                     'prescription_flow_record', 'operation_log');
 -- 应为 10
 
 -- 处方 6 状态、订单 5 状态
@@ -66,7 +69,7 @@ SELECT COUNT(*) FROM drug;            -- 5
 - 单 Sprint 回滚：先删子表再删父表，顺序为
   `operation_log` → `prescription_flow_record` → `prescription_item` → `prescription`
   → `consultation_message` → `consultation_order` → `doctor_profile` → `drug` → `department`；
-- `sys_user` 是 S0 表，回滚 S1 时不要删，医生账号停用即可。
+- `sys_user` 是 S0 表，回滚 S1 时不要删，医生账号停用即可；V1 还给 `sys_user` 加了 `last_login_at`、`version` 两列，如需完全回滚 S1，用 `ALTER TABLE sys_user DROP COLUMN ...` 删除（或保留）。
 
 ## 种子账号
 

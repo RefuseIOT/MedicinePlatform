@@ -136,7 +136,10 @@ public class ConsultationOrder {
         assertDoctor(doctorId);
         requireStatus(OrderStatus.PENDING_ACCEPT, "接诊");
         assertVersion(expectedVersion);
-        if (paidAt != null && now.isAfter(paidAt.plus(ACCEPT_TIMEOUT))) {
+        if (paidAt == null) {
+            throw conflict("订单缺少支付时间，不能接诊");
+        }
+        if (now.isAfter(paidAt.plus(ACCEPT_TIMEOUT))) {
             throw conflict("订单已超过 24 小时接诊时限，不能接诊");
         }
         this.status = OrderStatus.IN_CONSULTATION;
@@ -155,6 +158,21 @@ public class ConsultationOrder {
         this.status = OrderStatus.CANCELLED;
         this.cancelReason = normalizedReason;
         this.refundStatus = paidAt == null ? RefundStatus.NONE : RefundStatus.PENDING;
+        touch(now);
+    }
+
+    /**
+     * 管理员确认退款完成：已取消且待退款 → 已退款。
+     *
+     * <p>本期不接真实支付通道；由 S4 管理员在退款登记完成后调用。</p>
+     */
+    public void markRefunded(int expectedVersion, LocalDateTime now) {
+        requireStatus(OrderStatus.CANCELLED, "确认退款");
+        assertVersion(expectedVersion);
+        if (refundStatus != RefundStatus.PENDING) {
+            throw conflict("当前订单没有待退款记录");
+        }
+        this.refundStatus = RefundStatus.REFUNDED;
         touch(now);
     }
 

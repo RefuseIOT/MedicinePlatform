@@ -1,9 +1,11 @@
 package com.medicine.platform.common.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,11 +21,15 @@ class OperationLogTest {
     @Test
     void validLogKeepsFieldsAndTrimsTraceId() {
         OperationLog log = new OperationLog(null, " trace-1 ", 1L, "PATIENT", "ORDER_CREATE",
-                "ORDER", 100L, OperationResult.SUCCESS, "127.0.0.1", "UA", "{\"fee\":\"49.00\"}", NOW);
+                "ORDER", 100L, OperationResult.SUCCESS, "127.0.0.1", "UA",
+                Map.of("fee", "49.00"), NOW);
 
         assertThat(log.traceId()).isEqualTo("trace-1");
         assertThat(log.action()).isEqualTo("ORDER_CREATE");
         assertThat(log.result()).isEqualTo(OperationResult.SUCCESS);
+        assertThat(log.detail()).containsEntry("fee", "49.00");
+        assertThatThrownBy(() -> log.detail().put("x", "y"))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -39,6 +45,14 @@ class OperationLogTest {
         BizException exception = catchThrowableOfType(() -> new OperationLog(null, null, 1L,
                 " ", "ORDER_CREATE", null, null, OperationResult.SUCCESS, null, null, null, NOW),
                 BizException.class);
+        assertThat(exception.getCode()).isEqualTo(40002);
+    }
+
+    @Test
+    void unknownActorRoleIsRejectedBeforeDatabase() {
+        BizException exception = catchThrowableOfType(() -> new OperationLog(null, null, 1L,
+                "HACKER", "ORDER_CREATE", null, null, OperationResult.SUCCESS,
+                null, null, null, NOW), BizException.class);
         assertThat(exception.getCode()).isEqualTo(40002);
     }
 }
