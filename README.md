@@ -18,8 +18,6 @@
 
 可以要参考的：[Maven Central: org.springframework.boot:spring-boot-starter-parent:3.5.16](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-parent/3.5.16)
 
-
-
 ## Node
 
 ### Nodejs 22.x
@@ -32,15 +30,31 @@
 > npm config set registry https://registry.npmmirror.com
 > ```
 
-
-
 ### Vue 3
 
 将会用 npm 管理，lastest即可（3.5.44）
-
-
 
 ## MySQL 8
 
 8.0.46
 下载：https://dev.mysql.com/downloads/mysql/
+
+# 初始化
+
+## IDE初始化
+
+以IDEA为例，需要配置 JDK 21，Maven 3.9.16 和 Lombok
+
+- JDK: File → Project Structure → Project Settings → Projects，SDK选择21
+
+- Maven: Settings → Build, Execution, Deployment → Build Tools → Maven，设置 Maven home path 为你安装的maven目录，User settings file 为你安装的maven目录\conf\settings.xml
+- Lombok: Settings → Build, Execution, Deployment → Compiler → Annotation Processors
+
+## 后端初始化
+
+1. 启动并登录mysql8.0.46服务
+2. 运行 src/main/resources/init.sql
+3. 拷贝 application-local.example.yml 为 application-local.yml，修改为适合自己机器的配置
+   - MySQL 配置
+   - 后端服务端口（Swagger 地址随之变化）
+
