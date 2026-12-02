@@ -250,6 +250,18 @@ class ConsultationOrderTest {
     }
 
     @Test
+    void finishWithBothPrescriptionAndNoPrescriptionFlagIsRejected() {
+        ConsultationOrder order = inConsultation();
+
+        BizException exception = catchThrowableOfType(
+                () -> order.finish(2L, true, true, 2, NOW.plusHours(2)), BizException.class);
+
+        assertCode(exception, 40901);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
+        assertThat(order.isNoPrescription()).isFalse();
+    }
+
+    @Test
     void finishByAnotherDoctorIsForbidden() {
         ConsultationOrder order = inConsultation();
         BizException exception = catchThrowableOfType(

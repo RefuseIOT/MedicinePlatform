@@ -13,7 +13,10 @@ public interface MessageRepository {
     Long append(ConsultationMessage message);
 
     /**
-     * 按订单查询消息，按发送时间升序；分页由 application 层控制。
+     * 按订单查询消息，按发送时间升序；分页条件下推到 SQL。
+     *
+     * @param limit  最多返回条数，必须大于 0
+     * @param offset 跳过条数，必须大于等于 0
      */
-    List<ConsultationMessage> listByOrderId(Long orderId);
+    List<ConsultationMessage> listByOrderId(Long orderId, int limit, int offset);
 }

@@ -147,6 +147,18 @@ class PrescriptionTest {
     }
 
     @Test
+    void approveWithNullNowDoesNotMutateAggregate() {
+        Prescription prescription = pendingReview();
+
+        assertThatThrownBy(() -> prescription.approve(9L, 1, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.PENDING_REVIEW);
+        assertThat(prescription.getVersion()).isEqualTo(1);
+        assertThat(prescription.getValidUntil()).isNull();
+    }
+
+    @Test
     void rejectRequiresAtLeastTenCharacters() {
         Prescription prescription = pendingReview();
 

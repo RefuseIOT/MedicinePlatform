@@ -129,6 +129,7 @@ public class Prescription {
      */
     public void updateDraft(Long doctorId, String diagnosis, List<PrescriptionItem> newItems,
                             int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.DRAFT, PrescriptionStatus.REJECTED);
         assertVersion(expectedVersion);
@@ -147,6 +148,7 @@ public class Prescription {
      */
     public PrescriptionFlowRecord submit(Long doctorId, boolean allDrugsEnabled, int expectedVersion,
                                          LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.DRAFT, PrescriptionStatus.REJECTED);
         assertVersion(expectedVersion);
@@ -168,6 +170,7 @@ public class Prescription {
      * 撤回：PENDING_REVIEW --T2--> DRAFT。药师处理前医生可撤回。
      */
     public PrescriptionFlowRecord withdraw(Long doctorId, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.PENDING_REVIEW);
         assertVersion(expectedVersion);
@@ -184,6 +187,7 @@ public class Prescription {
      * 审核通过：PENDING_REVIEW --T3--> PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
      */
     public PrescriptionFlowRecord approve(Long pharmacistId, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         DomainAssert.positive(pharmacistId, "药师");
         requireStatus(PrescriptionStatus.PENDING_REVIEW);
         assertVersion(expectedVersion);
@@ -202,6 +206,7 @@ public class Prescription {
      */
     public PrescriptionFlowRecord reject(Long pharmacistId, String reason, int expectedVersion,
                                          LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         DomainAssert.positive(pharmacistId, "药师");
         requireStatus(PrescriptionStatus.PENDING_REVIEW);
         assertVersion(expectedVersion);
@@ -220,6 +225,7 @@ public class Prescription {
      * 核销：PENDING_DISPENSING --T8--> DISPENSED，必须未超过有效期。
      */
     public PrescriptionFlowRecord dispense(Long pharmacistId, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         DomainAssert.positive(pharmacistId, "药师");
         requireStatus(PrescriptionStatus.PENDING_DISPENSING);
         assertVersion(expectedVersion);
@@ -243,6 +249,7 @@ public class Prescription {
      */
     public PrescriptionFlowRecord discard(Long doctorId, String reason, int expectedVersion,
                                           LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.DRAFT);
         assertVersion(expectedVersion);
@@ -261,6 +268,7 @@ public class Prescription {
      */
     public PrescriptionFlowRecord abandon(Long doctorId, String reason, int expectedVersion,
                                           LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.REJECTED);
         assertVersion(expectedVersion);
@@ -278,6 +286,7 @@ public class Prescription {
      * 过期作废：PENDING_DISPENSING --T9--> CANCELLED，由定时任务调用，操作人为系统。
      */
     public PrescriptionFlowRecord expire(int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         requireStatus(PrescriptionStatus.PENDING_DISPENSING);
         assertVersion(expectedVersion);
         if (validUntil == null || !now.isAfter(validUntil)) {

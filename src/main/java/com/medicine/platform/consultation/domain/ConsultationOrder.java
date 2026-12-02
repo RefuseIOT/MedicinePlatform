@@ -118,6 +118,7 @@ public class ConsultationOrder {
      * 患者支付问诊费：待支付 → 待接诊。
      */
     public void pay(Long patientId, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertPatient(patientId);
         requireStatus(OrderStatus.PENDING_PAYMENT, "支付");
         assertVersion(expectedVersion);
@@ -133,6 +134,7 @@ public class ConsultationOrder {
      * 医生接诊：待接诊 → 问诊中。
      */
     public void accept(Long doctorId, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertDoctor(doctorId);
         requireStatus(OrderStatus.PENDING_ACCEPT, "接诊");
         assertVersion(expectedVersion);
@@ -151,6 +153,7 @@ public class ConsultationOrder {
      * 医生拒诊：待接诊 → 已取消，已支付订单进入待退款状态。
      */
     public void reject(Long doctorId, String reason, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertDoctor(doctorId);
         requireStatus(OrderStatus.PENDING_ACCEPT, "拒诊");
         assertVersion(expectedVersion);
@@ -167,6 +170,7 @@ public class ConsultationOrder {
      * <p>本期不接真实支付通道；由 S4 管理员在退款登记完成后调用。</p>
      */
     public void markRefunded(int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         requireStatus(OrderStatus.CANCELLED, "确认退款");
         assertVersion(expectedVersion);
         if (refundStatus != RefundStatus.PENDING) {
@@ -180,6 +184,7 @@ public class ConsultationOrder {
      * 患者取消未支付订单：待支付 → 已取消。
      */
     public void cancelByPatient(Long patientId, String reason, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertPatient(patientId);
         requireStatus(OrderStatus.PENDING_PAYMENT, "取消");
         assertVersion(expectedVersion);
@@ -194,6 +199,7 @@ public class ConsultationOrder {
      * 定时任务取消超时订单：待支付超过 30 分钟，或待接诊超过 24 小时。
      */
     public void cancelBySystem(String reason, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         if (status != OrderStatus.PENDING_PAYMENT && status != OrderStatus.PENDING_ACCEPT) {
             throw conflict("当前订单状态为「" + status.getLabel() + "」，不能由系统取消");
         }
@@ -220,9 +226,13 @@ public class ConsultationOrder {
      */
     public void finish(Long doctorId, boolean noPrescription, boolean hasPrescriptionForFinish,
                        int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertDoctor(doctorId);
         requireStatus(OrderStatus.IN_CONSULTATION, "结束问诊");
         assertVersion(expectedVersion);
+        if (noPrescription && hasPrescriptionForFinish) {
+            throw conflict("已有可用处方，不能同时勾选无需处方");
+        }
         if (!noPrescription && !hasPrescriptionForFinish) {
             throw conflict("结束问诊前需存在待核销/已核销处方，或勾选无需处方");
         }

@@ -35,9 +35,10 @@ package "consultation 问诊上下文" as consultation {
     + pay(patientId, expectedVersion, now)
     + accept(doctorId, expectedVersion, now)
     + reject(doctorId, reason, expectedVersion, now)
+    + markRefunded(expectedVersion, now)
     + cancelByPatient(patientId, reason, expectedVersion, now)
     + cancelBySystem(reason, expectedVersion, now)
-    + finish(doctorId, noPrescription, hasPrescription, expectedVersion, now)
+    + finish(doctorId, noPrescription, hasPrescriptionForFinish, expectedVersion, now)
   }
 
   enum "订单状态\nOrderStatus" as OrderStatus {
@@ -81,7 +82,7 @@ package "consultation 问诊上下文" as consultation {
 
   interface "消息仓储\nMessageRepository" as MessageRepository {
     + append(message) : Long
-    + listByOrderId(orderId) : List
+    + listByOrderId(orderId, limit, offset) : List
   }
 
   interface "处方可用性端口\nPrescriptionLookupPort" as PrescriptionLookupPort {
@@ -112,6 +113,8 @@ package "prescription 处方上下文" as prescription {
     + abandon(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
     + expire(expectedVersion, now) : PrescriptionFlowRecord
     + totalAmount() : BigDecimal
+    + getItems() : List
+    + isEditable() : boolean
   }
 
   class "处方明细\nPrescriptionItem" as PrescriptionItem {
@@ -181,8 +184,9 @@ package "prescription 处方上下文" as prescription {
     + findAggregateByIdAndDoctorId(id, doctorId) : Optional
     + findAggregateByIdAndPatientId(id, patientId) : Optional
     + insert(prescription) : Long
-    + updateWithVersion(prescription, expectedVersion) : boolean
+    + updateWithVersion(prescription, expectedStatus, expectedVersion) : boolean
     + findByStatus(status, limit) : List
+    + findExpired(before, limit) : List
   }
 
   interface "流转记录仓储\nPrescriptionFlowRecordRepository" as PrescriptionFlowRecordRepository {
@@ -252,7 +256,7 @@ package "common.audit 审计内核" as audit {
     + targetId : Long
     + result : OperationResult
     + clientIp / userAgent : String
-    + detail : String
+    + detail : Map~String,Object~
     + createdAt : LocalDateTime
   }
 
@@ -270,7 +274,7 @@ package "common.audit 审计内核" as audit {
   }
 }
 
-Prescription "1" *-- "1..5" PrescriptionItem : 明细
+Prescription "1" *-- "0..5" PrescriptionItem : 明细（草稿可空，提交 1..5）
 Prescription "1" o-- "0..*" PrescriptionFlowRecord : 时间线
 Prescription ..> PrescriptionStateMachine : 迁移白名单
 PrescriptionStateMachine ..> PrescriptionStatus

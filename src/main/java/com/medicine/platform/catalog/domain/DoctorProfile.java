@@ -77,6 +77,7 @@ public class DoctorProfile {
     public void updateProfile(Long departmentId, String title, String specialty,
                               BigDecimal consultationFee, String introduction,
                               int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         DomainAssert.positive(departmentId, "科室");
         assertVersion(expectedVersion);
         this.departmentId = departmentId;
@@ -88,6 +89,7 @@ public class DoctorProfile {
     }
 
     public void changeOnlineStatus(boolean online, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertVersion(expectedVersion);
         this.online = online;
         touch(now);

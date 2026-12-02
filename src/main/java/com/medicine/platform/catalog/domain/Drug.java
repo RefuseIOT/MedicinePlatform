@@ -83,6 +83,7 @@ public class Drug {
      * 调价：历史处方保存的是单价快照，不受影响。
      */
     public void changePrice(BigDecimal newPrice, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertVersion(expectedVersion);
         this.unitPrice = DomainAssert.money(newPrice, "药品单价");
         touch(now);
@@ -90,6 +91,7 @@ public class Drug {
 
     public void updateCatalog(String name, String specification, boolean prescriptionRequired,
                               int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertVersion(expectedVersion);
         this.name = DomainAssert.text(name, "药品名称", 1, 100);
         this.specification = DomainAssert.text(specification, "药品规格", 1, 100);
@@ -98,6 +100,7 @@ public class Drug {
     }
 
     public void changeStatus(DrugStatus newStatus, int expectedVersion, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
         assertVersion(expectedVersion);
         this.status = Objects.requireNonNull(newStatus, "newStatus");
         touch(now);

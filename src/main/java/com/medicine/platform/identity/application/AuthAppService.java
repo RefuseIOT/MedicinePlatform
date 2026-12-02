@@ -35,6 +35,7 @@ public class AuthAppService {
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new BizException(ErrorCode.UNAUTHORIZED);
         }
+        userRepository.updateLastLoginAt(user.getId());
         String token = jwtTokenProvider.generateToken(user.getId(), user.getRole(), user.getName());
         return new LoginResult(token, jwtTokenProvider.getExpiresInSeconds(), user);
     }

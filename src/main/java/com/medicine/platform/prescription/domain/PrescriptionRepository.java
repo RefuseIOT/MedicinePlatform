@@ -24,10 +24,16 @@ public interface PrescriptionRepository {
     Long insert(Prescription prescription);
 
     /**
-     * 按 {@code id + status + version} 条件更新主表，并同步明细；返回是否更新成功。
-     * 影响行数为 0 时由 application 层抛 40902。
+     * 按 {@code id + expectedStatus + expectedVersion} 条件更新主表，并同步明细；
+     * 返回是否更新成功。影响行数为 0 时由 application 层抛 40902。
+     *
+     * <p>{@code expectedStatus} 必须是<b>调用领域迁移方法前</b>的状态。领域方法会把
+     * 聚合内的 {@code status} 改成目标状态，因此仓储不能用 {@code prescription.getStatus()}
+     * 去匹配旧行；application 需要先保存旧状态，或直接使用返回流转记录的
+     * {@link PrescriptionFlowRecord#fromStatus()}。</p>
      */
-    boolean updateWithVersion(Prescription prescription, int expectedVersion);
+    boolean updateWithVersion(Prescription prescription, PrescriptionStatus expectedStatus,
+                              int expectedVersion);
 
     /**
      * 药师队列/管理查询：按状态查询，按提交时间升序。
