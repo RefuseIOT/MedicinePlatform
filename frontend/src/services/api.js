@@ -1,0 +1,25 @@
+import { request } from './http'
+
+export const authApi = {
+  register: (body) => request('/auth/register', { method: 'POST', body }),
+  login: (body) => request('/auth/login', { method: 'POST', body }),
+  me: () => request('/auth/me'),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+}
+export const catalogApi = {
+  departments: () => request('/departments'),
+  doctors: (query) => request('/doctors', { query }),
+}
+export const orderApi = {
+  listMine: (query) => request('/consultation-orders', { query }),
+  create: (body) => request('/consultation-orders', { method: 'POST', body }),
+  pay: (id, body) => request(`/consultation-orders/${id}/pay`, { method: 'POST', body }),
+  doctorList: (query) => request('/doctor/consultation-orders', { query }),
+  accept: (id, body) => request(`/consultation-orders/${id}/accept`, { method: 'POST', body }),
+  refuse: (id, body) => request(`/consultation-orders/${id}/refuse`, { method: 'POST', body }),
+}
+export const prescriptionApi = {
+  detail: (id) => request(`/prescriptions/${id}`),
+  timeline: (id) => request(`/prescriptions/${id}/timeline`),
+  pharmacyQueue: (query) => request('/pharmacy/prescriptions', { query }),
+}
