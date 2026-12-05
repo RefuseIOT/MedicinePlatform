@@ -136,23 +136,29 @@ public class Prescription {
         if (newItems == null) {
             throw DomainAssert.invalid("处方明细不能为空；如需清空请传空列表");
         }
-        this.diagnosis = normalizeDiagnosis(diagnosis);
-        replaceItems(newItems, false);
+        // 先完成全部校验再写入，避免「诊断已改、明细校验失败」的半更新。
+        String normalizedDiagnosis = normalizeDiagnosis(diagnosis);
+        validateItems(newItems, false);
+
+        this.diagnosis = normalizedDiagnosis;
+        this.items.clear();
+        this.items.addAll(newItems);
         touch(now);
     }
 
     /**
      * 提交审核：DRAFT --T1--> PENDING_REVIEW，或 REJECTED --T5--> PENDING_REVIEW。
      *
-     * @param allDrugsEnabled 处方中所有药品当前是否均为启用状态，由 catalog 端口批量校验后传入
+     * @param enabledDrugIds catalog 端口批量查询出的“当前启用”药品 ID 集合；
+     *                       聚合逐条核对明细，避免只信任调用方传入的布尔值
      */
-    public PrescriptionFlowRecord submit(Long doctorId, boolean allDrugsEnabled, int expectedVersion,
+    public PrescriptionFlowRecord submit(Long doctorId, Set<Long> enabledDrugIds, int expectedVersion,
                                          LocalDateTime now) {
         Objects.requireNonNull(now, "now");
         assertOwnerDoctor(doctorId);
         requireStatus(PrescriptionStatus.DRAFT, PrescriptionStatus.REJECTED);
         assertVersion(expectedVersion);
-        validateForSubmit(allDrugsEnabled);
+        validateForSubmit(enabledDrugIds);
 
         PrescriptionStatus from = status;
         PrescriptionAction action = from == PrescriptionStatus.DRAFT
@@ -332,13 +338,18 @@ public class Prescription {
         items.addAll(safeItems);
     }
 
-    private void validateForSubmit(boolean allDrugsEnabled) {
+    private void validateForSubmit(Set<Long> enabledDrugIds) {
         if (diagnosis == null || diagnosis.isBlank()) {
             throw DomainAssert.invalid("提交审核前必须填写诊断");
         }
         validateItems(items, true);
-        if (!allDrugsEnabled) {
-            throw DomainAssert.invalid("处方中包含已停用的药品，请调整后再提交");
+        if (enabledDrugIds == null || enabledDrugIds.isEmpty()) {
+            throw DomainAssert.invalid("处方中包含已停用或不存在的药品，请调整后再提交");
+        }
+        for (PrescriptionItem item : items) {
+            if (!enabledDrugIds.contains(item.getDrugId())) {
+                throw DomainAssert.invalid("处方中包含已停用或不存在的药品，请调整后再提交");
+            }
         }
     }
 

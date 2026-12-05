@@ -13,7 +13,8 @@ public interface MessageRepository {
     Long append(ConsultationMessage message);
 
     /**
-     * 按订单查询消息，按发送时间升序；分页条件下推到 SQL。
+     * 按订单查询消息，按 {@code sent_at, id} 升序；分页条件下推到 SQL。
+     * 追加 {@code id} 作为第二排序键，避免同一毫秒的消息在翻页时重复或漏读。
      *
      * @param limit  最多返回条数，必须大于 0
      * @param offset 跳过条数，必须大于等于 0

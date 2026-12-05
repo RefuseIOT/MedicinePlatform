@@ -127,7 +127,8 @@ CREATE TABLE IF NOT EXISTS consultation_order (
     CONSTRAINT chk_order_status CHECK (status IN (
         'PENDING_PAYMENT', 'PENDING_ACCEPT', 'IN_CONSULTATION', 'COMPLETED', 'CANCELLED')),
     CONSTRAINT chk_order_refund CHECK (refund_status IN ('NONE', 'PENDING', 'REFUNDED')),
-    CONSTRAINT chk_order_no_prescription CHECK (no_prescription IN (0, 1))
+    CONSTRAINT chk_order_no_prescription CHECK (no_prescription IN (0, 1)),
+    CONSTRAINT chk_order_illness CHECK (CHAR_LENGTH(illness_description) BETWEEN 10 AND 500)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT = '问诊订单表';
@@ -135,7 +136,9 @@ CREATE TABLE IF NOT EXISTS consultation_order (
 -- ----------------------------------------------------------------------------
 -- 4. 种子数据：科室、医生账号与医生档案
 --    全部为虚构演示数据；密码均为 123456 的 BCrypt 摘要（复用 S0 医生账号摘要）。
---    使用 ON DUPLICATE KEY UPDATE 保证重复执行不报错、且能把种子修正到最新。
+--    使用 ON DUPLICATE KEY UPDATE 的 no-op 分支：已存在则跳过，避免重复执行把
+--    运营修改过的 status / sort_no / consultation_fee / online_status 重置回种子值；
+--    同时保留其它错误（如外键、长度）的正常报错，不像 INSERT IGNORE 那样吞掉。
 -- ----------------------------------------------------------------------------
 INSERT INTO department (code, name, sort_no, status) VALUES
     ('INTERNAL',     '内科',   10, 'ENABLED'),
@@ -144,10 +147,7 @@ INSERT INTO department (code, name, sort_no, status) VALUES
     ('OBGYN',        '妇产科', 40, 'ENABLED'),
     ('DERMATOLOGY',  '皮肤科', 50, 'ENABLED'),
     ('OPHTHALMOLOGY','眼科',   60, 'ENABLED')
-ON DUPLICATE KEY UPDATE
-    name = VALUES(name),
-    sort_no = VALUES(sort_no),
-    status = VALUES(status);
+ON DUPLICATE KEY UPDATE code = code;
 
 INSERT IGNORE INTO sys_user (phone, password, name, role, status) VALUES
     ('13800138005', '$2a$10$kd5lSIBCTlq7Ao8E5Vx0Se.HRIQoTQn8hnMSVN6RkXxyqn.AF9NdG', '王医生', 'DOCTOR', 'ACTIVE'),
@@ -160,13 +160,7 @@ SELECT u.id, d.id, '主任医师', '慢性咳嗽、哮喘、慢阻肺等呼吸�
 FROM sys_user u
 JOIN department d ON d.code = 'INTERNAL'
 WHERE u.phone = '13800138002'
-ON DUPLICATE KEY UPDATE
-    department_id = VALUES(department_id),
-    title = VALUES(title),
-    specialty = VALUES(specialty),
-    consultation_fee = VALUES(consultation_fee),
-    introduction = VALUES(introduction),
-    online_status = VALUES(online_status);
+ON DUPLICATE KEY UPDATE user_id = user_id;
 
 INSERT INTO doctor_profile
     (user_id, department_id, title, specialty, consultation_fee, introduction, online_status, version)
@@ -175,13 +169,7 @@ SELECT u.id, d.id, '副主任医师', '甲状腺、乳腺、疝等普外科常�
 FROM sys_user u
 JOIN department d ON d.code = 'SURGERY'
 WHERE u.phone = '13800138005'
-ON DUPLICATE KEY UPDATE
-    department_id = VALUES(department_id),
-    title = VALUES(title),
-    specialty = VALUES(specialty),
-    consultation_fee = VALUES(consultation_fee),
-    introduction = VALUES(introduction),
-    online_status = VALUES(online_status);
+ON DUPLICATE KEY UPDATE user_id = user_id;
 
 INSERT INTO doctor_profile
     (user_id, department_id, title, specialty, consultation_fee, introduction, online_status, version)
@@ -190,10 +178,4 @@ SELECT u.id, d.id, '主治医师', '小儿发热、腹泻、呼吸道感染', 39
 FROM sys_user u
 JOIN department d ON d.code = 'PEDIATRICS'
 WHERE u.phone = '13800138006'
-ON DUPLICATE KEY UPDATE
-    department_id = VALUES(department_id),
-    title = VALUES(title),
-    specialty = VALUES(specialty),
-    consultation_fee = VALUES(consultation_fee),
-    introduction = VALUES(introduction),
-    online_status = VALUES(online_status);
+ON DUPLICATE KEY UPDATE user_id = user_id;

@@ -37,8 +37,11 @@ public interface PrescriptionRepository {
 
     /**
      * 药师队列/管理查询：按状态查询，按提交时间升序。
+     *
+     * @param limit  最多返回条数，必须大于 0
+     * @param offset 跳过条数，必须大于等于 0
      */
-    List<Prescription> findByStatus(PrescriptionStatus status, int limit);
+    List<Prescription> findByStatus(PrescriptionStatus status, int limit, int offset);
 
     /**
      * 过期扫描：查询 {@code PENDING_DISPENSING} 且 {@code valid_until < before} 的处方，

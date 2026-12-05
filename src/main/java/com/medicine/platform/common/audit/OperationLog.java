@@ -51,7 +51,7 @@ public record OperationLog(
         clientIp = DomainAssert.optionalText(clientIp, "客户端 IP", 45);
         userAgent = DomainAssert.optionalText(userAgent, "User-Agent", 255);
         detail = detail == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(detail));
-        Objects.requireNonNull(result, "result");
-        Objects.requireNonNull(createdAt, "createdAt");
+        DomainAssert.notNull(result, "操作结果不能为空");
+        DomainAssert.notNull(createdAt, "操作时间不能为空");
     }
 }

@@ -24,11 +24,16 @@ public interface OrderRepository {
     Long insert(ConsultationOrder order);
 
     /**
-     * 按 {@code id + version} 条件更新，返回是否更新成功。
+     * 按 {@code id + expectedStatus + expectedVersion} 条件更新，返回是否更新成功。
      *
+     * <p>{@code expectedStatus} 必须是<b>调用领域迁移方法前</b>的状态：领域方法会把
+     * 聚合内的 {@code status} 改成目标状态，仓储不能用 {@code order.getStatus()}
+     * 去匹配旧行。application 需要先保存旧状态。</p>
+     *
+     * @param expectedStatus  迁移前的旧状态
      * @param expectedVersion 调用领域方法前的版本号；影响行数为 0 时由 application 层抛 40902
      */
-    boolean updateWithVersion(ConsultationOrder order, int expectedVersion);
+    boolean updateWithVersion(ConsultationOrder order, OrderStatus expectedStatus, int expectedVersion);
 
     /**
      * 定时任务扫描：查询某状态下创建/支付时间早于阈值的订单。

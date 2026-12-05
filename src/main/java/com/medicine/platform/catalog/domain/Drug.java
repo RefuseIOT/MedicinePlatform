@@ -93,8 +93,12 @@ public class Drug {
                               int expectedVersion, LocalDateTime now) {
         Objects.requireNonNull(now, "now");
         assertVersion(expectedVersion);
-        this.name = DomainAssert.text(name, "药品名称", 1, 100);
-        this.specification = DomainAssert.text(specification, "药品规格", 1, 100);
+        // 先校验再赋值，避免名称已改、规格校验失败时留下半更新。
+        String normalizedName = DomainAssert.text(name, "药品名称", 1, 100);
+        String normalizedSpecification = DomainAssert.text(specification, "药品规格", 1, 100);
+
+        this.name = normalizedName;
+        this.specification = normalizedSpecification;
         this.prescriptionRequired = prescriptionRequired;
         touch(now);
     }

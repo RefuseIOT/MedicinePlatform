@@ -33,6 +33,8 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine < V4__s4_operation_log.
 
 PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`；不要用 `Get-Content | mysql`，避免编码变化。路径含中文时，建议先把脚本复制到 ASCII 路径再执行；命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
+> V1 使用 `DELIMITER` 与存储过程补列，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行该脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
+
 ### 3. 验证
 
 ```sql
@@ -58,7 +60,7 @@ SELECT COUNT(*) FROM drug;            -- 5
 ## 幂等与升级
 
 1. 所有建表语句使用 `CREATE TABLE IF NOT EXISTS`；
-2. 种子数据使用 `INSERT IGNORE` / `ON DUPLICATE KEY UPDATE`；
+2. 种子数据使用 no-op 的 `ON DUPLICATE KEY UPDATE`（或 `INSERT IGNORE`），重复执行不产生重复行，也不会把已修改的 `status`/价格/在线状态重置回种子值；
 3. `V1` 给 `sys_user` 补列时使用 `sp_add_column_if_missing` 存储过程，重复执行不报 `Duplicate column`；
 4. **已执行的脚本不要修改**；结构变更新建 `V5__*.sql`；
 5. `CREATE TABLE IF NOT EXISTS` 不会给旧表补列，升级必须写显式 `ALTER`。

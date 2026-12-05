@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +54,7 @@ class PrescriptionTest {
     void submitDraftMovesToPendingReviewAndReturnsT1Record() {
         Prescription prescription = draft(2);
 
-        PrescriptionFlowRecord record = prescription.submit(DOCTOR, true, 0, NOW.plusMinutes(5));
+        PrescriptionFlowRecord record = prescription.submit(DOCTOR, enabled(1, 2), 0, NOW.plusMinutes(5));
 
         assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.PENDING_REVIEW);
         assertThat(prescription.getVersion()).isEqualTo(1);
@@ -71,7 +73,7 @@ class PrescriptionTest {
                 "", List.of(item(1, 1)), NOW);
 
         BizException exception = catchThrowableOfType(
-                () -> prescription.submit(DOCTOR, true, 0, NOW), BizException.class);
+                () -> prescription.submit(DOCTOR, enabled(1), 0, NOW), BizException.class);
         assertCode(exception, 40002);
         assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
     }
@@ -80,7 +82,7 @@ class PrescriptionTest {
     void submitWithoutItemsIsRejected() {
         Prescription prescription = draft(0);
         BizException exception = catchThrowableOfType(
-                () -> prescription.submit(DOCTOR, true, 0, NOW), BizException.class);
+                () -> prescription.submit(DOCTOR, enabled(1), 0, NOW), BizException.class);
         assertCode(exception, 40002);
     }
 
@@ -88,16 +90,26 @@ class PrescriptionTest {
     void submitWithDisabledDrugIsRejected() {
         Prescription prescription = draft(1);
         BizException exception = catchThrowableOfType(
-                () -> prescription.submit(DOCTOR, false, 0, NOW), BizException.class);
+                () -> prescription.submit(DOCTOR, enabled(), 0, NOW), BizException.class);
         assertCode(exception, 40002);
         assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
+    }
+
+    @Test
+    void submitRejectsWhenAnyItemDrugIsNotEnabled() {
+        Prescription prescription = draft(2);
+        BizException exception = catchThrowableOfType(
+                () -> prescription.submit(DOCTOR, enabled(1), 0, NOW), BizException.class);
+        assertCode(exception, 40002);
+        assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
+        assertThat(prescription.getVersion()).isZero();
     }
 
     @Test
     void submitByAnotherDoctorIsForbidden() {
         Prescription prescription = draft(1);
         BizException exception = catchThrowableOfType(
-                () -> prescription.submit(99L, true, 0, NOW), BizException.class);
+                () -> prescription.submit(99L, enabled(1), 0, NOW), BizException.class);
         assertCode(exception, 40301);
     }
 
@@ -105,7 +117,7 @@ class PrescriptionTest {
     void submitWithStaleVersionIsRejected() {
         Prescription prescription = draft(1);
         BizException exception = catchThrowableOfType(
-                () -> prescription.submit(DOCTOR, true, 1, NOW), BizException.class);
+                () -> prescription.submit(DOCTOR, enabled(1), 1, NOW), BizException.class);
         assertCode(exception, 40902);
         assertThat(exception.getData()).isNotNull();
     }
@@ -187,7 +199,7 @@ class PrescriptionTest {
         prescription.reject(9L, "阿莫西林与患者过敏史冲突，请更换药品。", 1, NOW.plusHours(2));
         prescription.updateDraft(DOCTOR, " adjusted diagnosis ", List.of(item(2, 1)), 2, NOW.plusHours(3));
 
-        PrescriptionFlowRecord record = prescription.submit(DOCTOR, true, 3, NOW.plusHours(4));
+        PrescriptionFlowRecord record = prescription.submit(DOCTOR, enabled(2), 3, NOW.plusHours(4));
 
         assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.PENDING_REVIEW);
         assertThat(prescription.getVersion()).isEqualTo(4);
@@ -216,6 +228,39 @@ class PrescriptionTest {
         assertThat(prescription.getVersion()).isEqualTo(3);
         assertThat(prescription.getDiagnosis()).isEqualTo("新诊断");
         assertThat(prescription.getItems()).hasSize(1);
+    }
+
+    @Test
+    void updateDraftInvalidItemsDoNotMutateAggregate() {
+        Prescription prescription = draft(1);
+        String originalDiagnosis = prescription.getDiagnosis();
+
+        BizException exception = catchThrowableOfType(
+                () -> prescription.updateDraft(DOCTOR, "新诊断",
+                        List.of(item(2, 1), item(2, 2)), 0, NOW.plusMinutes(1)),
+                BizException.class);
+
+        assertCode(exception, 40002);
+        assertThat(prescription.getDiagnosis()).isEqualTo(originalDiagnosis);
+        assertThat(prescription.getItems()).hasSize(1);
+        assertThat(prescription.getVersion()).isZero();
+        assertThat(prescription.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void updateDraftTooLongDiagnosisDoesNotMutateAggregate() {
+        Prescription prescription = draft(1);
+        List<PrescriptionItem> originalItems = prescription.getItems();
+
+        BizException exception = catchThrowableOfType(
+                () -> prescription.updateDraft(DOCTOR, "诊".repeat(501), List.of(item(2, 1)), 0,
+                        NOW.plusMinutes(1)),
+                BizException.class);
+
+        assertCode(exception, 40002);
+        assertThat(prescription.getDiagnosis()).isEqualTo("上呼吸道感染");
+        assertThat(prescription.getItems()).isEqualTo(originalItems);
+        assertThat(prescription.getVersion()).isZero();
     }
 
     @Test
@@ -351,8 +396,16 @@ class PrescriptionTest {
 
     private Prescription pendingReview() {
         Prescription prescription = draft(2);
-        prescription.submit(DOCTOR, true, 0, NOW.plusMinutes(5));
+        prescription.submit(DOCTOR, enabled(1, 2), 0, NOW.plusMinutes(5));
         return prescription;
+    }
+
+    private Set<Long> enabled(long... drugIds) {
+        Set<Long> ids = new HashSet<>();
+        for (long drugId : drugIds) {
+            ids.add(drugId);
+        }
+        return ids;
     }
 
     private void assertCode(Throwable throwable, int code) {

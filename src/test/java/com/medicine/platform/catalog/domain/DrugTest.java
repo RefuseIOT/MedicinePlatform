@@ -42,6 +42,33 @@ class DrugTest {
     }
 
     @Test
+    void updateCatalogWithBlankSpecificationDoesNotMutateAggregate() {
+        Drug drug = drug();
+
+        BizException exception = catchThrowableOfType(
+                () -> drug.updateCatalog("新名称", " ", true, 0, NOW.plusMinutes(1)),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40002);
+        assertThat(drug.getName()).isEqualTo("阿莫西林胶囊");
+        assertThat(drug.getSpecification()).isEqualTo("0.25g×24粒");
+        assertThat(drug.getVersion()).isZero();
+        assertThat(drug.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void updateCatalogIncrementsVersion() {
+        Drug drug = drug();
+
+        drug.updateCatalog("阿莫西林分散片", "0.25g×12片", false, 0, NOW.plusMinutes(1));
+
+        assertThat(drug.getName()).isEqualTo("阿莫西林分散片");
+        assertThat(drug.getSpecification()).isEqualTo("0.25g×12片");
+        assertThat(drug.isPrescriptionRequired()).isFalse();
+        assertThat(drug.getVersion()).isEqualTo(1);
+    }
+
+    @Test
     void disabledDrugCannotBePrescribed() {
         Drug drug = drug();
         drug.changeStatus(DrugStatus.DISABLED, 0, NOW.plusMinutes(1));

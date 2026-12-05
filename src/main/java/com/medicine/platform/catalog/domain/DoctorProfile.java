@@ -80,11 +80,17 @@ public class DoctorProfile {
         Objects.requireNonNull(now, "now");
         DomainAssert.positive(departmentId, "科室");
         assertVersion(expectedVersion);
+        // 全部校验通过后再赋值，避免部分字段已更新、version 未变。
+        String normalizedTitle = DomainAssert.text(title, "职称", 1, 50);
+        String normalizedSpecialty = DomainAssert.text(specialty, "擅长", 1, 500);
+        BigDecimal normalizedFee = DomainAssert.money(consultationFee, "问诊价");
+        String normalizedIntroduction = DomainAssert.optionalText(introduction, "简介", 1000);
+
         this.departmentId = departmentId;
-        this.title = DomainAssert.text(title, "职称", 1, 50);
-        this.specialty = DomainAssert.text(specialty, "擅长", 1, 500);
-        this.consultationFee = DomainAssert.money(consultationFee, "问诊价");
-        this.introduction = DomainAssert.optionalText(introduction, "简介", 1000);
+        this.title = normalizedTitle;
+        this.specialty = normalizedSpecialty;
+        this.consultationFee = normalizedFee;
+        this.introduction = normalizedIntroduction;
         touch(now);
     }
 

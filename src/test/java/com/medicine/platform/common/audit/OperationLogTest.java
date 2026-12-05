@@ -57,6 +57,22 @@ class OperationLogTest {
     }
 
     @Test
+    void nullResultIsRejectedAsBusinessError() {
+        BizException exception = catchThrowableOfType(() -> new OperationLog(null, null, 1L,
+                "PATIENT", "ORDER_CREATE", null, null, null, null, null, null, NOW),
+                BizException.class);
+        assertThat(exception.getCode()).isEqualTo(40002);
+    }
+
+    @Test
+    void nullCreatedAtIsRejectedAsBusinessError() {
+        BizException exception = catchThrowableOfType(() -> new OperationLog(null, null, 1L,
+                "PATIENT", "ORDER_CREATE", null, null, OperationResult.SUCCESS, null, null, null, null),
+                BizException.class);
+        assertThat(exception.getCode()).isEqualTo(40002);
+    }
+
+    @Test
     void unknownTargetTypeIsRejectedBeforeDatabase() {
         BizException exception = catchThrowableOfType(() -> new OperationLog(null, null, 1L,
                 "PATIENT", "ORDER_CREATE", "HACKER", 100L, OperationResult.SUCCESS,

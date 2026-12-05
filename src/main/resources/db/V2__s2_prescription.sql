@@ -3,7 +3,7 @@
 -- 范围：catalog（drug）+ consultation（consultation_message）
 --       + prescription（prescription、prescription_item、prescription_flow_record）
 -- 前置：已执行 S0 init.sql、V1__s1_catalog_consultation.sql
--- 幂等：CREATE TABLE IF NOT EXISTS + 种子 ON DUPLICATE KEY UPDATE
+-- 幂等：CREATE TABLE IF NOT EXISTS + 种子 no-op ON DUPLICATE KEY UPDATE
 -- 依据：docs/02-design/数据库设计说明书.md；《系统设计规格说明书》v2.0 §7.1
 -- ============================================================================
 
@@ -169,6 +169,8 @@ CREATE TABLE IF NOT EXISTS prescription_flow_record (
 
 -- ----------------------------------------------------------------------------
 -- 6. 种子数据：药品目录（全部虚构，不扣库存）
+-- 已存在则跳过，避免重复执行把运营修改过的 status / unit_price 重置回种子值；
+-- 使用 no-op 的 ON DUPLICATE KEY UPDATE，保留其它错误（如外键、长度）的正常报错。
 -- ----------------------------------------------------------------------------
 INSERT INTO drug (code, name, specification, unit_price, prescription_required, status, version) VALUES
     ('DRUG001', '阿莫西林胶囊',       '0.25g×24粒', 18.50, 1, 'ENABLED', 0),
@@ -176,9 +178,4 @@ INSERT INTO drug (code, name, specification, unit_price, prescription_required, 
     ('DRUG003', '氯雷他定片',         '10mg×12片',  15.60, 0, 'ENABLED', 0),
     ('DRUG004', '蒙脱石散',           '3g×10袋',    12.00, 0, 'ENABLED', 0),
     ('DRUG005', '奥美拉唑肠溶胶囊',   '20mg×14粒',  28.90, 1, 'ENABLED', 0)
-ON DUPLICATE KEY UPDATE
-    name = VALUES(name),
-    specification = VALUES(specification),
-    unit_price = VALUES(unit_price),
-    prescription_required = VALUES(prescription_required),
-    status = VALUES(status);
+ON DUPLICATE KEY UPDATE code = code;
