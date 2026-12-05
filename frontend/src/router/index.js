@@ -1,0 +1,37 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+export const roleHome = { PATIENT: '/patient/overview', DOCTOR: '/doctor/overview', PHARMACIST: '/pharmacist/overview', ADMIN: '/admin/overview' }
+
+const workspaceRoutes = (role, prefix) => [{
+  path: `/${prefix}`,
+  component: () => import('@/layouts/AppShell.vue'),
+  meta: { requiresAuth: true, role },
+  children: [
+    { path: '', redirect: `/${prefix}/overview` },
+    { path: 'overview', name: `${prefix}-overview`, component: () => import('@/views/OverviewView.vue') },
+    ...(role === 'PATIENT' ? [
+      { path: 'doctors', name: 'patient-doctors', component: () => import('@/views/DoctorDirectoryView.vue') },
+      { path: 'orders', name: 'patient-orders', component: () => import('@/views/PatientOrdersView.vue') },
+    ] : []),
+    { path: ':module', name: `${prefix}-module`, component: () => import('@/views/ModuleView.vue'), meta: { requiresAuth: true, role } },
+  ],
+}]
+
+const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes: [
+  { path: '/', redirect: '/login' },
+  { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { guestOnly: true } },
+  ...workspaceRoutes('PATIENT', 'patient'), ...workspaceRoutes('DOCTOR', 'doctor'),
+  ...workspaceRoutes('PHARMACIST', 'pharmacist'), ...workspaceRoutes('ADMIN', 'admin'),
+  { path: '/403', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue') },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
+] })
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.guestOnly && auth.isLoggedIn) return roleHome[auth.user.role] || '/login'
+  if (to.meta.requiresAuth && !auth.isLoggedIn) return { name: 'login', query: { redirect: to.fullPath } }
+  if (to.meta.role && auth.user?.role !== to.meta.role) return { name: 'forbidden' }
+  return true
+})
+export default router
