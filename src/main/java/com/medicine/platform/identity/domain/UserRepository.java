@@ -10,4 +10,9 @@ public interface UserRepository {
     Optional<User> findByPhone(String phone);
 
     Optional<User> findById(Long id);
+
+    /**
+     * 记录登录成功时间。登录失败不调用，避免把失败尝试写成“最近登录”。
+     */
+    void updateLastLoginAt(Long userId);
 }
