@@ -1,10 +1,15 @@
 package com.medicine.platform.identity.infrastructure;
 
+import java.util.List;
+
+import com.medicine.platform.common.security.Role;
 import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.domain.UserStatus;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -27,4 +32,55 @@ public interface UserMapper {
             + "VALUES (#{phone}, #{password}, #{name}, #{role}, #{status})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(User user);
+
+    /**
+     * 按角色 / 状态 / 关键词分页查询用户，id 倒序。
+     */
+    @Select("""
+            <script>
+            SELECT id, phone, password, name, role, status, created_at, updated_at
+            FROM sys_user
+            <where>
+              <if test="role != null">AND role = #{role}</if>
+              <if test="status != null">AND status = #{status}</if>
+              <if test="keyword != null and keyword != ''">
+                AND (phone LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+            </where>
+            ORDER BY id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<User> search(@Param("role") Role role, @Param("status") UserStatus status,
+                      @Param("keyword") String keyword, @Param("offset") int offset, @Param("limit") int limit);
+
+    /**
+     * 统计满足角色 / 状态 / 关键词条件的用户总数。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM sys_user
+            <where>
+              <if test="role != null">AND role = #{role}</if>
+              <if test="status != null">AND status = #{status}</if>
+              <if test="keyword != null and keyword != ''">
+                AND (phone LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+            </where>
+            </script>
+            """)
+    long count(@Param("role") Role role, @Param("status") UserStatus status, @Param("keyword") String keyword);
+
+    /**
+     * 更新账号状态。
+     */
+    @Update("UPDATE sys_user SET status = #{status} WHERE id = #{id}")
+    int updateStatus(@Param("id") Long id, @Param("status") UserStatus status);
+
+    /**
+     * 更新登录密码。
+     */
+    @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id}")
+    int updatePassword(@Param("id") Long id, @Param("password") String password);
 }
