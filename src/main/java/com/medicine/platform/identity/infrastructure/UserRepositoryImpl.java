@@ -33,4 +33,10 @@ public class UserRepositoryImpl implements UserRepository {
     public void updateLastLoginAt(Long userId) {
         userMapper.updateLastLoginAt(userId);
     }
+
+    @Override
+    public Long save(User user) {
+        userMapper.insert(user);
+        return user.getId();
+    }
 }

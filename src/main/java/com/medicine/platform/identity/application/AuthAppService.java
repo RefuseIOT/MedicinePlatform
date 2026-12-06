@@ -3,12 +3,14 @@ package com.medicine.platform.identity.application;
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.JwtTokenProvider;
+import com.medicine.platform.common.security.Role;
 import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.domain.UserRepository;
 import com.medicine.platform.identity.domain.UserStatus;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -54,5 +56,24 @@ public class AuthAppService {
     public User me(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BizException(ErrorCode.UNAUTHORIZED));
+    }
+
+    /**
+     * 患者自助注册。角色与状态由服务端固定，不接受调用方传入。
+     * 手机号唯一性由数据库唯一索引兜底，避免“先查后插”的并发窗口。
+     */
+    public User register(String phone, String password, String name) {
+        User user = new User();
+        user.setPhone(phone);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setName(name);
+        user.setRole(Role.PATIENT);
+        user.setStatus(UserStatus.ACTIVE);
+        try {
+            userRepository.save(user);
+        } catch (DuplicateKeyException ex) {
+            throw new BizException(ErrorCode.DUPLICATE_PHONE);
+        }
+        return user;
     }
 }

@@ -12,6 +12,11 @@ public interface UserRepository {
     Optional<User> findById(Long id);
 
     /**
+     * 新增用户，返回数据库生成的主键。手机号重复由唯一索引抛出，调用方转业务异常。
+     */
+    Long save(User user);
+
+    /**
      * 记录登录成功时间。登录失败不调用，避免把失败尝试写成“最近登录”。
      */
     void updateLastLoginAt(Long userId);

@@ -68,4 +68,36 @@ class AuthAppServiceTest {
         user.setStatus(UserStatus.ACTIVE);
         return user;
     }
+
+    @Test
+    void registerCreatesPatientWithEncodedPassword() {
+        when(passwordEncoder.encode("123456")).thenReturn("encoded");
+        when(userRepository.save(org.mockito.ArgumentMatchers.any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(1007L);
+            return 1007L;
+        });
+
+        User user = authAppService.register("13800130007", "123456", "张三");
+
+        assertThat(user.getId()).isEqualTo(1007L);
+        assertThat(user.getRole()).isEqualTo(Role.PATIENT);
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(user.getPassword()).isEqualTo("encoded");
+        assertThat(user.getPhone()).isEqualTo("13800130007");
+        assertThat(user.getName()).isEqualTo("张三");
+    }
+
+    @Test
+    void registerFailsWhenPhoneAlreadyExists() {
+        when(passwordEncoder.encode("123456")).thenReturn("encoded");
+        when(userRepository.save(org.mockito.ArgumentMatchers.any(User.class)))
+                .thenThrow(new org.springframework.dao.DuplicateKeyException("uk_sys_user_phone"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> authAppService.register("13800138001", "123456", "张三"))
+                .isInstanceOf(com.medicine.platform.common.exception.BizException.class)
+                .extracting(ex -> ((com.medicine.platform.common.exception.BizException) ex).getCode())
+                .isEqualTo(40904);
+    }
 }

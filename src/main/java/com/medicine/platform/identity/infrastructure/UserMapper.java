@@ -2,7 +2,9 @@ package com.medicine.platform.identity.infrastructure;
 
 import com.medicine.platform.identity.domain.User;
 
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -20,4 +22,9 @@ public interface UserMapper {
 
     @Update("UPDATE sys_user SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}")
     int updateLastLoginAt(Long id);
+
+    @Insert("INSERT INTO sys_user (phone, password, name, role, status) "
+            + "VALUES (#{phone}, #{password}, #{name}, #{role}, #{status})")
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(User user);
 }
