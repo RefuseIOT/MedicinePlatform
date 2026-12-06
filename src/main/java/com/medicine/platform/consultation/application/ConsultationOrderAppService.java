@@ -127,6 +127,25 @@ public class ConsultationOrderAppService {
         return order;
     }
 
+    /**
+     * 医生结束问诊：问诊中订单置为已完成。
+     */
+    @Transactional
+    public ConsultationOrder endOrder(CurrentUser currentUser, Long orderId, boolean noPrescription, int version) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可结束问诊");
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        // TODO S2：改为 prescriptionLookupPort.hasPrescriptionForFinish(orderId)
+        order.finish(doctorId, noPrescription, false, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
     private String generateOrderNo(LocalDateTime now) {
         String timestamp = now.format(ORDER_NO_TIME);
         int suffix = ThreadLocalRandom.current().nextInt(10000);

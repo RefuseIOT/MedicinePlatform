@@ -317,6 +317,83 @@ class ConsultationOrderAppServiceTest {
         verify(orderRepository, never()).findByIdAndDoctorId(anyLong(), anyLong());
     }
 
+    // ---------------- 结束问诊 ----------------
+
+    @Test
+    void endOrderCompletesWithoutPrescription() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, 2)).thenReturn(true);
+
+        ConsultationOrder result = appService.endOrder(doctor, 10L, true, 2);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.COMPLETED);
+        assertThat(result.isNoPrescription()).isTrue();
+        assertThat(result.getCompletedAt()).isNotNull();
+        assertThat(result.getVersion()).isEqualTo(3);
+    }
+
+    @Test
+    void endOrderRejectsWhenNoPrescriptionIsFalse() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, false, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
+    }
+
+    @Test
+    void endOrderRejectsWhenOrderNotOwnedByDoctor() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, true, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+    }
+
+    @Test
+    void endOrderRejectsWhenNotInConsultation() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = pendingAcceptOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, true, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+    }
+
+    @Test
+    void endOrderThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, 2)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, true, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+    }
+
+    @Test
+    void endOrderRejectsNonDoctorRole() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(patient, 10L, true, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(orderRepository, never()).findByIdAndDoctorId(anyLong(), anyLong());
+    }
+
     // ---------------- 辅助 ----------------
 
     private ConsultationOrder pendingOrder() {
@@ -328,6 +405,14 @@ class ConsultationOrderAppServiceTest {
         ConsultationOrder order = ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
                 new BigDecimal("49.00"), LocalDateTime.now());
         order.pay(1L, 0, LocalDateTime.now());
+        return order;
+    }
+
+    private ConsultationOrder inConsultationOrder() {
+        ConsultationOrder order = ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
+                new BigDecimal("49.00"), LocalDateTime.now());
+        order.pay(1L, 0, LocalDateTime.now());
+        order.accept(2L, 1, LocalDateTime.now());
         return order;
     }
 

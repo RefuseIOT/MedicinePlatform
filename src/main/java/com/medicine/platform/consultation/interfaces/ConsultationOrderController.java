@@ -11,6 +11,7 @@ import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.interfaces.dto.AcceptOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.ConsultationOrderVO;
 import com.medicine.platform.consultation.interfaces.dto.CreateConsultationOrderRequest;
+import com.medicine.platform.consultation.interfaces.dto.EndOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.PayOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.RejectOrderRequest;
 
@@ -112,6 +113,18 @@ public class ConsultationOrderController {
                                                    @AuthenticationPrincipal CurrentUser currentUser) {
         ConsultationOrder order = consultationOrderAppService.rejectOrder(
                 currentUser, id, request.version(), request.reason());
+        return ApiResponse.ok(ConsultationOrderVO.from(order));
+    }
+
+    /**
+     * 医生结束问诊。
+     */
+    @PostMapping("/{id}/end")
+    public ApiResponse<ConsultationOrderVO> end(@PathVariable Long id,
+                                                @Valid @RequestBody EndOrderRequest request,
+                                                @AuthenticationPrincipal CurrentUser currentUser) {
+        ConsultationOrder order = consultationOrderAppService.endOrder(
+                currentUser, id, request.noPrescription(), request.version());
         return ApiResponse.ok(ConsultationOrderVO.from(order));
     }
 }
