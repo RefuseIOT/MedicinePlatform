@@ -3,6 +3,7 @@ package com.medicine.platform.consultation.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
@@ -26,9 +28,11 @@ import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.domain.UserRepository;
 
 /**
- * 患者下单应用服务测试（Mockito，不起 Spring）。
+ * 问诊订单应用服务测试（Mockito，不起 Spring）。
  */
 @ExtendWith(MockitoExtension.class)
 class ConsultationOrderAppServiceTest {
@@ -40,13 +44,20 @@ class ConsultationOrderAppServiceTest {
     private OrderRepository orderRepository;
     @Mock
     private DoctorProfileRepository doctorProfileRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     private ConsultationOrderAppService appService;
 
     @BeforeEach
     void setUp() {
-        appService = new ConsultationOrderAppService(orderRepository, doctorProfileRepository);
+        appService = new ConsultationOrderAppService(
+                orderRepository, doctorProfileRepository, userRepository, passwordEncoder);
     }
+
+    // ---------------- 下单 ----------------
 
     @Test
     void createOrderBuildsPendingPaymentOrderWithDoctorFee() {
@@ -112,8 +123,125 @@ class ConsultationOrderAppServiceTest {
         verify(orderRepository, never()).insert(any());
     }
 
+    // ---------------- 支付 ----------------
+
+    @Test
+    void payOrderMovesToPendingAccept() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+        when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, 0)).thenReturn(true);
+
+        ConsultationOrder result = appService.payOrder(patient, 10L, "123456", 0);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.PENDING_ACCEPT);
+        assertThat(result.getPaidAt()).isNotNull();
+        assertThat(result.getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void payOrderRejectsWrongPasswordAndKeepsPendingPayment() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+        when(passwordEncoder.matches("wrong", "hash")).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(patient, 10L, "wrong", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40003);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
+    }
+
+    @Test
+    void payOrderRejectsWhenAlreadyPaid() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        order.pay(1L, 0, LocalDateTime.now());
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+        when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+    }
+
+    @Test
+    void payOrderRejectsWhenOverThirtyMinutes() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
+                new BigDecimal("49.00"), LocalDateTime.now().minusMinutes(31));
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+        when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    void payOrderThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+        when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, 0)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+    }
+
+    @Test
+    void payOrderRejectsWhenOrderNotOwnedByPatient() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+        verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
+    }
+
+    @Test
+    void payOrderRejectsNonPatientRole() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.payOrder(doctor, 10L, "123456", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(orderRepository, never()).findByIdAndPatientId(anyLong(), anyLong());
+    }
+
+    // ---------------- 辅助 ----------------
+
+    private ConsultationOrder pendingOrder() {
+        return ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
+                new BigDecimal("49.00"), LocalDateTime.now());
+    }
+
     private DoctorProfile onlineDoctor() {
         return DoctorProfile.create(2L, 1L, "主任医师", "呼吸系统常见病",
                 new BigDecimal("49.00"), "简介", true, NOW);
+    }
+
+    private User user() {
+        User user = new User();
+        user.setId(1L);
+        user.setPassword("hash");
+        return user;
     }
 }

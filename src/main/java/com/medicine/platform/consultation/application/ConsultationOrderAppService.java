@@ -13,12 +13,16 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
+import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.domain.UserRepository;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 问诊订单应用服务：编排下单用例，状态迁移仍由领域聚合负责。
+ * 问诊订单应用服务：编排下单与支付用例，状态迁移仍由领域聚合负责。
  */
 @Service
 public class ConsultationOrderAppService {
@@ -27,11 +31,17 @@ public class ConsultationOrderAppService {
 
     private final OrderRepository orderRepository;
     private final DoctorProfileRepository doctorProfileRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public ConsultationOrderAppService(OrderRepository orderRepository,
-                                       DoctorProfileRepository doctorProfileRepository) {
+                                       DoctorProfileRepository doctorProfileRepository,
+                                       UserRepository userRepository,
+                                       PasswordEncoder passwordEncoder) {
         this.orderRepository = orderRepository;
         this.doctorProfileRepository = doctorProfileRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /**
@@ -52,6 +62,29 @@ public class ConsultationOrderAppService {
         ConsultationOrder order = ConsultationOrder.create(
                 generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
         orderRepository.insert(order);
+        return order;
+    }
+
+    /**
+     * 患者模拟支付：校验登录密码后，将待支付订单迁移为待接诊。
+     */
+    @Transactional
+    public ConsultationOrder payOrder(CurrentUser currentUser, Long orderId, String password, int version) {
+        if (currentUser.role() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可支付");
+        }
+        Long patientId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        User user = userRepository.findById(patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new BizException(ErrorCode.WRONG_PASSWORD);
+        }
+        order.pay(patientId, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
         return order;
     }
 
