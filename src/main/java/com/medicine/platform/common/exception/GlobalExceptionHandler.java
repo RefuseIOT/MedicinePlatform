@@ -48,7 +48,8 @@ public class GlobalExceptionHandler {
     }
 
     private HttpStatus resolveHttpStatus(int code) {
-        if (code == ErrorCode.BAD_REQUEST.getCode() || code == ErrorCode.INVALID_ARGUMENT.getCode()) {
+        if (code == ErrorCode.BAD_REQUEST.getCode() || code == ErrorCode.INVALID_ARGUMENT.getCode()
+                || code == ErrorCode.WRONG_PASSWORD.getCode()) {
             return HttpStatus.BAD_REQUEST;
         }
         if (code == ErrorCode.UNAUTHORIZED.getCode()) {

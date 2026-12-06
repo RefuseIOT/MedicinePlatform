@@ -9,6 +9,7 @@ public enum ErrorCode {
     SUCCESS(0, "ok"),
     BAD_REQUEST(40001, "参数校验失败"),
     INVALID_ARGUMENT(40002, "业务参数不合法"),
+    WRONG_PASSWORD(40003, "密码错误"),
     UNAUTHORIZED(40101, "未登录或登录已过期"),
     FORBIDDEN(40301, "无权限访问"),
     NOT_FOUND(40401, "资源不存在"),
