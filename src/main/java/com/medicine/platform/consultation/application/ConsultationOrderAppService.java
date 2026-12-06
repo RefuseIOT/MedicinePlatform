@@ -88,6 +88,45 @@ public class ConsultationOrderAppService {
         return order;
     }
 
+    /**
+     * 医生接诊：将待接诊订单迁移为问诊中。
+     */
+    @Transactional
+    public ConsultationOrder acceptOrder(CurrentUser currentUser, Long orderId, int version) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可接诊");
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        order.accept(doctorId, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    /**
+     * 医生拒诊：将待接诊订单取消，已支付订单进入待退款。
+     */
+    @Transactional
+    public ConsultationOrder rejectOrder(CurrentUser currentUser, Long orderId, int version, String reason) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可拒诊");
+        }
+        if (reason == null || reason.trim().length() < 5) {
+            throw new BizException(ErrorCode.BAD_REQUEST);
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        order.reject(doctorId, reason, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
     private String generateOrderNo(LocalDateTime now) {
         String timestamp = now.format(ORDER_NO_TIME);
         int suffix = ThreadLocalRandom.current().nextInt(10000);

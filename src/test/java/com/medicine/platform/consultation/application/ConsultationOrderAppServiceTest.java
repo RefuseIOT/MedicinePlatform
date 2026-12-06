@@ -28,6 +28,7 @@ import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.consultation.domain.RefundStatus;
 import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.domain.UserRepository;
 
@@ -226,11 +227,108 @@ class ConsultationOrderAppServiceTest {
         verify(orderRepository, never()).findByIdAndPatientId(anyLong(), anyLong());
     }
 
+    // ---------------- 接诊 / 拒诊 ----------------
+
+    @Test
+    void acceptOrderMovesToInConsultation() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = pendingAcceptOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(true);
+
+        ConsultationOrder result = appService.acceptOrder(doctor, 10L, 1);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
+        assertThat(result.getAcceptedAt()).isNotNull();
+        assertThat(result.getVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectOrderCancelsAndMarksRefundPending() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = pendingAcceptOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(true);
+
+        ConsultationOrder result = appService.rejectOrder(
+                doctor, 10L, 1, "病情需要线下检查，不适合线上问诊");
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
+    }
+
+    @Test
+    void acceptOrderRejectsWhenOrderNotOwnedByDoctor() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.acceptOrder(doctor, 10L, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+        verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
+    }
+
+    @Test
+    void acceptOrderRejectsWhenWrongStatus() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.acceptOrder(doctor, 10L, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+    }
+
+    @Test
+    void rejectOrderRejectsWhenReasonTooShort() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.rejectOrder(doctor, 10L, 0, "太短"), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        verify(orderRepository, never()).findByIdAndDoctorId(anyLong(), anyLong());
+    }
+
+    @Test
+    void rejectOrderThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = pendingAcceptOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.rejectOrder(doctor, 10L, 1, "病情需要线下检查，不适合线上问诊"),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+    }
+
+    @Test
+    void acceptOrderRejectsNonDoctorRole() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.acceptOrder(patient, 10L, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(orderRepository, never()).findByIdAndDoctorId(anyLong(), anyLong());
+    }
+
     // ---------------- 辅助 ----------------
 
     private ConsultationOrder pendingOrder() {
         return ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
                 new BigDecimal("49.00"), LocalDateTime.now());
+    }
+
+    private ConsultationOrder pendingAcceptOrder() {
+        ConsultationOrder order = ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
+                new BigDecimal("49.00"), LocalDateTime.now());
+        order.pay(1L, 0, LocalDateTime.now());
+        return order;
     }
 
     private DoctorProfile onlineDoctor() {
