@@ -107,7 +107,7 @@ public class ConsultationOrderController {
     /**
      * 医生拒诊。
      */
-    @PostMapping("/{id}/reject")
+    @PostMapping("/{id}/refuse")
     public ApiResponse<ConsultationOrderVO> reject(@PathVariable Long id,
                                                    @Valid @RequestBody RejectOrderRequest request,
                                                    @AuthenticationPrincipal CurrentUser currentUser) {
