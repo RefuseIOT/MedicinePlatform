@@ -394,6 +394,72 @@ class ConsultationOrderAppServiceTest {
         verify(orderRepository, never()).findByIdAndDoctorId(anyLong(), anyLong());
     }
 
+    // ---------------- 取消订单 ----------------
+
+    @Test
+    void cancelPendingPaymentOrderSucceeds() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, 0)).thenReturn(true);
+
+        ConsultationOrder result = appService.cancelOrder(patient, 10L, "不想看了", 0);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(result.getCancelReason()).isEqualTo("不想看了");
+        assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.NONE);
+        assertThat(result.getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void cancelPendingAcceptOrderMarksRefundPending() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingAcceptOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(true);
+
+        ConsultationOrder result = appService.cancelOrder(patient, 10L, "不想看了", 1);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
+    }
+
+    @Test
+    void cancelOrderRejectsWhenInConsultation() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.cancelOrder(patient, 10L, "不想看了", 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+    }
+
+    @Test
+    void cancelOrderRejectsWhenOrderNotOwnedByPatient() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.cancelOrder(patient, 10L, "不想看了", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+    }
+
+    @Test
+    void cancelOrderThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        ConsultationOrder order = pendingOrder();
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, 0)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.cancelOrder(patient, 10L, "不想看了", 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+    }
+
     // ---------------- 辅助 ----------------
 
     private ConsultationOrder pendingOrder() {

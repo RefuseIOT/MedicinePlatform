@@ -146,6 +146,25 @@ public class ConsultationOrderAppService {
         return order;
     }
 
+    /**
+     * 患者取消订单：待支付 / 待接诊订单置为已取消。
+     */
+    @Transactional
+    public ConsultationOrder cancelOrder(CurrentUser currentUser, Long orderId, String reason, int version) {
+        if (currentUser.role() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可取消订单");
+        }
+        Long patientId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        OrderStatus beforeStatus = order.getStatus();
+        order.cancelByPatient(patientId, reason, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, beforeStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
     private String generateOrderNo(LocalDateTime now) {
         String timestamp = now.format(ORDER_NO_TIME);
         int suffix = ThreadLocalRandom.current().nextInt(10000);

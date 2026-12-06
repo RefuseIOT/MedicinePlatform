@@ -9,6 +9,7 @@ import com.medicine.platform.consultation.application.ConsultationOrderAppServic
 import com.medicine.platform.consultation.application.ConsultationOrderQueryService;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.interfaces.dto.AcceptOrderRequest;
+import com.medicine.platform.consultation.interfaces.dto.CancelOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.ConsultationOrderVO;
 import com.medicine.platform.consultation.interfaces.dto.CreateConsultationOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.EndOrderRequest;
@@ -125,6 +126,18 @@ public class ConsultationOrderController {
                                                 @AuthenticationPrincipal CurrentUser currentUser) {
         ConsultationOrder order = consultationOrderAppService.endOrder(
                 currentUser, id, request.noPrescription(), request.version());
+        return ApiResponse.ok(ConsultationOrderVO.from(order));
+    }
+
+    /**
+     * 患者取消订单。
+     */
+    @PostMapping("/{id}/cancel")
+    public ApiResponse<ConsultationOrderVO> cancel(@PathVariable Long id,
+                                                   @Valid @RequestBody CancelOrderRequest request,
+                                                   @AuthenticationPrincipal CurrentUser currentUser) {
+        ConsultationOrder order = consultationOrderAppService.cancelOrder(
+                currentUser, id, request.reason(), request.version());
         return ApiResponse.ok(ConsultationOrderVO.from(order));
     }
 }
