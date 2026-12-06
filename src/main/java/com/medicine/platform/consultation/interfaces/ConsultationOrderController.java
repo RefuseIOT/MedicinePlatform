@@ -1,8 +1,12 @@
 package com.medicine.platform.consultation.interfaces;
 
+import java.util.List;
+
 import com.medicine.platform.common.api.ApiResponse;
+import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.consultation.application.ConsultationOrderAppService;
+import com.medicine.platform.consultation.application.ConsultationOrderQueryService;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.interfaces.dto.AcceptOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.ConsultationOrderVO;
@@ -13,10 +17,12 @@ import com.medicine.platform.consultation.interfaces.dto.RejectOrderRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -27,9 +33,39 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConsultationOrderController {
 
     private final ConsultationOrderAppService consultationOrderAppService;
+    private final ConsultationOrderQueryService consultationOrderQueryService;
 
-    public ConsultationOrderController(ConsultationOrderAppService consultationOrderAppService) {
+    public ConsultationOrderController(ConsultationOrderAppService consultationOrderAppService,
+                                       ConsultationOrderQueryService consultationOrderQueryService) {
         this.consultationOrderAppService = consultationOrderAppService;
+        this.consultationOrderQueryService = consultationOrderQueryService;
+    }
+
+    /**
+     * 分页查询订单。
+     */
+    @GetMapping
+    public ApiResponse<PageResponse<ConsultationOrderVO>> list(
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal CurrentUser currentUser) {
+        PageResponse<ConsultationOrder> result = consultationOrderQueryService.listOrders(
+                currentUser, status, page, size);
+        List<ConsultationOrderVO> items = result.items().stream()
+                .map(ConsultationOrderVO::from)
+                .toList();
+        return ApiResponse.ok(PageResponse.of(items, result.page(), result.size(), result.total()));
+    }
+
+    /**
+     * 查询订单详情。
+     */
+    @GetMapping("/{id}")
+    public ApiResponse<ConsultationOrderVO> get(@PathVariable Long id,
+                                                @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(ConsultationOrderVO.from(
+                consultationOrderQueryService.getOrder(currentUser, id)));
     }
 
     /**

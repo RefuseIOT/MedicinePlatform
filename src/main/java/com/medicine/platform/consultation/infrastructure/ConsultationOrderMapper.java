@@ -111,4 +111,54 @@ public interface ConsultationOrderMapper {
     List<ConsultationOrder> findForTimeout(@Param("status") OrderStatus status,
                                            @Param("before") LocalDateTime before,
                                            @Param("limit") int limit);
+
+    /**
+     * 按归属与状态分页查询订单，created_at 倒序。
+     */
+    @Select("""
+            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+                   status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
+                   no_prescription, version, created_at, updated_at
+            FROM consultation_order
+            WHERE (#{patientId} IS NULL OR patient_id = #{patientId})
+              AND (#{doctorId} IS NULL OR doctor_id = #{doctorId})
+              AND (#{status} IS NULL OR status = #{status})
+            ORDER BY created_at DESC, id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<ConsultationOrder> listOrders(@Param("patientId") Long patientId,
+                                       @Param("doctorId") Long doctorId,
+                                       @Param("status") OrderStatus status,
+                                       @Param("offset") int offset,
+                                       @Param("limit") int limit);
+
+    /**
+     * 统计满足归属与状态条件的订单总数。
+     */
+    @Select("""
+            SELECT COUNT(*)
+            FROM consultation_order
+            WHERE (#{patientId} IS NULL OR patient_id = #{patientId})
+              AND (#{doctorId} IS NULL OR doctor_id = #{doctorId})
+              AND (#{status} IS NULL OR status = #{status})
+            """)
+    long countOrders(@Param("patientId") Long patientId,
+                     @Param("doctorId") Long doctorId,
+                     @Param("status") OrderStatus status);
+
+    /**
+     * 按主键与归属查询单个订单。
+     */
+    @Select("""
+            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+                   status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
+                   no_prescription, version, created_at, updated_at
+            FROM consultation_order
+            WHERE id = #{id}
+              AND (#{patientId} IS NULL OR patient_id = #{patientId})
+              AND (#{doctorId} IS NULL OR doctor_id = #{doctorId})
+            """)
+    ConsultationOrder findOrder(@Param("id") Long id,
+                                @Param("patientId") Long patientId,
+                                @Param("doctorId") Long doctorId);
 }
