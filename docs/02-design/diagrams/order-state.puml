@@ -1,0 +1,31 @@
+@startuml order-state
+!pragma layout smetana
+title 图 3-3 问诊订单状态机（5 状态）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  StateBackgroundColor #FFFFFF
+  StateBorderColor #64748B
+}
+hide empty description
+
+state "待支付\nPENDING_PAYMENT" as PENDING_PAYMENT
+state "待接诊\nPENDING_ACCEPT" as PENDING_ACCEPT
+state "问诊中\nIN_CONSULTATION" as IN_CONSULTATION
+state "已完成\nCOMPLETED" as COMPLETED
+state "已取消\nCANCELLED" as CANCELLED
+
+[*] --> PENDING_PAYMENT : 患者提交订单
+PENDING_PAYMENT --> PENDING_ACCEPT : 支付成功（≤30 分钟）
+PENDING_PAYMENT --> CANCELLED : 30 分钟超时 / 患者取消
+PENDING_ACCEPT --> IN_CONSULTATION : 医生接诊（≤24 小时）
+PENDING_ACCEPT --> CANCELLED : 医生拒诊 / 24 小时超时
+IN_CONSULTATION --> COMPLETED : 结束问诊\n已有可用处方或勾选无需处方
+COMPLETED --> [*]
+CANCELLED --> [*]
+
+@enduml

@@ -28,4 +28,9 @@ public class UserRepositoryImpl implements UserRepository {
     public Optional<User> findById(Long id) {
         return Optional.ofNullable(userMapper.findById(id));
     }
+
+    @Override
+    public void updateLastLoginAt(Long userId) {
+        userMapper.updateLastLoginAt(userId);
+    }
 }
