@@ -1,0 +1,85 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { messageApi, orderApi } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+
+const route = useRoute(), router = useRouter(), auth = useAuthStore()
+const orders = ref([]), selectedId = ref(String(route.params.orderId || ''))
+const messages = ref([]), loadingOrders = ref(true), loading = ref(false), error = ref('')
+const text = ref(''), sending = ref(false), sendError = ref(''), failedText = ref('')
+const selected = computed(() => orders.value.find((item) => String(item.id) === selectedId.value))
+const sortedMessages = computed(() => [...messages.value].sort((a, b) => {
+  const time = String(a.sentAt).localeCompare(String(b.sentAt))
+  return time || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })
+}))
+const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
+const counterpartLabel = computed(() => auth.user.role === 'PATIENT' ? `医生 ID ${selected.value?.doctorId || '-'}` : `患者 ID ${selected.value?.patientId || '-'}`)
+
+function errorTitle(e) {
+  if (e.status === 403) return '无权访问此问诊'
+  if (e.status === 404) return '消息接口不可用或订单不存在'
+  return '消息接口暂不可用'
+}
+async function loadOrders() {
+  loadingOrders.value = true; error.value = ''
+  try {
+    const data = await orderApi.listMine({ page: 1, size: 100 })
+    orders.value = data?.items || []
+    if (!selectedId.value) selectedId.value = String(orders.value.find((item) => item.status === 'IN_CONSULTATION')?.id || '')
+    if (selectedId.value) await choose(selectedId.value)
+  } catch (e) { error.value = e.message }
+  finally { loadingOrders.value = false }
+}
+async function choose(id) {
+  selectedId.value = String(id); messages.value = []; loading.value = true; error.value = ''; sendError.value = ''
+  await router.replace({ params: { orderId: selectedId.value } })
+  try { const data = await messageApi.list(selectedId.value, { page: 1, size: 100 }); messages.value = data?.items || [] }
+  catch (e) { error.value = `${errorTitle(e)}：${e.message}` }
+  finally { loading.value = false }
+}
+async function send(content = text.value) {
+  const value = content.trim()
+  if (!value || value.length > 2000) return (sendError.value = '文字消息需要 1–2000 字')
+  sending.value = true; sendError.value = ''; failedText.value = ''
+  try { messages.value.push(await messageApi.sendText(selectedId.value, value)); text.value = '' }
+  catch (e) { sendError.value = e.status === 403 ? `无权发送：${e.message}` : `发送失败：${e.message}`; failedText.value = value }
+  finally { sending.value = false }
+}
+onMounted(loadOrders)
+</script>
+
+<template>
+  <div>
+    <div class="page-heading"><p class="kicker green">真实接口联调</p><h1>图文在线问诊</h1><p>消息按发送时间和 ID 稳定升序展示；当前不提供虚假未读数。</p></div>
+    <div v-if="loadingOrders" class="loading-state"><i></i><p>正在加载问诊订单…</p></div>
+    <div v-else-if="!orders.length" class="empty-state"><span>＋</span><h2>暂无可查看的问诊</h2><p>患者只能查看自己的订单，医生只能查看分配给自己的订单。</p></div>
+    <div v-else class="consult-layout">
+      <aside class="consult-orders">
+        <button v-for="order in orders" :key="String(order.id)" :class="{ active: String(order.id) === selectedId }" @click="choose(order.id)">
+          <b>{{ order.orderNo }}</b><small>{{ order.status }} · {{ order.illnessDescription || '暂无病情描述' }}</small>
+        </button>
+      </aside>
+      <section v-if="selected" class="chat-card">
+        <header><div><h2>{{ selected.orderNo }}</h2><p>{{ auth.user.name }} · {{ counterpartLabel }}</p></div><i class="status-pill" :class="canSend ? 'success' : 'muted'">{{ selected.status }}</i></header>
+        <div class="case-summary"><b>病情描述</b><span>{{ selected.illnessDescription || '暂无病情描述' }}</span><small>订单 ID {{ selected.id }} · 患者 {{ selected.patientId }} · 医生 {{ selected.doctorId }}</small></div>
+        <div v-if="error" class="notice error-notice"><b>{{ error }}</b><button @click="choose(selectedId)">重试</button></div>
+        <div v-else-if="loading" class="loading-state compact"><i></i><p>正在加载消息…</p></div>
+        <div v-else class="message-list">
+          <div v-if="!sortedMessages.length" class="empty-chat">暂无消息，可以发送第一条文字消息。</div>
+          <article v-for="message in sortedMessages" :key="String(message.id)" :class="{ mine: String(message.senderId) === String(auth.user.id) }">
+            <small>{{ String(message.senderId) === String(auth.user.id) ? '我' : counterpartLabel }} · {{ message.sentAt }}</small>
+            <p v-if="message.messageType === 'TEXT'">{{ message.content }}</p>
+            <p v-else class="image-pending">图片消息：上传/鉴权接口待后端完成（{{ message.imagePath }}）</p>
+          </article>
+        </div>
+        <footer>
+          <textarea v-model="text" :disabled="!canSend || sending" maxlength="2000" rows="3" placeholder="输入文字消息（1–2000 字）"></textarea>
+          <div class="composer-actions"><span>图片消息待后端上传接口完成</span><button class="primary-button" :disabled="!canSend || sending || !text.trim()" @click="send()">{{ sending ? '发送中…' : '发送' }}</button></div>
+          <p v-if="!canSend" class="subtle">仅 IN_CONSULTATION 状态允许发送，其他状态只读。</p>
+          <p v-if="sendError" class="form-error">{{ sendError }} <button v-if="failedText" @click="send(failedText)">重试</button></p>
+        </footer>
+      </section>
+    </div>
+  </div>
+</template>

@@ -9,17 +9,17 @@ const router = useRouter()
 const open = ref(false)
 const roleLabel = { PATIENT: '患者', DOCTOR: '医生', PHARMACIST: '药师', ADMIN: '管理员' }
 const menu = computed(() => ({
-  PATIENT: [['overview', '工作台'], ['doctors', '找医生'], ['orders', '我的问诊'], ['prescriptions', '我的处方']],
+  PATIENT: [['overview', '工作台'], ['doctors', '找医生'], ['orders', '我的问诊'], ['consultations', '图文问诊'], ['prescriptions', '我的处方']],
   DOCTOR: [['overview', '工作台'], ['orders', '接诊管理'], ['consultations', '进行中问诊'], ['prescriptions', '处方管理']],
   PHARMACIST: [['overview', '工作台'], ['review', '审方队列'], ['dispense', '处方核销'], ['drugs', '药品目录']],
-  ADMIN: [['overview', '工作台'], ['users', '账号管理'], ['prescriptions', '处方查询'], ['statistics', '统计与日志']],
-})[auth.user.role])
-const prefix = computed(() => auth.user.role.toLowerCase())
+  ADMIN: [['overview', '工作台'], ['users', '账号管理'], ['drugs', '药品目录'], ['prescriptions', '处方查询'], ['statistics', '统计与日志']],
+})[auth.user?.role] || [])
+const prefix = computed(() => auth.user?.role?.toLowerCase() || '')
 async function signOut() { await auth.logout(); await router.replace('/login') }
 </script>
 
 <template>
-  <div class="app-shell">
+  <div v-if="auth.user" class="app-shell">
     <aside class="sidebar" :class="{ open }">
       <div class="brand"><span class="brand-icon">医</span><div><b>云诊方</b><small>MEDICINE PLATFORM</small></div></div>
       <div class="role-badge">{{ roleLabel[auth.user.role] }}工作区</div>
