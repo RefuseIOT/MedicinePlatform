@@ -14,6 +14,12 @@ const workspaceRoutes = (role, prefix) => [{
       { path: 'doctors', name: 'patient-doctors', component: () => import('@/views/DoctorDirectoryView.vue') },
       { path: 'orders', name: 'patient-orders', component: () => import('@/views/PatientOrdersView.vue') },
     ] : []),
+    ...(role === 'DOCTOR' ? [
+      { path: 'orders', name: 'doctor-orders', component: () => import('@/views/DoctorOrdersView.vue') },
+    ] : []),
+    ...(role === 'ADMIN' ? [
+      { path: 'users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue') },
+    ] : []),
     { path: ':module', name: `${prefix}-module`, component: () => import('@/views/ModuleView.vue'), meta: { requiresAuth: true, role } },
   ],
 }]

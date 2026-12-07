@@ -12,11 +12,20 @@ export const catalogApi = {
 }
 export const orderApi = {
   listMine: (query) => request('/consultation-orders', { query }),
+  detail: (id) => request(`/consultation-orders/${id}`),
   create: (body) => request('/consultation-orders', { method: 'POST', body }),
   pay: (id, body) => request(`/consultation-orders/${id}/pay`, { method: 'POST', body }),
-  doctorList: (query) => request('/doctor/consultation-orders', { query }),
+  cancel: (id, body) => request(`/consultation-orders/${id}/cancel`, { method: 'POST', body }),
+  doctorList: (query) => request('/consultation-orders', { query }),
   accept: (id, body) => request(`/consultation-orders/${id}/accept`, { method: 'POST', body }),
   refuse: (id, body) => request(`/consultation-orders/${id}/refuse`, { method: 'POST', body }),
+  end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
+}
+export const adminApi = {
+  users: (query) => request('/admin/users', { query }),
+  createUser: (body) => request('/admin/users', { method: 'POST', body }),
+  updateUserStatus: (id, status) => request(`/admin/users/${id}/status`, { method: 'PATCH', body: { status } }),
+  resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
 export const prescriptionApi = {
   detail: (id) => request(`/prescriptions/${id}`),
