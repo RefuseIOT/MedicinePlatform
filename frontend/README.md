@@ -4,11 +4,11 @@ Vue 3 + Vite + Vue Router + Pinia。前端以仓库中的 Spring Boot 接口、�
 
 ## 启动
 
-先启动后端（默认 `http://localhost:8080`），再在本目录执行：
+先启动后端，再在本目录执行（后端端口自动读取仓库根目录 `application-local.yml` 的 `server.port`，缺省 `8080`）：
 
 ```powershell
-npm.cmd install
-npm.cmd run dev
+npm install
+npm run dev
 ```
 
 Vite 会把 `/api` 代理到后端。需要连接其他地址时可设置 `VITE_API_BASE_URL`。
@@ -36,8 +36,8 @@ S1 数据库迁移还会添加医生账号 `13800138005`、`13800138006`。
 ## 检查
 
 ```powershell
-npm.cmd run build
-npm.cmd run lint:eslint
+npm run build
+npm run lint:eslint
 ```
 
 若 Windows 应用控制策略阻止 oxlint 的原生模块，可单独运行 ESLint；这不影响 Vite 构建。
