@@ -1,9 +1,17 @@
 package com.medicine.platform.identity.infrastructure;
 
-import com.medicine.platform.identity.domain.User;
+import java.util.List;
 
+import com.medicine.platform.common.security.Role;
+import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.domain.UserStatus;
+
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * sys_user 的 MyBatis Mapper。列名 snake_case 与字段 camelCase 由 mybatis 配置自动映射。
@@ -16,4 +24,63 @@ public interface UserMapper {
 
     @Select("SELECT id, phone, password, name, role, status, created_at, updated_at FROM sys_user WHERE id = #{id} LIMIT 1")
     User findById(Long id);
+
+    @Update("UPDATE sys_user SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}")
+    int updateLastLoginAt(Long id);
+
+    @Insert("INSERT INTO sys_user (phone, password, name, role, status) "
+            + "VALUES (#{phone}, #{password}, #{name}, #{role}, #{status})")
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(User user);
+
+    /**
+     * 按角色 / 状态 / 关键词分页查询用户，id 倒序。
+     */
+    @Select("""
+            <script>
+            SELECT id, phone, password, name, role, status, created_at, updated_at
+            FROM sys_user
+            <where>
+              <if test="role != null">AND role = #{role}</if>
+              <if test="status != null">AND status = #{status}</if>
+              <if test="keyword != null and keyword != ''">
+                AND (phone LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+            </where>
+            ORDER BY id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<User> search(@Param("role") Role role, @Param("status") UserStatus status,
+                      @Param("keyword") String keyword, @Param("offset") int offset, @Param("limit") int limit);
+
+    /**
+     * 统计满足角色 / 状态 / 关键词条件的用户总数。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM sys_user
+            <where>
+              <if test="role != null">AND role = #{role}</if>
+              <if test="status != null">AND status = #{status}</if>
+              <if test="keyword != null and keyword != ''">
+                AND (phone LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+            </where>
+            </script>
+            """)
+    long count(@Param("role") Role role, @Param("status") UserStatus status, @Param("keyword") String keyword);
+
+    /**
+     * 更新账号状态。
+     */
+    @Update("UPDATE sys_user SET status = #{status} WHERE id = #{id}")
+    int updateStatus(@Param("id") Long id, @Param("status") UserStatus status);
+
+    /**
+     * 更新登录密码。
+     */
+    @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id}")
+    int updatePassword(@Param("id") Long id, @Param("password") String password);
 }

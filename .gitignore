@@ -50,3 +50,6 @@ logs/
 
 # 其他
 前置对话.mhtml
+
+# AI 协作约定，仅本地使用
+CLAUDE.md
