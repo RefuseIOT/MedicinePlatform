@@ -181,17 +181,19 @@ public class ConsultationOrder {
     }
 
     /**
-     * 患者取消未支付订单：待支付 → 已取消。
+     * 患者取消订单：待支付 / 待接诊 → 已取消，已支付订单进入待退款。
      */
     public void cancelByPatient(Long patientId, String reason, int expectedVersion, LocalDateTime now) {
         Objects.requireNonNull(now, "now");
         assertPatient(patientId);
-        requireStatus(OrderStatus.PENDING_PAYMENT, "取消");
+        if (status != OrderStatus.PENDING_PAYMENT && status != OrderStatus.PENDING_ACCEPT) {
+            throw conflict("当前订单状态为「" + status.getLabel() + "」，不能取消");
+        }
         assertVersion(expectedVersion);
         String normalizedReason = DomainAssert.optionalText(reason, "取消原因", 255);
         this.status = OrderStatus.CANCELLED;
         this.cancelReason = normalizedReason == null ? "患者取消" : normalizedReason;
-        this.refundStatus = RefundStatus.NONE;
+        this.refundStatus = paidAt == null ? RefundStatus.NONE : RefundStatus.PENDING;
         touch(now);
     }
 

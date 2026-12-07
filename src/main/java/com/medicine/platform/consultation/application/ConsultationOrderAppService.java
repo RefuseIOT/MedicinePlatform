@@ -1,0 +1,173 @@
+package com.medicine.platform.consultation.application;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.ThreadLocalRandom;
+
+import com.medicine.platform.catalog.domain.DoctorProfile;
+import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.exception.BizException;
+import com.medicine.platform.common.security.CurrentUser;
+import com.medicine.platform.common.security.Role;
+import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.OrderRepository;
+import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.domain.UserRepository;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 问诊订单应用服务：编排下单与支付用例，状态迁移仍由领域聚合负责。
+ */
+@Service
+public class ConsultationOrderAppService {
+
+    private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    private final OrderRepository orderRepository;
+    private final DoctorProfileRepository doctorProfileRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public ConsultationOrderAppService(OrderRepository orderRepository,
+                                       DoctorProfileRepository doctorProfileRepository,
+                                       UserRepository userRepository,
+                                       PasswordEncoder passwordEncoder) {
+        this.orderRepository = orderRepository;
+        this.doctorProfileRepository = doctorProfileRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * 患者下单：校验角色与医生在线状态，按医生问诊价快照生成待支付订单。
+     */
+    @Transactional
+    public ConsultationOrder createOrder(CurrentUser currentUser, Long doctorId, String illnessDescription) {
+        if (currentUser.role() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可下单");
+        }
+        DoctorProfile doctor = doctorProfileRepository.findByUserId(doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "医生不存在"));
+        if (!doctor.isOnline()) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(), "医生当前不在线");
+        }
+        BigDecimal fee = doctor.getConsultationFee();
+        LocalDateTime now = LocalDateTime.now();
+        ConsultationOrder order = ConsultationOrder.create(
+                generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
+        orderRepository.insert(order);
+        return order;
+    }
+
+    /**
+     * 患者模拟支付：校验登录密码后，将待支付订单迁移为待接诊。
+     */
+    @Transactional
+    public ConsultationOrder payOrder(CurrentUser currentUser, Long orderId, String password, int version) {
+        if (currentUser.role() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可支付");
+        }
+        Long patientId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        User user = userRepository.findById(patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new BizException(ErrorCode.WRONG_PASSWORD);
+        }
+        order.pay(patientId, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    /**
+     * 医生接诊：将待接诊订单迁移为问诊中。
+     */
+    @Transactional
+    public ConsultationOrder acceptOrder(CurrentUser currentUser, Long orderId, int version) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可接诊");
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        order.accept(doctorId, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    /**
+     * 医生拒诊：将待接诊订单取消，已支付订单进入待退款。
+     */
+    @Transactional
+    public ConsultationOrder rejectOrder(CurrentUser currentUser, Long orderId, int version, String reason) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可拒诊");
+        }
+        if (reason == null || reason.trim().length() < 5) {
+            throw new BizException(ErrorCode.BAD_REQUEST);
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        order.reject(doctorId, reason, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    /**
+     * 医生结束问诊：问诊中订单置为已完成。
+     */
+    @Transactional
+    public ConsultationOrder endOrder(CurrentUser currentUser, Long orderId, boolean noPrescription, int version) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可结束问诊");
+        }
+        Long doctorId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        // TODO S2：改为 prescriptionLookupPort.hasPrescriptionForFinish(orderId)
+        order.finish(doctorId, noPrescription, false, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    /**
+     * 患者取消订单：待支付 / 待接诊订单置为已取消。
+     */
+    @Transactional
+    public ConsultationOrder cancelOrder(CurrentUser currentUser, Long orderId, String reason, int version) {
+        if (currentUser.role() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可取消订单");
+        }
+        Long patientId = currentUser.userId();
+        ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        OrderStatus beforeStatus = order.getStatus();
+        order.cancelByPatient(patientId, reason, version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, beforeStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return order;
+    }
+
+    private String generateOrderNo(LocalDateTime now) {
+        String timestamp = now.format(ORDER_NO_TIME);
+        int suffix = ThreadLocalRandom.current().nextInt(10000);
+        return "ORD" + timestamp + String.format("%04d", suffix);
+    }
+}

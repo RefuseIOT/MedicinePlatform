@@ -4,12 +4,15 @@ import com.medicine.platform.common.api.ApiResponse;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.identity.application.AuthAppService;
 import com.medicine.platform.identity.application.LoginResult;
+import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.interfaces.dto.LoginRequest;
 import com.medicine.platform.identity.interfaces.dto.LoginResponse;
+import com.medicine.platform.identity.interfaces.dto.RegisterRequest;
 import com.medicine.platform.identity.interfaces.dto.UserVO;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +43,16 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<UserVO> me(@AuthenticationPrincipal CurrentUser currentUser) {
         return ApiResponse.ok(UserVO.from(authAppService.me(currentUser.userId())));
+    }
+
+    /**
+     * 患者注册：成功后返回 201，前端随后调用登录接口换取 token。
+     */
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<UserVO>> register(@Valid @RequestBody RegisterRequest request) {
+        User user = authAppService.register(
+                request.phone().trim(), request.password(), request.name().trim());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(UserVO.from(user)));
     }
 
     /**

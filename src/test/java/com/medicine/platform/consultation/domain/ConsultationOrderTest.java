@@ -174,6 +174,17 @@ class ConsultationOrderTest {
     }
 
     @Test
+    void cancelPaidOrderByPatientMarksRefundPending() {
+        ConsultationOrder order = paid();
+
+        order.cancelByPatient(1L, "不想看了", 1, NOW.plusMinutes(5).plusHours(1));
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelReason()).isEqualTo("不想看了");
+        assertThat(order.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
+    }
+
+    @Test
     void systemCancelBeforeTimeoutIsRejected() {
         ConsultationOrder order = order();
         BizException exception = catchThrowableOfType(
