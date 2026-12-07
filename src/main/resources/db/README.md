@@ -10,8 +10,11 @@
 | 2 | `V1__s1_catalog_consultation.sql` | S1 | `department`、`doctor_profile`、`consultation_order`；`sys_user` 补 `last_login_at/version`；科室/医生种子 |
 | 3 | `V2__s2_prescription.sql` | S2 | `drug`、`consultation_message`、`prescription`、`prescription_item`、`prescription_flow_record`；药品种子 |
 | 4 | `V4__s4_operation_log.sql` | S4 | `operation_log` |
+| 5 | `V5__s2_message_pagination.sql` | S2 增补 | 把消息索引替换为 `(order_id, sent_at, id)`，保证同毫秒消息稳定排序/翻页 |
+| — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
 
 > V3 不新增主表（S3 只补索引与种子，已并入 V2/V4），因此没有 `V3__*.sql`。
+> V5 只改 `consultation_message` 的索引，不新增表/列；`seed/S2__dev_seed.sql` 是开发联调数据，**不要在生产执行**。
 
 ## 执行方式
 
@@ -29,11 +32,15 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine < init.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V1__s1_catalog_consultation.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V2__s2_prescription.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V4__s4_operation_log.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V5__s2_message_pagination.sql
+
+:: 3) 可选：S2 联调数据（开发/演示库；重复执行不会重复插入）
+mysql -uroot -p --default-character-set=utf8mb4 medicine < seed\S2__dev_seed.sql
 ```
 
 PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`；不要用 `Get-Content | mysql`，避免编码变化。路径含中文时，建议先把脚本复制到 ASCII 路径再执行；命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
-> V1 使用 `DELIMITER` 与存储过程补列，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行该脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
+> V1、V5 使用 `DELIMITER` 与存储过程做“列/索引不存在才新增”，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行这两个脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
 
 ### 3. 验证
 
@@ -55,15 +62,33 @@ SELECT COUNT(*) FROM sys_user;        -- 6
 SELECT COUNT(*) FROM department;      -- 6
 SELECT COUNT(*) FROM doctor_profile;  -- 3
 SELECT COUNT(*) FROM drug;            -- 5
+
+-- V5：消息索引应为 (order_id, sent_at, id)，且旧的 idx_message_order_time 已删除
+SHOW INDEX FROM consultation_message;
 ```
+
+## S2 联调种子数据（可选）
+
+`seed/S2__dev_seed.sql` 用 13800138001（张患者）/ 13800138002（李医生）/ 13800138003（王药师）造一套可直接查询的数据：
+
+| 业务号 | 内容 | 用途 |
+|---|---|---|
+| `SEED-S2-ORDER-001` | 进行中订单 + 4 条文字消息 | 图文问诊（FE-03） |
+| `RXSEED20261207001` | `DRAFT`，2 条明细 | 医生处方草稿（FE-04） |
+| `SEED-S2-ORDER-002` / `RXSEED20261207002` | `PENDING_REVIEW`，2 条明细 + 1 条 SUBMIT 流转 | 药师待审队列（FE-05） |
+| `SEED-S2-ORDER-003` / `RXSEED20261207003` | `REJECTED`，1 条明细 + SUBMIT/REJECT 流转 | 驳回后修改重提（S3 预置） |
+
+- 脚本可重复执行：订单/处方按业务号判重，明细/流转记录按所属处方判重，消息按订单判重；
+- 只用于开发/演示库，生产不要执行；如需清理，按业务号删除，先删 `prescription_flow_record`、`prescription_item` 再删 `prescription`/`consultation_order`。
+- 药品明细通过 `drug.code` 取当前名称/规格/单价作为快照，和 V2 药品种子一致。
 
 ## 幂等与升级
 
 1. 所有建表语句使用 `CREATE TABLE IF NOT EXISTS`；
 2. 种子数据使用 no-op 的 `ON DUPLICATE KEY UPDATE`（或 `INSERT IGNORE`），重复执行不产生重复行，也不会把已修改的 `status`/价格/在线状态重置回种子值；
-3. `V1` 给 `sys_user` 补列时使用 `sp_add_column_if_missing` 存储过程，重复执行不报 `Duplicate column`；
+3. `V1` 给 `sys_user` 补列、`V5` 换消息索引时都先查 `information_schema`，重复执行不报 `Duplicate column` / `Duplicate key name`；
 4. **已执行的脚本不要修改**；结构变更新建 `V5__*.sql`；
-5. `CREATE TABLE IF NOT EXISTS` 不会给旧表补列，升级必须写显式 `ALTER`。
+5. `CREATE TABLE IF NOT EXISTS` 不会给旧表补列/补索引，升级必须写显式 `ALTER`（V5 即为旧库补索引的示例）。
 
 ## 回滚
 
@@ -72,6 +97,8 @@ SELECT COUNT(*) FROM drug;            -- 5
   `operation_log` → `prescription_flow_record` → `prescription_item` → `prescription`
   → `consultation_message` → `consultation_order` → `doctor_profile` → `drug` → `department`；
 - `sys_user` 是 S0 表，回滚 S1 时不要删，医生账号停用即可；V1 还给 `sys_user` 加了 `last_login_at`、`version` 两列，如需完全回滚 S1，用 `ALTER TABLE sys_user DROP COLUMN ...` 删除（或保留）。
+- V5 只改索引，不涉及表/列；如需还原，执行
+  `ALTER TABLE consultation_message DROP INDEX idx_message_order_time_id, ADD INDEX idx_message_order_time (order_id, sent_at);`
 
 ## 种子账号
 
