@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -174,6 +175,18 @@ class UserAdminServiceTest {
 
         verify(passwordEncoder).encode("newpass123");
         verify(userRepository).updatePassword(5L, "$2a$10$encoded");
+    }
+
+    @Test
+    void listUsersClampsNonPositivePageAndOversizedSize() {
+        when(userRepository.count(null, null, null)).thenReturn(0L);
+        when(userRepository.search(null, null, null, 0, PageQuery.MAX_SIZE)).thenReturn(List.of());
+
+        PageResponse<User> result = service.listUsers(ADMIN, null, null, null, 0, 1000);
+
+        assertThat(result.page()).isEqualTo(1);
+        assertThat(result.size()).isEqualTo(PageQuery.MAX_SIZE);
+        verify(userRepository).search(null, null, null, 0, PageQuery.MAX_SIZE);
     }
 
     private User user(Long id, Role role) {

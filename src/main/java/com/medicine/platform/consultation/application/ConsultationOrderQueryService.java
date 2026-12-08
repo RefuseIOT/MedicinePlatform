@@ -1,6 +1,7 @@
 package com.medicine.platform.consultation.application;
 
 import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -27,7 +28,9 @@ public class ConsultationOrderQueryService {
     public PageResponse<ConsultationOrder> listOrders(CurrentUser currentUser, String status, int page, int size) {
         Owner owner = ownerOf(currentUser);
         OrderStatus statusEnum = parseStatus(status);
-        return orderQueryPort.listOrders(owner.patientId(), owner.doctorId(), statusEnum, page, size);
+        PageQuery paging = PageQuery.of(page, size);
+        return orderQueryPort.listOrders(owner.patientId(), owner.doctorId(), statusEnum,
+                paging.page(), paging.size());
     }
 
     /**

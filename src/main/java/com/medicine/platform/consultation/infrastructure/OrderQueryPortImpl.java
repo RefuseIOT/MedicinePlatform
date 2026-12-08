@@ -3,6 +3,7 @@ package com.medicine.platform.consultation.infrastructure;
 import java.util.List;
 import java.util.Optional;
 
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.consultation.application.OrderQueryPort;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
@@ -25,11 +26,11 @@ public class OrderQueryPortImpl implements OrderQueryPort {
     @Override
     public PageResponse<ConsultationOrder> listOrders(Long patientId, Long doctorId,
                                                       OrderStatus status, int page, int size) {
+        PageQuery paging = PageQuery.of(page, size);
         long total = consultationOrderMapper.countOrders(patientId, doctorId, status);
-        int offset = (page - 1) * size;
         List<ConsultationOrder> items = consultationOrderMapper.listOrders(
-                patientId, doctorId, status, offset, size);
-        return PageResponse.of(items, page, size, (int) total);
+                patientId, doctorId, status, (int) paging.offset(), paging.size());
+        return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
 
     @Override
