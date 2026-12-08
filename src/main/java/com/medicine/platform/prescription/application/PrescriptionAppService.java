@@ -146,6 +146,24 @@ public class PrescriptionAppService {
         return prescription;
     }
 
+    /**
+     * 药师核销：PENDING_DISPENSING 迁移到 DISPENSED，未过期校验由领域方法负责。
+     */
+    @Transactional
+    public Prescription dispense(CurrentUser currentUser, Long id, int version) {
+        Long pharmacistId = requirePharmacist(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateById(id)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.dispense(pharmacistId, version,
+                LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        return prescription;
+    }
+
     private Long requireDoctor(CurrentUser currentUser) {
         if (currentUser.role() != Role.DOCTOR) {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可开具处方");

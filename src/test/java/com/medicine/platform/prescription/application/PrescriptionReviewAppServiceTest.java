@@ -191,6 +191,81 @@ class PrescriptionReviewAppServiceTest {
         assertThat(exception.getCode()).isEqualTo(40401);
     }
 
+    @Test
+    void dispenseSucceeds() {
+        Prescription pending = pendingDispensingPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(pending));
+        when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_DISPENSING, 1))
+                .thenReturn(true);
+
+        Prescription result = appService.dispense(pharmacist(), 1L, 1);
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+        assertThat(result.getDispensedAt()).isNotNull();
+        assertThat(result.getVersion()).isEqualTo(2);
+        verify(prescriptionRepository).updateWithVersion(pending, PrescriptionStatus.PENDING_DISPENSING, 1);
+        verify(flowRecordRepository).append(any(PrescriptionFlowRecord.class));
+    }
+
+    @Test
+    void dispenseThrowsConflictWhenAlreadyDispensed() {
+        Prescription dispensed = dispensedPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(dispensed));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
+        verify(flowRecordRepository, never()).append(any());
+    }
+
+    @Test
+    void dispenseThrowsConflictWhenExpired() {
+        Prescription expired = expiredPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(expired));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
+        verify(flowRecordRepository, never()).append(any());
+    }
+
+    @Test
+    void dispenseThrowsForbiddenForAdmin() {
+        BizException exception = catchThrowableOfType(
+                () -> appService.dispense(admin(), 1L, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(prescriptionRepository, never()).findAggregateById(anyLong());
+    }
+
+    @Test
+    void dispenseThrowsNotFound() {
+        when(prescriptionRepository.findAggregateById(99L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.dispense(pharmacist(), 99L, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+    }
+
+    @Test
+    void dispenseThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        Prescription pending = pendingDispensingPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(pending));
+        when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_DISPENSING, 1))
+                .thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+        verify(flowRecordRepository, never()).append(any());
+    }
+
     private CurrentUser pharmacist() {
         return new CurrentUser(5L, Role.PHARMACIST, "药师");
     }
@@ -201,6 +276,10 @@ class PrescriptionReviewAppServiceTest {
 
     private CurrentUser patient() {
         return new CurrentUser(3L, Role.PATIENT, "患者");
+    }
+
+    private CurrentUser admin() {
+        return new CurrentUser(6L, Role.ADMIN, "管理员");
     }
 
     private PrescriptionItem item() {
@@ -218,5 +297,23 @@ class PrescriptionReviewAppServiceTest {
         return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
                 PrescriptionStatus.DRAFT, null, null, null, null, null, 0, NOW, NOW,
                 List.of(item()));
+    }
+
+    private Prescription pendingDispensingPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.PENDING_DISPENSING, null, null, NOW, NOW.plusDays(3), null, 1,
+                NOW, NOW, List.of(item()));
+    }
+
+    private Prescription dispensedPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.DISPENSED, null, null, NOW, NOW.plusDays(3), NOW, 1,
+                NOW, NOW, List.of(item()));
+    }
+
+    private Prescription expiredPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.PENDING_DISPENSING, null, null, NOW, NOW.minusDays(1), null, 1,
+                NOW, NOW, List.of(item()));
     }
 }
