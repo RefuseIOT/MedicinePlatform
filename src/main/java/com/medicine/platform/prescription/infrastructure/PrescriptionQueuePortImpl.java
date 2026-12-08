@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Repository;
 
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.prescription.application.PrescriptionQueuePort;
 import com.medicine.platform.prescription.domain.Prescription;
@@ -24,12 +25,13 @@ public class PrescriptionQueuePortImpl implements PrescriptionQueuePort {
 
     @Override
     public PageResponse<Prescription> listQueue(PrescriptionStatus status, int page, int size) {
+        PageQuery paging = PageQuery.of(page, size);
         long total = prescriptionMapper.countByStatus(status);
-        int offset = (page - 1) * size;
-        List<Prescription> items = prescriptionMapper.findByStatus(status, size, offset).stream()
+        List<Prescription> items = prescriptionMapper.findByStatus(status, paging.size(),
+                        (int) paging.offset()).stream()
                 .map(this::assemble)
                 .toList();
-        return PageResponse.of(items, page, size, (int) total);
+        return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
 
     private Prescription assemble(Prescription row) {
