@@ -1,0 +1,18 @@
+@startuml robustness-uc02
+title 图 3-1  UC-02 账号维护鲁棒图
+left to right direction
+actor "管理员" as A
+boundary "账号管理页" as B1
+boundary "账号接口" as B2
+control "AccountAppService" as C
+entity "User" as E1
+entity "UserRepository" as E2
+entity "DoctorProfile" as E3
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> E3
+C --> B2 : 返回结果
+@enduml

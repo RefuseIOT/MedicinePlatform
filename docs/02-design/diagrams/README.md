@@ -27,4 +27,4 @@ java -jar plantuml.jar -tpng -charset UTF-8 prescription-state.puml order-state.
 
 1. 图号与《系统设计规格说明书》v2.0 的表号/图号保持一致（表 2-2、图 2-24、图 3-1～3-3）；
 2. 图只画关键字段；完整字段、索引、约束以《数据库设计说明书》为准；
-3. 不在这里重复 wzy 的架构图（`architecture-*.puml`）与用例图/时序图，避免同一张图两份源文件。
+3. 不在这里重复 wzy 的架构图（`architecture-*.puml`）与用例图/鲁棒图，避免同一张图两份源文件。
