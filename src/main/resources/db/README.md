@@ -10,8 +10,13 @@
 | 2 | `V1__s1_catalog_consultation.sql` | S1 | `department`、`doctor_profile`、`consultation_order`；`sys_user` 补 `last_login_at/version`；科室/医生种子 |
 | 3 | `V2__s2_prescription.sql` | S2 | `drug`、`consultation_message`、`prescription`、`prescription_item`、`prescription_flow_record`；药品种子 |
 | 4 | `V4__s4_operation_log.sql` | S4 | `operation_log` |
+| 5 | `V5__s2_message_pagination.sql` | S2 增补 | 把消息索引替换为 `(order_id, sent_at, id)`，保证同毫秒消息稳定排序/翻页 |
+| 6 | `V6__s3_review_guards.sql` | S3 增补 | 驳回理由 10～500 字、待核销/已核销必须有 `valid_until`；禁止 UPDATE 流转记录 |
+| — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
+| — | `seed/S3__review_seed.sql` | S3 联调（可选） | 待审核、已驳回、重提后待审核、审核通过待核销处方各 1 张 |
 
-> V3 不新增主表（S3 只补索引与种子，已并入 V2/V4），因此没有 `V3__*.sql`。
+> V3 不新增主表；S3 的约束/触发器在 `V6__s3_review_guards.sql`，联调种子在 `seed/S3__review_seed.sql`，因此没有 `V3__*.sql`。
+> V5 只改 `consultation_message` 的索引；V6 只加 CHECK 与触发器，不新增表/列。两个 seed 都是开发联调数据，**不要在生产执行**。
 
 ## 执行方式
 
@@ -29,11 +34,19 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine < init.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V1__s1_catalog_consultation.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V2__s2_prescription.sql
 mysql -uroot -p --default-character-set=utf8mb4 medicine < V4__s4_operation_log.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V5__s2_message_pagination.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < V6__s3_review_guards.sql
+
+:: 3) 可选：S2 联调数据（开发/演示库；重复执行不会重复插入）
+mysql -uroot -p --default-character-set=utf8mb4 medicine < seed\S2__dev_seed.sql
+
+:: 4) 可选：S3 联调数据（同理，可重复执行）
+mysql -uroot -p --default-character-set=utf8mb4 medicine < seed\S3__review_seed.sql
 ```
 
 PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`；不要用 `Get-Content | mysql`，避免编码变化。路径含中文时，建议先把脚本复制到 ASCII 路径再执行；命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
-> V1 使用 `DELIMITER` 与存储过程补列，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行该脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
+> V1、V5、V6 使用 `DELIMITER` 与存储过程/触发器做幂等 DDL，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行这些脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
 
 ### 3. 验证
 
@@ -55,15 +68,56 @@ SELECT COUNT(*) FROM sys_user;        -- 6
 SELECT COUNT(*) FROM department;      -- 6
 SELECT COUNT(*) FROM doctor_profile;  -- 3
 SELECT COUNT(*) FROM drug;            -- 5
+
+-- V5：消息索引应为 (order_id, sent_at, id)，且旧的 idx_message_order_time 已删除
+SHOW INDEX FROM consultation_message;
+
+-- V6：两条 CHECK + 流转记录 BEFORE UPDATE 触发器
+SELECT CONSTRAINT_NAME, CHECK_CLAUSE
+FROM information_schema.CHECK_CONSTRAINTS
+WHERE CONSTRAINT_SCHEMA = 'medicine'
+  AND CONSTRAINT_NAME IN ('chk_prescription_reject_reason', 'chk_prescription_valid_until');
+SHOW TRIGGERS LIKE 'prescription_flow_record';
 ```
+
+## S2 联调种子数据（可选）
+
+`seed/S2__dev_seed.sql` 用 13800138001（张患者）/ 13800138002（李医生）/ 13800138003（王药师）造一套可直接查询的数据：
+
+| 业务号 | 内容 | 用途 |
+|---|---|---|
+| `SEED-S2-ORDER-001` | 进行中订单 + 4 条文字消息 | 图文问诊（FE-03） |
+| `RXSEED20261207001` | `DRAFT`，2 条明细 | 医生处方草稿（FE-04） |
+| `SEED-S2-ORDER-002` / `RXSEED20261207002` | `PENDING_REVIEW`，2 条明细 + 1 条 SUBMIT 流转 | 药师待审队列（FE-05） |
+| `SEED-S2-ORDER-003` / `RXSEED20261207003` | `REJECTED`，1 条明细 + SUBMIT/REJECT 流转 | 驳回后修改重提（S3 预置） |
+
+- 脚本可重复执行：订单/处方按业务号判重，明细/流转记录按所属处方判重，消息按订单判重；
+- 只用于开发/演示库，生产不要执行；如需清理，按业务号删除，先删 `prescription_flow_record`、`prescription_item` 再删 `prescription`/`consultation_order`。
+- 药品明细通过 `drug.code` 取当前名称/规格/单价作为快照，和 V2 药品种子一致。
+
+## S3 联调种子数据（可选）
+
+`seed/S3__review_seed.sql` 独立于 S2 seed（业务号不同，可只跑 S3），覆盖审核通过、驳回、修改重提三种状态迁移：
+
+| 业务号 | 内容 | 用途 |
+|---|---|---|
+| `SEED-S3-ORDER-001` / `RXSEED20261208001` | `PENDING_REVIEW`，v1，2 条明细 + SUBMIT | 药师待审核队列 |
+| `SEED-S3-ORDER-002` / `RXSEED20261208002` | `REJECTED`，v2，1 条明细 + SUBMIT/REJECT | 医生查看驳回原因 |
+| `SEED-S3-ORDER-003` / `RXSEED20261208003` | `PENDING_REVIEW`，v3，2 条明细 + SUBMIT/REJECT/RESUBMIT | 驳回后修改重提 |
+| `SEED-S3-ORDER-004` / `RXSEED20261208004` | `PENDING_DISPENSING`，v2，2 条明细 + SUBMIT/APPROVE，`valid_until` = 审核通过 +3 天 | 审核通过/待核销（S4 预置） |
+
+- 版本号与迁移次数一致：submit=1、reject=2、resubmit=3、approve=2；
+- 流转记录的 `operator_id`：SUBMIT/RESUBMIT 为医生，REJECT/APPROVE 为药师；
+- 可重复执行：订单/处方按业务号判重，明细按 `sort_no`、流转按 `action` 判重；
+- 清理时先删流转记录与明细，再删处方/订单；V6 的触发器只拦 UPDATE，不拦 DELETE，可直接清理。
 
 ## 幂等与升级
 
 1. 所有建表语句使用 `CREATE TABLE IF NOT EXISTS`；
 2. 种子数据使用 no-op 的 `ON DUPLICATE KEY UPDATE`（或 `INSERT IGNORE`），重复执行不产生重复行，也不会把已修改的 `status`/价格/在线状态重置回种子值；
-3. `V1` 给 `sys_user` 补列时使用 `sp_add_column_if_missing` 存储过程，重复执行不报 `Duplicate column`；
-4. **已执行的脚本不要修改**；结构变更新建 `V5__*.sql`；
-5. `CREATE TABLE IF NOT EXISTS` 不会给旧表补列，升级必须写显式 `ALTER`。
+3. `V1` 补列、`V5` 换消息索引、`V6` 加 CHECK/触发器时都先查 `information_schema` 或先 `DROP ... IF EXISTS`，重复执行不报 `Duplicate column/key/constraint`；
+4. **已执行的脚本不要修改**；结构变更新建 `V5/V6__*.sql`；
+5. `CREATE TABLE IF NOT EXISTS` 不会给旧表补列/补索引/补约束，升级必须写显式 `ALTER`（V5、V6 即为旧库补索引/约束的示例）。
 
 ## 回滚
 
@@ -72,6 +126,11 @@ SELECT COUNT(*) FROM drug;            -- 5
   `operation_log` → `prescription_flow_record` → `prescription_item` → `prescription`
   → `consultation_message` → `consultation_order` → `doctor_profile` → `drug` → `department`；
 - `sys_user` 是 S0 表，回滚 S1 时不要删，医生账号停用即可；V1 还给 `sys_user` 加了 `last_login_at`、`version` 两列，如需完全回滚 S1，用 `ALTER TABLE sys_user DROP COLUMN ...` 删除（或保留）。
+- V5 只改索引，不涉及表/列；如需还原，执行
+  `ALTER TABLE consultation_message DROP INDEX idx_message_order_time_id, ADD INDEX idx_message_order_time (order_id, sent_at);`
+- V6 只加约束/触发器，不涉及表/列；如需还原，执行
+  `ALTER TABLE prescription DROP CHECK chk_prescription_reject_reason, DROP CHECK chk_prescription_valid_until;`
+  `DROP TRIGGER IF EXISTS trg_flow_record_no_update;`
 
 ## 种子账号
 
@@ -91,4 +150,4 @@ SELECT COUNT(*) FROM drug;            -- 5
 - 引擎 `InnoDB`、字符集 `utf8mb4`、排序规则 `utf8mb4_unicode_ci`；
 - 金额 `DECIMAL(10,2)`，时间 `DATETIME(3)`，枚举存英文 `VARCHAR`；
 - 物理外键 + `ON DELETE RESTRICT`，不做级联删除；
-- `prescription_flow_record`、`operation_log` 只允许 INSERT。
+- `prescription_flow_record`、`operation_log` 只允许 INSERT；V6 用 `BEFORE UPDATE` 触发器禁止修改流转记录（DELETE 保留给联调数据清理）。

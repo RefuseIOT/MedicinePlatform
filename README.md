@@ -53,7 +53,7 @@
 ## 后端初始化
 
 1. 启动并登录mysql8.0.46服务
-2. 运行 `src/main/resources/init.sql`
+2. 运行 `src/main/resources/db/init.sql`
 3. 拷贝 `application-local.example.yml` 为 `application-local.yml`，修改为适合自己机器的配置
    - MySQL 配置
    - 后端服务端口（Swagger 地址随之变化）
@@ -72,7 +72,7 @@ mvn spring-boot:run
 
 ## 后端准备
 
-运行 `src/main/resources/V1__s1_catalog_consultation.sql`
+运行 `src/main/resources/db/V1__s1_catalog_consultation.sql`
 
 ## 前端运行
 
@@ -82,3 +82,50 @@ npm run dev
 ```
 
 将显示前端地址
+
+# S2 准备
+
+## 后端准备
+
+在 S1 基础上按顺序运行：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/V2__s2_prescription.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/V5__s2_message_pagination.sql
+```
+
+- `V2` 建药品、问诊消息与处方相关的 5 张表；
+- `V5` 只替换消息分页索引，已执行过 V2 的库直接补跑即可。
+
+开发/演示库可再导入 S2 联调种子数据（按业务号判重，可重复执行）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/seed/S2__dev_seed.sql
+```
+
+## 前端运行
+
+与 S1 相同，无需额外配置。
+
+# S3 准备
+
+## 后端准备
+
+在 S2 基础上执行：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/V6__s3_review_guards.sql
+```
+
+- `V6` 为处方补两条 CHECK（驳回理由 10～500 字、待核销/已核销必须有有效期），并禁止改写流转记录；
+- 旧库若已有不合规数据，需先按业务规则修正，再执行 `V6`。
+
+开发/演示库可再导入 S3 审方联调种子数据（可重复执行）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/seed/S3__review_seed.sql
+```
+
+## 前端运行
+
+与 S2 相同，无需额外配置。

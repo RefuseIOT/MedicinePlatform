@@ -13,12 +13,20 @@ const workspaceRoutes = (role, prefix) => [{
     ...(role === 'PATIENT' ? [
       { path: 'doctors', name: 'patient-doctors', component: () => import('@/views/DoctorDirectoryView.vue') },
       { path: 'orders', name: 'patient-orders', component: () => import('@/views/PatientOrdersView.vue') },
+      { path: 'consultations/:orderId?', name: 'patient-consultations', component: () => import('@/views/ConsultationView.vue') },
     ] : []),
     ...(role === 'DOCTOR' ? [
       { path: 'orders', name: 'doctor-orders', component: () => import('@/views/DoctorOrdersView.vue') },
+      { path: 'consultations/:orderId?', name: 'doctor-consultations', component: () => import('@/views/ConsultationView.vue') },
+      { path: 'prescriptions', name: 'doctor-prescriptions', component: () => import('@/views/PrescriptionEditorView.vue') },
+    ] : []),
+    ...(role === 'PHARMACIST' ? [
+      { path: 'review', name: 'pharmacist-review', component: () => import('@/views/PrescriptionReviewView.vue') },
+      { path: 'drugs', name: 'pharmacist-drugs', component: () => import('@/views/DrugCatalogView.vue') },
     ] : []),
     ...(role === 'ADMIN' ? [
       { path: 'users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue') },
+      { path: 'drugs', name: 'admin-drugs', component: () => import('@/views/DrugCatalogView.vue') },
     ] : []),
     { path: ':module', name: `${prefix}-module`, component: () => import('@/views/ModuleView.vue'), meta: { requiresAuth: true, role } },
   ],
