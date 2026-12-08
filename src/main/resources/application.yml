@@ -21,3 +21,10 @@ jwt:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+# 订单超时任务：待支付每 60 秒扫描一次，待接诊每 10 分钟一次，应用启动 30 秒后开始
+consultation:
+  timeout:
+    initial-delay-ms: 30000
+    unpaid-interval-ms: 60000
+    unaccepted-interval-ms: 600000

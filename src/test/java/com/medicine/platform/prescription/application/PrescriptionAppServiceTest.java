@@ -1,0 +1,247 @@
+package com.medicine.platform.prescription.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.medicine.platform.catalog.domain.Drug;
+import com.medicine.platform.catalog.domain.DrugRepository;
+import com.medicine.platform.catalog.domain.DrugStatus;
+import com.medicine.platform.common.exception.BizException;
+import com.medicine.platform.common.security.CurrentUser;
+import com.medicine.platform.common.security.Role;
+import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.OrderRepository;
+import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
+import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
+import com.medicine.platform.prescription.domain.PrescriptionItem;
+import com.medicine.platform.prescription.domain.PrescriptionRepository;
+import com.medicine.platform.prescription.domain.PrescriptionStatus;
+
+/**
+ * 处方应用服务测试（Mockito，不起 Spring）。
+ */
+@ExtendWith(MockitoExtension.class)
+class PrescriptionAppServiceTest {
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 8, 10, 0);
+    private static final String DESCRIPTION = "咳嗽三天，晚上加重，想咨询是否需要拍片。";
+
+    @Mock
+    private PrescriptionRepository prescriptionRepository;
+    @Mock
+    private PrescriptionFlowRecordRepository flowRecordRepository;
+    @Mock
+    private OrderRepository orderRepository;
+    @Mock
+    private DrugRepository drugRepository;
+
+    private PrescriptionAppService appService;
+
+    @BeforeEach
+    void setUp() {
+        appService = new PrescriptionAppService(
+                prescriptionRepository, flowRecordRepository, orderRepository, drugRepository);
+    }
+
+    @Test
+    void createDraftSucceedsWithItemSnapshots() {
+        CurrentUser doctor = doctor();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
+
+        Prescription result = appService.createDraft(doctor, 10L, "上呼吸道感染",
+                List.of(command(100L)));
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
+        assertThat(result.getDoctorId()).isEqualTo(2L);
+        assertThat(result.getPatientId()).isEqualTo(3L);
+        assertThat(result.getPrescriptionNo()).startsWith("RX");
+        assertThat(result.getItems()).hasSize(1);
+        PrescriptionItem item = result.getItems().get(0);
+        assertThat(item.getDrugNameSnapshot()).isEqualTo("阿莫西林胶囊");
+        assertThat(item.getSpecificationSnapshot()).isEqualTo("0.25g×24粒");
+        assertThat(item.getUnitPriceSnapshot()).isEqualByComparingTo("18.50");
+        verify(prescriptionRepository).insert(result);
+    }
+
+    @Test
+    void createDraftRejectsWhenOrderNotOwnedByDoctor() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(() -> appService.createDraft(
+                doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40401);
+        verify(prescriptionRepository, never()).insert(any());
+    }
+
+    @Test
+    void createDraftRejectsWhenOrderNotInConsultation() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(paidOrder()));
+
+        BizException exception = catchThrowableOfType(() -> appService.createDraft(
+                doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(prescriptionRepository, never()).insert(any());
+    }
+
+    @Test
+    void createDraftRejectsWhenMoreThanFiveItems() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        List<PrescriptionItemCommand> sixItems = IntStream.rangeClosed(1, 6)
+                .mapToObj(i -> command(i))
+                .toList();
+
+        BizException exception = catchThrowableOfType(() -> appService.createDraft(
+                doctor(), 10L, "上呼吸道感染", sixItems), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        verify(drugRepository, never()).findById(anyLong());
+        verify(prescriptionRepository, never()).insert(any());
+    }
+
+    @Test
+    void createDraftRejectsWhenDrugDisabled() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(drugRepository.findById(100L)).thenReturn(Optional.of(disabledDrug()));
+
+        BizException exception = catchThrowableOfType(() -> appService.createDraft(
+                doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        verify(prescriptionRepository, never()).insert(any());
+    }
+
+    @Test
+    void updateDraftSucceeds() {
+        Prescription draft = draftPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(draft));
+        when(drugRepository.findById(200L)).thenReturn(Optional.of(drug2()));
+        when(prescriptionRepository.updateWithVersion(draft, PrescriptionStatus.DRAFT, 0)).thenReturn(true);
+
+        Prescription result = appService.updateDraft(doctor(), 1L, "新诊断",
+                List.of(command(200L)), 0);
+
+        assertThat(result.getDiagnosis()).isEqualTo("新诊断");
+        assertThat(result.getVersion()).isEqualTo(1);
+        assertThat(result.getItems()).hasSize(1);
+        assertThat(result.getItems().get(0).getDrugId()).isEqualTo(200L);
+        verify(prescriptionRepository).updateWithVersion(draft, PrescriptionStatus.DRAFT, 0);
+    }
+
+    @Test
+    void updateDraftRejectsWhenNotDraft() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+
+        BizException exception = catchThrowableOfType(() -> appService.updateDraft(
+                doctor(), 1L, "新诊断", List.of(command(200L)), 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(drugRepository, never()).findById(anyLong());
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
+    }
+
+    @Test
+    void submitSucceeds() {
+        Prescription draft = draftPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(draft));
+        when(drugRepository.findEnabledByIds(any())).thenReturn(List.of(drug()));
+        when(prescriptionRepository.updateWithVersion(draft, PrescriptionStatus.DRAFT, 0)).thenReturn(true);
+
+        Prescription result = appService.submit(doctor(), 1L, 0);
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.PENDING_REVIEW);
+        assertThat(result.getVersion()).isEqualTo(1);
+        assertThat(result.getSubmittedAt()).isNotNull();
+        verify(flowRecordRepository).append(any(PrescriptionFlowRecord.class));
+    }
+
+    @Test
+    void submitThrowsVersionConflictWhenUpdateAffectsZeroRows() {
+        Prescription draft = draftPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(draft));
+        when(drugRepository.findEnabledByIds(any())).thenReturn(List.of(drug()));
+        when(prescriptionRepository.updateWithVersion(draft, PrescriptionStatus.DRAFT, 0)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.submit(doctor(), 1L, 0), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40902);
+        verify(flowRecordRepository, never()).append(any());
+    }
+
+    private CurrentUser doctor() {
+        return new CurrentUser(2L, Role.DOCTOR, "医生");
+    }
+
+    private ConsultationOrder inConsultationOrder() {
+        ConsultationOrder order = ConsultationOrder.create("ORD20261208000001", 3L, 2L,
+                DESCRIPTION, new BigDecimal("49.00"), NOW);
+        order.pay(3L, 0, NOW.plusMinutes(1));
+        order.accept(2L, 1, NOW.plusMinutes(2));
+        return order;
+    }
+
+    private ConsultationOrder paidOrder() {
+        ConsultationOrder order = ConsultationOrder.create("ORD20261208000001", 3L, 2L,
+                DESCRIPTION, new BigDecimal("49.00"), NOW);
+        order.pay(3L, 0, NOW.plusMinutes(1));
+        return order;
+    }
+
+    private Drug drug() {
+        return Drug.reconstitute(100L, "DRUG001", "阿莫西林胶囊", "0.25g×24粒",
+                new BigDecimal("18.50"), true, DrugStatus.ENABLED, 0, NOW, NOW);
+    }
+
+    private Drug drug2() {
+        return Drug.reconstitute(200L, "DRUG002", "布洛芬缓释胶囊", "0.3g×20粒",
+                new BigDecimal("22.80"), false, DrugStatus.ENABLED, 0, NOW, NOW);
+    }
+
+    private Drug disabledDrug() {
+        return Drug.reconstitute(100L, "DRUG001", "阿莫西林胶囊", "0.25g×24粒",
+                new BigDecimal("18.50"), true, DrugStatus.DISABLED, 0, NOW, NOW);
+    }
+
+    private PrescriptionItemCommand command(long drugId) {
+        return new PrescriptionItemCommand(drugId, 2, "每日 3 次，每次 1 片", 3);
+    }
+
+    private PrescriptionItem item() {
+        return PrescriptionItem.reconstitute(null, 100L, "阿莫西林胶囊", "0.25g×24粒",
+                new BigDecimal("18.50"), 2, "每日 3 次，每次 1 片", 3, 1);
+    }
+
+    private Prescription draftPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.DRAFT, null, null, null, null, null, 0, NOW, NOW, List.of(item()));
+    }
+
+    private Prescription pendingReviewPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.PENDING_REVIEW, null, null, NOW, null, null, 1, NOW, NOW,
+                List.of(item()));
+    }
+}
