@@ -7,6 +7,7 @@ import java.util.List;
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
 import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -47,10 +48,11 @@ public class UserAdminService {
         Role roleEnum = parseRole(role);
         UserStatus statusEnum = parseStatus(status);
         String normalizedKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        PageQuery paging = PageQuery.of(page, size);
         long total = userRepository.count(roleEnum, statusEnum, normalizedKeyword);
-        int offset = (page - 1) * size;
-        List<User> users = userRepository.search(roleEnum, statusEnum, normalizedKeyword, offset, size);
-        return PageResponse.of(users, page, size, (int) total);
+        List<User> users = userRepository.search(roleEnum, statusEnum, normalizedKeyword,
+                (int) paging.offset(), paging.size());
+        return PageResponse.of(users, paging.page(), paging.size(), paging.total(total));
     }
 
     /**

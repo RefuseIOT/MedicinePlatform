@@ -6,6 +6,7 @@ import com.medicine.platform.catalog.domain.Department;
 import com.medicine.platform.catalog.domain.DepartmentRepository;
 import com.medicine.platform.catalog.domain.Doctor;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 
 import org.springframework.stereotype.Service;
@@ -30,9 +31,10 @@ public class CatalogQueryService {
     }
 
     public PageResponse<Doctor> listDoctors(Long departmentId, int page, int size) {
+        PageQuery paging = PageQuery.of(page, size);
         long total = doctorProfileRepository.countDoctors(departmentId);
-        int offset = (page - 1) * size;
-        List<Doctor> items = doctorProfileRepository.findDoctors(departmentId, offset, size);
-        return PageResponse.of(items, page, size, (int) total);
+        List<Doctor> items = doctorProfileRepository.findDoctors(departmentId,
+                (int) paging.offset(), paging.size());
+        return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
 }
