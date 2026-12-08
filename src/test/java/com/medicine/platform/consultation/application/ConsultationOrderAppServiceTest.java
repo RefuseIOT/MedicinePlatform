@@ -49,13 +49,16 @@ class ConsultationOrderAppServiceTest {
     private UserRepository userRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private PrescriptionLookupPort prescriptionLookupPort;
 
     private ConsultationOrderAppService appService;
 
     @BeforeEach
     void setUp() {
         appService = new ConsultationOrderAppService(
-                orderRepository, doctorProfileRepository, userRepository, passwordEncoder);
+                orderRepository, doctorProfileRepository, userRepository, passwordEncoder,
+                prescriptionLookupPort);
     }
 
     // ---------------- 下单 ----------------
@@ -320,10 +323,55 @@ class ConsultationOrderAppServiceTest {
     // ---------------- 结束问诊 ----------------
 
     @Test
-    void endOrderCompletesWithoutPrescription() {
+    void endOrderRejectsWhenHasPrescriptionAndNoPrescriptionTrue() {
         CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
         ConsultationOrder order = inConsultationOrder();
         when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasPrescriptionForFinish(10L)).thenReturn(true);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, true, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
+    }
+
+    @Test
+    void endOrderSucceedsWhenHasPrescriptionAndNoPrescriptionFalse() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasPrescriptionForFinish(10L)).thenReturn(true);
+        when(orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, 2)).thenReturn(true);
+
+        ConsultationOrder result = appService.endOrder(doctor, 10L, false, 2);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.COMPLETED);
+        assertThat(result.isNoPrescription()).isFalse();
+        assertThat(result.getCompletedAt()).isNotNull();
+        assertThat(result.getVersion()).isEqualTo(3);
+    }
+
+    @Test
+    void endOrderRejectsWhenNoPrescriptionAndNoPrescriptionFalse() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasPrescriptionForFinish(10L)).thenReturn(false);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, false, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
+    }
+
+    @Test
+    void endOrderSucceedsWhenNoPrescriptionAndNoPrescriptionTrue() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasPrescriptionForFinish(10L)).thenReturn(false);
         when(orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, 2)).thenReturn(true);
 
         ConsultationOrder result = appService.endOrder(doctor, 10L, true, 2);
@@ -332,19 +380,6 @@ class ConsultationOrderAppServiceTest {
         assertThat(result.isNoPrescription()).isTrue();
         assertThat(result.getCompletedAt()).isNotNull();
         assertThat(result.getVersion()).isEqualTo(3);
-    }
-
-    @Test
-    void endOrderRejectsWhenNoPrescriptionIsFalse() {
-        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
-        ConsultationOrder order = inConsultationOrder();
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
-
-        BizException exception = catchThrowableOfType(
-                () -> appService.endOrder(doctor, 10L, false, 2), BizException.class);
-
-        assertThat(exception.getCode()).isEqualTo(40901);
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
     }
 
     @Test
@@ -375,6 +410,7 @@ class ConsultationOrderAppServiceTest {
         CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
         ConsultationOrder order = inConsultationOrder();
         when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasPrescriptionForFinish(10L)).thenReturn(false);
         when(orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, 2)).thenReturn(false);
 
         BizException exception = catchThrowableOfType(
