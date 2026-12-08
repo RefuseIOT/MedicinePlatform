@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -103,6 +104,19 @@ class ConsultationOrderQueryServiceTest {
 
         assertThat(result.items()).isEmpty();
         assertThat(result.total()).isEqualTo(0);
+    }
+
+    @Test
+    void listOrdersClampsNonPositivePageAndOversizedSize() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderQueryPort.listOrders(1L, null, null, 1, PageQuery.MAX_SIZE))
+                .thenReturn(PageResponse.of(List.of(), 1, PageQuery.MAX_SIZE, 0));
+
+        PageResponse<ConsultationOrder> result = queryService.listOrders(patient, null, 0, 1000);
+
+        assertThat(result.page()).isEqualTo(1);
+        assertThat(result.size()).isEqualTo(PageQuery.MAX_SIZE);
+        verify(orderQueryPort).listOrders(1L, null, null, 1, PageQuery.MAX_SIZE);
     }
 
     private ConsultationOrder order() {
