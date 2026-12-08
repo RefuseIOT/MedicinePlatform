@@ -10,6 +10,13 @@ export const catalogApi = {
   departments: () => request('/departments'),
   doctors: (query) => request('/doctors', { query }),
 }
+export const drugApi = {
+  list: (query) => request('/drugs', { query }),
+  create: (body) => request('/drugs', { method: 'POST', body }),
+  update: (id, body) => request(`/drugs/${id}`, { method: 'PUT', body }),
+  changeStatus: (id, body) => request(`/drugs/${id}/status`, { method: 'PATCH', body }),
+  changePrice: (id, body) => request(`/drugs/${id}/price`, { method: 'PATCH', body }),
+}
 export const orderApi = {
   listMine: (query) => request('/consultation-orders', { query }),
   detail: (id) => request(`/consultation-orders/${id}`),
@@ -21,6 +28,12 @@ export const orderApi = {
   refuse: (id, body) => request(`/consultation-orders/${id}/refuse`, { method: 'POST', body }),
   end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
 }
+export const messageApi = {
+  list: (orderId, query) => request(`/consultation-orders/${orderId}/messages`, { query }),
+  sendText: (orderId, content) => request(`/consultation-orders/${orderId}/messages`, {
+    method: 'POST', body: { messageType: 'TEXT', content, imagePath: null },
+  }),
+}
 export const adminApi = {
   users: (query) => request('/admin/users', { query }),
   createUser: (body) => request('/admin/users', { method: 'POST', body }),
@@ -28,6 +41,9 @@ export const adminApi = {
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
 export const prescriptionApi = {
+  createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
+  updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),
+  submit: (id, version) => request(`/prescriptions/${id}/submit`, { method: 'POST', body: { version } }),
   detail: (id) => request(`/prescriptions/${id}`),
   timeline: (id) => request(`/prescriptions/${id}/timeline`),
   pharmacyQueue: (query) => request('/pharmacy/prescriptions', { query }),
