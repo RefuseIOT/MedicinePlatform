@@ -106,3 +106,26 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db
 ## 前端运行
 
 与 S1 相同，无需额外配置。
+
+# S3 准备
+
+## 后端准备
+
+在 S2 基础上执行：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/V6__s3_review_guards.sql
+```
+
+- `V6` 为处方补两条 CHECK（驳回理由 10～500 字、待核销/已核销必须有有效期），并禁止改写流转记录；
+- 旧库若已有不合规数据，需先按业务规则修正，再执行 `V6`。
+
+开发/演示库可再导入 S3 审方联调种子数据（可重复执行）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/seed/S3__review_seed.sql
+```
+
+## 前端运行
+
+与 S2 相同，无需额外配置。
