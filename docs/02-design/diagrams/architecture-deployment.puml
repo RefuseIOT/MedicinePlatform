@@ -13,20 +13,20 @@ skinparam {
 
 actor "浏览器\nChrome / Edge" as BROWSER
 
-node "开发环境" as DEV #F8FAFC {
-  node "开发者电脑" as DEV_PC {
+node "开发环境" <<device>> as DEV #F8FAFC {
+  node "开发者电脑" <<device>> as DEV_PC {
     artifact "Vite 开发服务器\n:5173" as VITE
     artifact "Spring Boot\n:8080" as DEV_APP
     database "MySQL 8.0\n:3306" as DEV_DB
   }
 }
 
-node "演示 / 验收环境：单台主机 + Docker Compose" as HOST #F5F3FF {
-  node "nginx 容器" as NGINX {
+node "演示 / 验收环境：单台主机 + Docker Compose" <<device>> as HOST #F5F3FF {
+  node "nginx 容器" <<execution environment>> as NGINX {
     artifact "Vue dist 静态资源" as DIST
     artifact "/api/v1 反向代理" as PROXY
   }
-  node "backend 容器" as BACKEND {
+  node "backend 容器" <<execution environment>> as BACKEND {
     component "Spring Boot 3.5\nJWT / 授权 / 状态机 / 审计\n@Scheduled 定时任务" as APP
   }
   database "mysql 容器\nMySQL 8.0 :3306" as MYSQL

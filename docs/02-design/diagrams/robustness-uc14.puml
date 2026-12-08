@@ -1,0 +1,16 @@
+@startuml robustness-uc14
+title 图 3-8  UC-14 核销处方鲁棒图
+left to right direction
+actor "药师" as A
+boundary "核销页" as B1
+boundary "处方接口" as B2
+control "DispenseAppService" as C
+entity "Prescription" as E1
+entity "FlowRecordRepository" as E2
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> B2 : 返回结果
+@enduml

@@ -1,10 +1,10 @@
 @startuml sequence-uc14
 actor 药师
-boundary "核销接口" as DispenseController
-control "处方核销服务" as DispenseAppService
-control "处方状态机" as PrescriptionStateMachine
-entity "处方仓储" as PrescriptionRepository
-entity "流转记录仓储" as FlowRecordRepository
+participant "核销接口" as DispenseController <<boundary>>
+participant "处方核销服务" as DispenseAppService <<control>>
+participant "处方状态机" as PrescriptionStateMachine <<control>>
+participant "处方仓储" as PrescriptionRepository <<entity>>
+participant "流转记录仓储" as FlowRecordRepository <<entity>>
 药师 -> DispenseController : 提交处方核销（版本号）
 DispenseController -> DispenseAppService : 核销(处方编号, 药师, 版本)
 DispenseAppService -> PrescriptionRepository : 查询处方

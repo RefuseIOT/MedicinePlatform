@@ -1,0 +1,18 @@
+@startuml robustness-uc06
+title 图 3-2  UC-06 支付问诊费鲁棒图
+left to right direction
+actor "患者" as A
+boundary "支付页" as B1
+boundary "订单接口" as B2
+control "ConsultationOrderAppService" as C
+entity "ConsultationOrder" as E1
+entity "OrderRepository" as E2
+entity "PasswordEncoder" as E3
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> E3
+C --> B2 : 返回结果
+@enduml

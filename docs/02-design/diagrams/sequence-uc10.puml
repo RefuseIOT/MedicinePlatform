@@ -1,11 +1,11 @@
 @startuml sequence-uc10
 actor 医生
-boundary "处方接口" as PrescriptionController
-control "处方应用服务" as PrescriptionAppService
-control "处方状态机" as PrescriptionStateMachine
-entity "处方仓储" as PrescriptionRepository
-entity "药品查询端口" as DrugQueryPort
-entity "流转记录仓储" as FlowRecordRepository
+participant "处方接口" as PrescriptionController <<boundary>>
+participant "处方应用服务" as PrescriptionAppService <<control>>
+participant "处方状态机" as PrescriptionStateMachine <<control>>
+participant "处方仓储" as PrescriptionRepository <<entity>>
+participant "药品查询端口" as DrugQueryPort <<entity>>
+participant "流转记录仓储" as FlowRecordRepository <<entity>>
 医生 -> PrescriptionController : 提交处方审核（版本号）
 PrescriptionController -> PrescriptionAppService : 提交审核(处方编号, 医生编号, 版本)
 PrescriptionAppService -> PrescriptionRepository : 查询处方聚合

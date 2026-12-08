@@ -1,0 +1,18 @@
+@startuml robustness-uc11
+title 图 3-7  UC-11/12 审核处方鲁棒图
+left to right direction
+actor "药师" as A
+boundary "审方页" as B1
+boundary "处方接口" as B2
+control "PrescriptionReviewAppService" as C
+entity "Prescription" as E1
+entity "PrescriptionFlowRecord" as E2
+entity "FlowRecordRepository" as E3
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> E3
+C --> B2 : 返回结果
+@enduml
