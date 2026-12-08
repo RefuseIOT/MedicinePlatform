@@ -16,12 +16,15 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -51,6 +54,8 @@ class ConsultationOrderAppServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private PrescriptionLookupPort prescriptionLookupPort;
+    @Mock
+    private AuditPort auditPort;
 
     private ConsultationOrderAppService appService;
 
@@ -58,7 +63,7 @@ class ConsultationOrderAppServiceTest {
     void setUp() {
         appService = new ConsultationOrderAppService(
                 orderRepository, doctorProfileRepository, userRepository, passwordEncoder,
-                prescriptionLookupPort);
+                prescriptionLookupPort, auditPort);
     }
 
     // ---------------- 下单 ----------------
@@ -76,6 +81,9 @@ class ConsultationOrderAppServiceTest {
         assertThat(order.getDoctorId()).isEqualTo(2L);
         assertThat(order.getOrderNo()).startsWith("ORD");
         verify(orderRepository).insert(order);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_CREATE");
+        assertThat(audit.targetType()).isEqualTo("ORDER");
     }
 
     @Test
@@ -143,6 +151,11 @@ class ConsultationOrderAppServiceTest {
         assertThat(result.getStatus()).isEqualTo(OrderStatus.PENDING_ACCEPT);
         assertThat(result.getPaidAt()).isNotNull();
         assertThat(result.getVersion()).isEqualTo(1);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_PAY");
+        assertThat(audit.targetId()).isEqualTo(10L);
+        assertThat(audit.detail()).containsEntry("from", "PENDING_PAYMENT")
+                .containsEntry("to", "PENDING_ACCEPT");
     }
 
     @Test
@@ -244,6 +257,11 @@ class ConsultationOrderAppServiceTest {
         assertThat(result.getStatus()).isEqualTo(OrderStatus.IN_CONSULTATION);
         assertThat(result.getAcceptedAt()).isNotNull();
         assertThat(result.getVersion()).isEqualTo(2);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_ACCEPT");
+        assertThat(audit.targetId()).isEqualTo(10L);
+        assertThat(audit.detail()).containsEntry("from", "PENDING_ACCEPT")
+                .containsEntry("to", "IN_CONSULTATION");
     }
 
     @Test
@@ -258,6 +276,10 @@ class ConsultationOrderAppServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_REJECT");
+        assertThat(audit.targetId()).isEqualTo(10L);
+        assertThat(audit.detail()).containsEntry("reason", "病情需要线下检查，不适合线上问诊");
     }
 
     @Test
@@ -350,6 +372,10 @@ class ConsultationOrderAppServiceTest {
         assertThat(result.isNoPrescription()).isFalse();
         assertThat(result.getCompletedAt()).isNotNull();
         assertThat(result.getVersion()).isEqualTo(3);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_END");
+        assertThat(audit.targetId()).isEqualTo(10L);
+        assertThat(audit.detail()).containsEntry("noPrescription", false);
     }
 
     @Test
@@ -445,6 +471,9 @@ class ConsultationOrderAppServiceTest {
         assertThat(result.getCancelReason()).isEqualTo("不想看了");
         assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.NONE);
         assertThat(result.getVersion()).isEqualTo(1);
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("ORDER_CANCEL");
+        assertThat(audit.targetId()).isEqualTo(10L);
     }
 
     @Test
@@ -528,5 +557,11 @@ class ConsultationOrderAppServiceTest {
         user.setId(1L);
         user.setPassword("hash");
         return user;
+    }
+
+    private OperationLog capturedAudit() {
+        ArgumentCaptor<OperationLog> captor = ArgumentCaptor.forClass(OperationLog.class);
+        verify(auditPort).record(captor.capture());
+        return captor.getValue();
     }
 }

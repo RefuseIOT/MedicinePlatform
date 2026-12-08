@@ -3,10 +3,15 @@ package com.medicine.platform.consultation.application;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
+import com.medicine.platform.common.audit.OperationResult;
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -34,17 +39,20 @@ public class ConsultationOrderAppService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PrescriptionLookupPort prescriptionLookupPort;
+    private final AuditPort auditPort;
 
     public ConsultationOrderAppService(OrderRepository orderRepository,
                                        DoctorProfileRepository doctorProfileRepository,
                                        UserRepository userRepository,
                                        PasswordEncoder passwordEncoder,
-                                       PrescriptionLookupPort prescriptionLookupPort) {
+                                       PrescriptionLookupPort prescriptionLookupPort,
+                                       AuditPort auditPort) {
         this.orderRepository = orderRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.prescriptionLookupPort = prescriptionLookupPort;
+        this.auditPort = auditPort;
     }
 
     /**
@@ -65,6 +73,7 @@ public class ConsultationOrderAppService {
         ConsultationOrder order = ConsultationOrder.create(
                 generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
         orderRepository.insert(order);
+        auditOrder("ORDER_CREATE", currentUser, order.getId(), null);
         return order;
     }
 
@@ -88,6 +97,8 @@ public class ConsultationOrderAppService {
         if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_PAYMENT, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
+        auditOrder("ORDER_PAY", currentUser, orderId,
+                fromTo(OrderStatus.PENDING_PAYMENT.name(), OrderStatus.PENDING_ACCEPT.name()));
         return order;
     }
 
@@ -106,6 +117,8 @@ public class ConsultationOrderAppService {
         if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
+        auditOrder("ORDER_ACCEPT", currentUser, orderId,
+                fromTo(OrderStatus.PENDING_ACCEPT.name(), OrderStatus.IN_CONSULTATION.name()));
         return order;
     }
 
@@ -127,6 +140,9 @@ public class ConsultationOrderAppService {
         if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
+        Map<String, Object> reasonDetail = new LinkedHashMap<>();
+        reasonDetail.put("reason", reason);
+        auditOrder("ORDER_REJECT", currentUser, orderId, reasonDetail);
         return order;
     }
 
@@ -146,6 +162,9 @@ public class ConsultationOrderAppService {
         if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
+        Map<String, Object> endDetail = new LinkedHashMap<>();
+        endDetail.put("noPrescription", noPrescription);
+        auditOrder("ORDER_END", currentUser, orderId, endDetail);
         return order;
     }
 
@@ -165,6 +184,7 @@ public class ConsultationOrderAppService {
         if (!orderRepository.updateWithVersion(order, beforeStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
+        auditOrder("ORDER_CANCEL", currentUser, orderId, null);
         return order;
     }
 
@@ -172,5 +192,19 @@ public class ConsultationOrderAppService {
         String timestamp = now.format(ORDER_NO_TIME);
         int suffix = ThreadLocalRandom.current().nextInt(10000);
         return "ORD" + timestamp + String.format("%04d", suffix);
+    }
+
+    private void auditOrder(String action, CurrentUser currentUser, Long orderId,
+                            Map<String, Object> detail) {
+        auditPort.record(new OperationLog(null, null, currentUser.userId(), currentUser.role().name(),
+                action, "ORDER", orderId, OperationResult.SUCCESS, null, null, detail,
+                LocalDateTime.now()));
+    }
+
+    private Map<String, Object> fromTo(String from, String to) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("from", from);
+        detail.put("to", to);
+        return detail;
     }
 }

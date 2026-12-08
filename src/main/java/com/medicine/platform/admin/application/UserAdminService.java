@@ -2,10 +2,15 @@ package com.medicine.platform.admin.application;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
+import com.medicine.platform.common.audit.OperationResult;
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
@@ -30,13 +35,16 @@ public class UserAdminService {
     private final UserRepository userRepository;
     private final DoctorProfileRepository doctorProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuditPort auditPort;
 
     public UserAdminService(UserRepository userRepository,
                             DoctorProfileRepository doctorProfileRepository,
-                            PasswordEncoder passwordEncoder) {
+                            PasswordEncoder passwordEncoder,
+                            AuditPort auditPort) {
         this.userRepository = userRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.auditPort = auditPort;
     }
 
     /**
@@ -90,6 +98,10 @@ public class UserAdminService {
                     introduction, online == null ? false : online, LocalDateTime.now());
             doctorProfileRepository.insert(profile);
         }
+        Map<String, Object> createDetail = new LinkedHashMap<>();
+        createDetail.put("role", user.getRole().name());
+        createDetail.put("phone", maskPhone(user.getPhone()));
+        auditUser("USER_CREATE", admin, user.getId(), createDetail);
         return user;
     }
 
@@ -102,8 +114,10 @@ public class UserAdminService {
         if (id.equals(admin.userId())) {
             throw new BizException(ErrorCode.INVALID_ARGUMENT.getCode(), "不能停用自己");
         }
-        userRepository.findById(id).orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        User user = userRepository.findById(id).orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        UserStatus fromStatus = user.getStatus();
         userRepository.updateStatus(id, status);
+        auditUser("USER_STATUS_CHANGE", admin, id, fromTo(fromStatus.name(), status.name()));
     }
 
     /**
@@ -114,6 +128,7 @@ public class UserAdminService {
         requireAdmin(admin);
         userRepository.findById(id).orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
         userRepository.updatePassword(id, passwordEncoder.encode(newPassword));
+        auditUser("USER_RESET_PASSWORD", admin, id, null);
     }
 
     private void requireAdmin(CurrentUser user) {
@@ -142,5 +157,25 @@ public class UserAdminService {
         } catch (IllegalArgumentException ex) {
             throw new BizException(ErrorCode.INVALID_ARGUMENT.getCode(), "无效的状态");
         }
+    }
+
+    private void auditUser(String action, CurrentUser admin, Long targetId, Map<String, Object> detail) {
+        auditPort.record(new OperationLog(null, null, admin.userId(), admin.role().name(),
+                action, "USER", targetId, OperationResult.SUCCESS, null, null, detail,
+                LocalDateTime.now()));
+    }
+
+    private Map<String, Object> fromTo(String from, String to) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("from", from);
+        detail.put("to", to);
+        return detail;
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() <= 7) {
+            return "****";
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 }

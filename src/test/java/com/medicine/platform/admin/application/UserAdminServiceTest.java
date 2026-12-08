@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -23,6 +24,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
@@ -46,12 +49,15 @@ class UserAdminServiceTest {
     private DoctorProfileRepository doctorProfileRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private AuditPort auditPort;
 
     private UserAdminService service;
 
     @BeforeEach
     void setUp() {
-        service = new UserAdminService(userRepository, doctorProfileRepository, passwordEncoder);
+        service = new UserAdminService(userRepository, doctorProfileRepository, passwordEncoder,
+                auditPort);
     }
 
     @Test
@@ -85,6 +91,10 @@ class UserAdminServiceTest {
         assertThat(user.getRole()).isEqualTo(Role.DOCTOR);
         verify(userRepository).save(any(User.class));
         verify(doctorProfileRepository).insert(any(DoctorProfile.class));
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("USER_CREATE");
+        assertThat(audit.targetId()).isEqualTo(9L);
+        assertThat(audit.detail()).containsEntry("role", "DOCTOR");
     }
 
     @Test
@@ -175,6 +185,10 @@ class UserAdminServiceTest {
 
         verify(passwordEncoder).encode("newpass123");
         verify(userRepository).updatePassword(5L, "$2a$10$encoded");
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("USER_RESET_PASSWORD");
+        assertThat(audit.targetId()).isEqualTo(5L);
+        assertThat(audit.detail()).isNull();
     }
 
     @Test
@@ -189,6 +203,47 @@ class UserAdminServiceTest {
         verify(userRepository).search(null, null, null, 0, PageQuery.MAX_SIZE);
     }
 
+    @Test
+    void updateStatusRecordsAudit() {
+        when(userRepository.findById(5L)).thenReturn(Optional.of(user(5L, Role.PATIENT)));
+
+        service.updateStatus(ADMIN, 5L, UserStatus.DISABLED);
+
+        OperationLog audit = capturedAudit();
+        assertThat(audit.action()).isEqualTo("USER_STATUS_CHANGE");
+        assertThat(audit.targetId()).isEqualTo(5L);
+        assertThat(audit.detail()).containsEntry("from", "ACTIVE")
+                .containsEntry("to", "DISABLED");
+    }
+
+    @Test
+    void createUserAuditMasksPhone() {
+        when(passwordEncoder.encode(any())).thenReturn("encrypted");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(9L);
+            return 9L;
+        });
+
+        service.createUser(ADMIN, "13800138009", "123456", "新药师", Role.PHARMACIST,
+                null, null, null, null, null, null);
+
+        OperationLog audit = capturedAudit();
+        assertThat((String) audit.detail().get("phone")).isEqualTo("138****8009");
+        assertThat((String) audit.detail().get("phone")).isNotEqualTo("13800138009");
+    }
+
+    @Test
+    void resetPasswordAuditContainsNoPassword() {
+        when(userRepository.findById(5L)).thenReturn(Optional.of(user(5L, Role.PATIENT)));
+        when(passwordEncoder.encode("newpass123")).thenReturn("$2a$10$encoded");
+
+        service.resetPassword(ADMIN, 5L, "newpass123");
+
+        OperationLog audit = capturedAudit();
+        assertThat(audit.detail()).isNull();
+    }
+
     private User user(Long id, Role role) {
         User user = new User();
         user.setId(id);
@@ -197,5 +252,11 @@ class UserAdminServiceTest {
         user.setRole(role);
         user.setStatus(UserStatus.ACTIVE);
         return user;
+    }
+
+    private OperationLog capturedAudit() {
+        ArgumentCaptor<OperationLog> captor = ArgumentCaptor.forClass(OperationLog.class);
+        verify(auditPort).record(captor.capture());
+        return captor.getValue();
     }
 }
