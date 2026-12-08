@@ -26,25 +26,25 @@
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS medicine DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
-### 2. 按顺序执行
+### 2. 按顺序执行（在仓库根目录）
 
 ```bat
-cd /d D:\path\to\MedicinePlatform\src\main\resources\db
-mysql -uroot -p --default-character-set=utf8mb4 medicine < init.sql
-mysql -uroot -p --default-character-set=utf8mb4 medicine < V1__s1_catalog_consultation.sql
-mysql -uroot -p --default-character-set=utf8mb4 medicine < V2__s2_prescription.sql
-mysql -uroot -p --default-character-set=utf8mb4 medicine < V4__s4_operation_log.sql
-mysql -uroot -p --default-character-set=utf8mb4 medicine < V5__s2_message_pagination.sql
-mysql -uroot -p --default-character-set=utf8mb4 medicine < V6__s3_review_guards.sql
-
-:: 3) 可选：S2 联调数据（开发/演示库；重复执行不会重复插入）
-mysql -uroot -p --default-character-set=utf8mb4 medicine < seed\S2__dev_seed.sql
-
-:: 4) 可选：S3 联调数据（同理，可重复执行）
-mysql -uroot -p --default-character-set=utf8mb4 medicine < seed\S3__review_seed.sql
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/init.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V1__s1_catalog_consultation.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V2__s2_prescription.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V4__s4_operation_log.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V5__s2_message_pagination.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V6__s3_review_guards.sql"
 ```
 
-PowerShell 不支持 `<` 重定向，请用 `cmd /c` 或在 MySQL 客户端执行 `source`；不要用 `Get-Content | mysql`，避免编码变化。路径含中文时，建议先把脚本复制到 ASCII 路径再执行；命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
+联调种子（可选，仅开发/演示库，可重复执行）：
+
+```bat
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/seed/S2__dev_seed.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/seed/S3__review_seed.sql"
+```
+
+上述 `-e "source <脚本>"` 形式在 cmd 与 PowerShell 中均可直接执行；不要使用 `<` 重定向（PowerShell 会报保留运算符错误），也不要用 `Get-Content | mysql`，避免编码变化。命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
 > V1、V5、V6 使用 `DELIMITER` 与存储过程/触发器做幂等 DDL，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行这些脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
 
