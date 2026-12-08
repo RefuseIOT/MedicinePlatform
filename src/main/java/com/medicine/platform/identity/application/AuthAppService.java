@@ -1,5 +1,10 @@
 package com.medicine.platform.identity.application;
 
+import java.time.LocalDateTime;
+
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
+import com.medicine.platform.common.audit.OperationResult;
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.JwtTokenProvider;
@@ -25,11 +30,14 @@ public class AuthAppService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final AuditPort auditPort;
 
-    public AuthAppService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtTokenProvider jwtTokenProvider) {
+    public AuthAppService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                          JwtTokenProvider jwtTokenProvider, AuditPort auditPort) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.auditPort = auditPort;
     }
 
     public LoginResult login(String phone, String password) {
@@ -50,7 +58,14 @@ public class AuthAppService {
             log.debug("updateLastLoginAt failed", ex);
         }
         String token = jwtTokenProvider.generateToken(user.getId(), user.getRole(), user.getName());
+        auditPort.record(loginAudit(user));
         return new LoginResult(token, jwtTokenProvider.getExpiresInSeconds(), user);
+    }
+
+    private OperationLog loginAudit(User user) {
+        return new OperationLog(null, null, user.getId(), user.getRole().name(),
+                "LOGIN", "USER", user.getId(), OperationResult.SUCCESS, null, null, null,
+                LocalDateTime.now());
     }
 
     public User me(Long userId) {

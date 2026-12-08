@@ -17,10 +17,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.medicine.platform.catalog.domain.DrugRepository;
+import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -49,13 +52,16 @@ class PrescriptionReviewAppServiceTest {
     private OrderRepository orderRepository;
     @Mock
     private DrugRepository drugRepository;
+    @Mock
+    private AuditPort auditPort;
 
     private PrescriptionAppService appService;
 
     @BeforeEach
     void setUp() {
         appService = new PrescriptionAppService(
-                prescriptionRepository, flowRecordRepository, orderRepository, drugRepository);
+                prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
+                auditPort);
     }
 
     @Test
@@ -72,6 +78,26 @@ class PrescriptionReviewAppServiceTest {
         assertThat(result.getValidUntil()).isNotNull();
         verify(prescriptionRepository).updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1);
         verify(flowRecordRepository).append(any(PrescriptionFlowRecord.class));
+    }
+
+    @Test
+    void approveRecordsAuditLog() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(pending));
+        when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1))
+                .thenReturn(true);
+
+        appService.approve(pharmacist(), 1L, 1);
+
+        ArgumentCaptor<OperationLog> captor = ArgumentCaptor.forClass(OperationLog.class);
+        verify(auditPort).record(captor.capture());
+        OperationLog log = captor.getValue();
+        assertThat(log.action()).isEqualTo("PRESCRIPTION_APPROVE");
+        assertThat(log.targetType()).isEqualTo("PRESCRIPTION");
+        assertThat(log.targetId()).isEqualTo(1L);
+        assertThat(log.actorRole()).isEqualTo("PHARMACIST");
+        assertThat(log.detail().get("from")).isEqualTo("PENDING_REVIEW");
+        assertThat(log.detail().get("to")).isEqualTo("PENDING_DISPENSING");
     }
 
     @Test

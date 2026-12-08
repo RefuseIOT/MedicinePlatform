@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.medicine.platform.common.audit.AuditPort;
 import com.medicine.platform.common.security.JwtTokenProvider;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.identity.domain.User;
@@ -32,12 +33,14 @@ class AuthAppServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private JwtTokenProvider jwtTokenProvider;
+    @Mock
+    private AuditPort auditPort;
 
     private AuthAppService authAppService;
 
     @BeforeEach
     void setUp() {
-        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider);
+        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort);
     }
 
     @Test
