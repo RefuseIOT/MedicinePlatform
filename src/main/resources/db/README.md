@@ -15,7 +15,7 @@
 | — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
 | — | `seed/S3__review_seed.sql` | S3 联调（可选） | 待审核、已驳回、重提后待审核、审核通过待核销处方各 1 张 |
 
-> V3 不新增主表（S3 只补索引与种子，已并入 V2/V4），因此没有 `V3__*.sql`。
+> V3 不新增主表；S3 的约束/触发器在 `V6__s3_review_guards.sql`，联调种子在 `seed/S3__review_seed.sql`，因此没有 `V3__*.sql`。
 > V5 只改 `consultation_message` 的索引；V6 只加 CHECK 与触发器，不新增表/列。两个 seed 都是开发联调数据，**不要在生产执行**。
 
 ## 执行方式
