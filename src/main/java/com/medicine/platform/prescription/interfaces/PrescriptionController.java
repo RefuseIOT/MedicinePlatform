@@ -19,9 +19,12 @@ import com.medicine.platform.prescription.application.PrescriptionAppService;
 import com.medicine.platform.prescription.application.PrescriptionItemCommand;
 import com.medicine.platform.prescription.application.PrescriptionQueryService;
 import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.interfaces.dto.ApprovePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.PrescriptionFlowRecordVO;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionItemRequest;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionVO;
+import com.medicine.platform.prescription.interfaces.dto.RejectPrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.SubmitPrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.UpdatePrescriptionRequest;
 
@@ -84,6 +87,40 @@ public class PrescriptionController {
                                               @AuthenticationPrincipal CurrentUser currentUser) {
         Prescription prescription = prescriptionAppService.submit(currentUser, id, request.version());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 药师审核通过。
+     */
+    @PostMapping("/prescriptions/{id}/approve")
+    public ApiResponse<PrescriptionVO> approve(@PathVariable Long id,
+                                               @Valid @RequestBody ApprovePrescriptionRequest request,
+                                               @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.approve(currentUser, id, request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 药师审核驳回。
+     */
+    @PostMapping("/prescriptions/{id}/reject")
+    public ApiResponse<PrescriptionVO> reject(@PathVariable Long id,
+                                              @Valid @RequestBody RejectPrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.reject(currentUser, id, request.version(),
+                request.reason());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 查询处方流转时间线。
+     */
+    @GetMapping("/prescriptions/{id}/timeline")
+    public ApiResponse<List<PrescriptionFlowRecordVO>> timeline(
+            @PathVariable Long id, @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(prescriptionQueryService.getTimeline(currentUser, id).stream()
+                .map(PrescriptionFlowRecordVO::from)
+                .toList());
     }
 
     private List<PrescriptionItemCommand> toCommands(List<PrescriptionItemRequest> items) {

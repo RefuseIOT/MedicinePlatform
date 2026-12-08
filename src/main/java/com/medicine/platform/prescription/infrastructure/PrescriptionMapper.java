@@ -123,6 +123,13 @@ public interface PrescriptionMapper {
                                     @Param("offset") int offset);
 
     @Select("""
+            SELECT COUNT(*)
+            FROM prescription
+            WHERE status = #{status}
+            """)
+    long countByStatus(@Param("status") PrescriptionStatus status);
+
+    @Select("""
             SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at

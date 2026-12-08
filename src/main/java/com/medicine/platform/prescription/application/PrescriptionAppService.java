@@ -72,7 +72,7 @@ public class PrescriptionAppService {
     }
 
     /**
-     * 编辑草稿：仅本人且 DRAFT 状态可改，版本不符或并发更新失败返回 40902。
+     * 编辑草稿：仅本人且 DRAFT/REJECTED 状态可改，版本不符或并发更新失败返回 40902。
      */
     @Transactional
     public Prescription updateDraft(CurrentUser currentUser, Long id, String diagnosis,
@@ -80,31 +80,64 @@ public class PrescriptionAppService {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
-        if (prescription.getStatus() != PrescriptionStatus.DRAFT) {
-            throw new BizException(ErrorCode.CONFLICT);
-        }
+        requireEditable(prescription);
+        PrescriptionStatus oldStatus = prescription.getStatus();
         List<PrescriptionItem> newItems = buildItems(items);
         prescription.updateDraft(doctorId, diagnosis, newItems, version, LocalDateTime.now());
-        if (!prescriptionRepository.updateWithVersion(prescription, PrescriptionStatus.DRAFT, version)) {
+        if (!prescriptionRepository.updateWithVersion(prescription, oldStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         return prescription;
     }
 
     /**
-     * 提交审核：DRAFT 迁移到 PENDING_REVIEW，提交前按当前启用药品集合再校验一次。
+     * 提交审核：DRAFT/REJECTED 迁移到 PENDING_REVIEW，提交前按当前启用药品集合再校验一次。
      */
     @Transactional
     public Prescription submit(CurrentUser currentUser, Long id, int version) {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
-        if (prescription.getStatus() != PrescriptionStatus.DRAFT) {
-            throw new BizException(ErrorCode.CONFLICT);
-        }
+        requireEditable(prescription);
         Set<Long> enabledDrugIds = resolveEnabledDrugIds(prescription);
         PrescriptionStatus expectedStatus = prescription.getStatus();
         PrescriptionFlowRecord record = prescription.submit(doctorId, enabledDrugIds, version,
+                LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        return prescription;
+    }
+
+    /**
+     * 药师审核通过：PENDING_REVIEW 迁移到 PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
+     */
+    @Transactional
+    public Prescription approve(CurrentUser currentUser, Long id, int version) {
+        Long pharmacistId = requirePharmacist(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateById(id)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.approve(pharmacistId, version, LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        return prescription;
+    }
+
+    /**
+     * 药师审核驳回：PENDING_REVIEW 迁移到 REJECTED，理由至少 10 字。
+     */
+    @Transactional
+    public Prescription reject(CurrentUser currentUser, Long id, int version, String reason) {
+        Long pharmacistId = requirePharmacist(currentUser);
+        validateRejectReason(reason);
+        Prescription prescription = prescriptionRepository.findAggregateById(id)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.reject(pharmacistId, reason, version,
                 LocalDateTime.now());
         if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
@@ -118,6 +151,30 @@ public class PrescriptionAppService {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可开具处方");
         }
         return currentUser.userId();
+    }
+
+    private void requireEditable(Prescription prescription) {
+        if (prescription.getStatus() != PrescriptionStatus.DRAFT
+                && prescription.getStatus() != PrescriptionStatus.REJECTED) {
+            throw new BizException(ErrorCode.CONFLICT);
+        }
+    }
+
+    private Long requirePharmacist(CurrentUser currentUser) {
+        if (currentUser.role() != Role.PHARMACIST) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅药师可审核处方");
+        }
+        return currentUser.userId();
+    }
+
+    private void validateRejectReason(String reason) {
+        int length = reason == null ? 0 : reason.trim().length();
+        if (length < Prescription.REJECT_REASON_MIN_LENGTH
+                || length > Prescription.REJECT_REASON_MAX_LENGTH) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "驳回理由需为 "
+                    + Prescription.REJECT_REASON_MIN_LENGTH + "～"
+                    + Prescription.REJECT_REASON_MAX_LENGTH + " 字");
+        }
     }
 
     private List<PrescriptionItem> buildItems(List<PrescriptionItemCommand> commands) {
