@@ -33,15 +33,18 @@ public class ConsultationOrderAppService {
     private final DoctorProfileRepository doctorProfileRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PrescriptionLookupPort prescriptionLookupPort;
 
     public ConsultationOrderAppService(OrderRepository orderRepository,
                                        DoctorProfileRepository doctorProfileRepository,
                                        UserRepository userRepository,
-                                       PasswordEncoder passwordEncoder) {
+                                       PasswordEncoder passwordEncoder,
+                                       PrescriptionLookupPort prescriptionLookupPort) {
         this.orderRepository = orderRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.prescriptionLookupPort = prescriptionLookupPort;
     }
 
     /**
@@ -138,8 +141,8 @@ public class ConsultationOrderAppService {
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
-        // TODO S2：改为 prescriptionLookupPort.hasPrescriptionForFinish(orderId)
-        order.finish(doctorId, noPrescription, false, version, LocalDateTime.now());
+        boolean hasPrescriptionForFinish = prescriptionLookupPort.hasPrescriptionForFinish(orderId);
+        order.finish(doctorId, noPrescription, hasPrescriptionForFinish, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }

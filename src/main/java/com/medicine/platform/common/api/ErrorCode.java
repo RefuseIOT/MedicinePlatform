@@ -17,6 +17,7 @@ public enum ErrorCode {
     VERSION_CONFLICT(40902, "版本冲突，请刷新后重试"),
     DUPLICATE_OPERATION(40903, "操作已处理，请勿重复提交"),
     DUPLICATE_PHONE(40904, "该手机号已注册"),
+    DUPLICATE_DRUG_CODE(40905, "药品编码已存在"),
     INTERNAL_ERROR(50000, "服务器内部错误");
 
     private final int code;

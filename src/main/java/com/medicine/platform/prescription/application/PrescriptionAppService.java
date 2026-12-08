@@ -1,0 +1,158 @@
+package com.medicine.platform.prescription.application;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.medicine.platform.catalog.domain.Drug;
+import com.medicine.platform.catalog.domain.DrugRepository;
+import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.exception.BizException;
+import com.medicine.platform.common.security.CurrentUser;
+import com.medicine.platform.common.security.Role;
+import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.OrderRepository;
+import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
+import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
+import com.medicine.platform.prescription.domain.PrescriptionItem;
+import com.medicine.platform.prescription.domain.PrescriptionRepository;
+import com.medicine.platform.prescription.domain.PrescriptionStatus;
+
+/**
+ * 处方应用服务：编排草稿创建、编辑与提交审核，状态迁移与版本由领域聚合维护。
+ */
+@Service
+public class PrescriptionAppService {
+
+    private static final DateTimeFormatter PRESCRIPTION_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final int MIN_ITEMS = 1;
+
+    private final PrescriptionRepository prescriptionRepository;
+    private final PrescriptionFlowRecordRepository flowRecordRepository;
+    private final OrderRepository orderRepository;
+    private final DrugRepository drugRepository;
+
+    public PrescriptionAppService(PrescriptionRepository prescriptionRepository,
+                                  PrescriptionFlowRecordRepository flowRecordRepository,
+                                  OrderRepository orderRepository,
+                                  DrugRepository drugRepository) {
+        this.prescriptionRepository = prescriptionRepository;
+        this.flowRecordRepository = flowRecordRepository;
+        this.orderRepository = orderRepository;
+        this.drugRepository = drugRepository;
+    }
+
+    /**
+     * 创建处方草稿：订单必须属于当前医生且处于问诊中，明细 1～5 条且药品均启用。
+     */
+    @Transactional
+    public Prescription createDraft(CurrentUser currentUser, Long orderId, String diagnosis,
+                                    List<PrescriptionItemCommand> items) {
+        Long doctorId = requireDoctor(currentUser);
+        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
+            throw new BizException(ErrorCode.CONFLICT);
+        }
+        List<PrescriptionItem> prescriptionItems = buildItems(items);
+        LocalDateTime now = LocalDateTime.now();
+        Prescription prescription = Prescription.createDraft(generatePrescriptionNo(now), orderId,
+                doctorId, order.getPatientId(), diagnosis, prescriptionItems, now);
+        prescriptionRepository.insert(prescription);
+        return prescription;
+    }
+
+    /**
+     * 编辑草稿：仅本人且 DRAFT 状态可改，版本不符或并发更新失败返回 40902。
+     */
+    @Transactional
+    public Prescription updateDraft(CurrentUser currentUser, Long id, String diagnosis,
+                                    List<PrescriptionItemCommand> items, int version) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (prescription.getStatus() != PrescriptionStatus.DRAFT) {
+            throw new BizException(ErrorCode.CONFLICT);
+        }
+        List<PrescriptionItem> newItems = buildItems(items);
+        prescription.updateDraft(doctorId, diagnosis, newItems, version, LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, PrescriptionStatus.DRAFT, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        return prescription;
+    }
+
+    /**
+     * 提交审核：DRAFT 迁移到 PENDING_REVIEW，提交前按当前启用药品集合再校验一次。
+     */
+    @Transactional
+    public Prescription submit(CurrentUser currentUser, Long id, int version) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (prescription.getStatus() != PrescriptionStatus.DRAFT) {
+            throw new BizException(ErrorCode.CONFLICT);
+        }
+        Set<Long> enabledDrugIds = resolveEnabledDrugIds(prescription);
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.submit(doctorId, enabledDrugIds, version,
+                LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        return prescription;
+    }
+
+    private Long requireDoctor(CurrentUser currentUser) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可开具处方");
+        }
+        return currentUser.userId();
+    }
+
+    private List<PrescriptionItem> buildItems(List<PrescriptionItemCommand> commands) {
+        if (commands == null || commands.size() < MIN_ITEMS || commands.size() > Prescription.MAX_ITEMS) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
+                    "处方明细需为 " + MIN_ITEMS + "～" + Prescription.MAX_ITEMS + " 条");
+        }
+        List<PrescriptionItem> items = new ArrayList<>();
+        int sortNo = 1;
+        for (PrescriptionItemCommand command : commands) {
+            Drug drug = drugRepository.findById(command.drugId())
+                    .orElseThrow(() -> new BizException(ErrorCode.BAD_REQUEST.getCode(), "药品不存在"));
+            if (!drug.isEnabled()) {
+                throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
+                        "药品「" + drug.getName() + "」已停用，不能开入新处方");
+            }
+            items.add(PrescriptionItem.create(drug.getId(), drug.getName(), drug.getSpecification(),
+                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo));
+            sortNo++;
+        }
+        return items;
+    }
+
+    private Set<Long> resolveEnabledDrugIds(Prescription prescription) {
+        List<Long> drugIds = prescription.getItems().stream()
+                .map(PrescriptionItem::getDrugId)
+                .toList();
+        return drugRepository.findEnabledByIds(drugIds).stream()
+                .map(Drug::getId)
+                .collect(Collectors.toSet());
+    }
+
+    private String generatePrescriptionNo(LocalDateTime now) {
+        String timestamp = now.format(PRESCRIPTION_NO_TIME);
+        int suffix = ThreadLocalRandom.current().nextInt(10000);
+        return "RX" + timestamp + String.format("%04d", suffix);
+    }
+}
