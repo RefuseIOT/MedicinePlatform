@@ -1,0 +1,95 @@
+package com.medicine.platform.prescription.interfaces;
+
+import java.util.List;
+
+import jakarta.validation.Valid;
+
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.medicine.platform.common.api.ApiResponse;
+import com.medicine.platform.common.security.CurrentUser;
+import com.medicine.platform.prescription.application.PrescriptionAppService;
+import com.medicine.platform.prescription.application.PrescriptionItemCommand;
+import com.medicine.platform.prescription.application.PrescriptionQueryService;
+import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.PrescriptionItemRequest;
+import com.medicine.platform.prescription.interfaces.dto.PrescriptionVO;
+import com.medicine.platform.prescription.interfaces.dto.SubmitPrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.UpdatePrescriptionRequest;
+
+/**
+ * 处方接口：草稿创建/编辑/详情/提交审核。
+ */
+@RestController
+@RequestMapping("/api/v1")
+public class PrescriptionController {
+
+    private final PrescriptionAppService prescriptionAppService;
+    private final PrescriptionQueryService prescriptionQueryService;
+
+    public PrescriptionController(PrescriptionAppService prescriptionAppService,
+                                  PrescriptionQueryService prescriptionQueryService) {
+        this.prescriptionAppService = prescriptionAppService;
+        this.prescriptionQueryService = prescriptionQueryService;
+    }
+
+    /**
+     * 创建处方草稿。
+     */
+    @PostMapping("/consultation-orders/{orderId}/prescriptions")
+    public ApiResponse<PrescriptionVO> create(@PathVariable Long orderId,
+                                              @Valid @RequestBody CreatePrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.createDraft(currentUser, orderId,
+                request.diagnosis(), toCommands(request.items()));
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 修改处方草稿。
+     */
+    @PutMapping("/prescriptions/{id}")
+    public ApiResponse<PrescriptionVO> update(@PathVariable Long id,
+                                              @Valid @RequestBody UpdatePrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.updateDraft(currentUser, id,
+                request.diagnosis(), toCommands(request.items()), request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 查询处方详情。
+     */
+    @GetMapping("/prescriptions/{id}")
+    public ApiResponse<PrescriptionVO> detail(@PathVariable Long id,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(PrescriptionVO.from(
+                prescriptionQueryService.getPrescription(currentUser, id)));
+    }
+
+    /**
+     * 提交处方审核。
+     */
+    @PostMapping("/prescriptions/{id}/submit")
+    public ApiResponse<PrescriptionVO> submit(@PathVariable Long id,
+                                              @Valid @RequestBody SubmitPrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.submit(currentUser, id, request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    private List<PrescriptionItemCommand> toCommands(List<PrescriptionItemRequest> items) {
+        return items.stream()
+                .map(item -> new PrescriptionItemCommand(item.drugId(), item.quantity(),
+                        item.dosage(), item.days()))
+                .toList();
+    }
+}
