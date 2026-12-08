@@ -35,12 +35,15 @@ export const messageApi = {
   }),
 }
 export const adminApi = {
+  stats: (query) => request('/admin/stats/overview', { query }),
+  auditLogs: (query) => request('/admin/audit-logs', { query }),
   users: (query) => request('/admin/users', { query }),
   createUser: (body) => request('/admin/users', { method: 'POST', body }),
   updateUserStatus: (id, status) => request(`/admin/users/${id}/status`, { method: 'PATCH', body: { status } }),
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
 export const prescriptionApi = {
+  dispense: (id, version) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version } }),
   approve: (id, version) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version } }),
   reject: (id, version, reason) => request(`/prescriptions/${id}/reject`, { method: 'POST', body: { version, reason } }),
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
