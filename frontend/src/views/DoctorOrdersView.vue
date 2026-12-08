@@ -21,8 +21,15 @@ async function load() {
   catch (e) { error.value = e.message }
   finally { loading.value = false }
 }
-async function run(action) {
-  if (!selected.value) return
+async function endConsultation(noPrescription) {
+  if (busy.value || selected.value?.status !== 'IN_CONSULTATION') return
+  const label = noPrescription ? '无处方结束' : '有处方结束'
+  if (!window.confirm(`确认${label}本次问诊？`)) return
+  await run('end', noPrescription)
+}
+
+async function run(action, noPrescription) {
+  if (!selected.value || busy.value) return
   actionError.value = ''; notice.value = ''; busy.value = true
   try {
     let result
@@ -33,7 +40,7 @@ async function run(action) {
       if (reason.trim().length < 5) throw new Error('拒诊理由至少需要 5 个字')
       result = await orderApi.refuse(selected.value.id, { version: selected.value.version, reason: reason.trim() })
     }
-    if (action === 'end') result = await orderApi.end(selected.value.id, { version: selected.value.version, noPrescription: true })
+    if (action === 'end') result = await orderApi.end(selected.value.id, { version: selected.value.version, noPrescription })
     if (result) { selected.value = result; notice.value = '操作成功，订单状态已由后端更新。'; await load() }
   } catch (e) { actionError.value = e.message }
   finally { busy.value = false }
@@ -51,6 +58,9 @@ onMounted(load)
     <div v-else-if="loading" class="loading-state"><i></i><p>正在读取接诊队列…</p></div>
     <div v-else-if="!filtered.length" class="empty-state"><span>✓</span><h2>当前队列为空</h2><p>没有符合当前筛选条件的订单。</p></div>
     <section v-else class="order-list"><article v-for="order in filtered" :key="String(order.id)" class="clickable" @click="selected = order"><div><span class="status-chip">{{ statusLabel[order.status] || order.status }}</span><h3>订单 {{ order.orderNo }}</h3><p>{{ order.illnessDescription || '暂无病情描述' }}</p><small>患者 ID {{ order.patientId }} · 医生 ID {{ order.doctorId }} · 版本 {{ order.version }}</small></div><div class="order-meta"><small>{{ order.createdAt || '时间待返回' }}</small><b>¥{{ order.consultationFee }}</b></div></article></section>
-    <div v-if="selected" class="drawer-mask" @click.self="selected = null"><aside class="detail-drawer"><button class="drawer-close" @click="selected = null">×</button><p class="kicker green">订单详情</p><h2>{{ selected.orderNo }}</h2><p class="drawer-id">订单 ID {{ selected.id }}</p><div class="drawer-status"><span>当前状态</span><i class="status-pill warning">{{ statusLabel[selected.status] || selected.status }}</i></div><section><h3>病情描述</h3><p>{{ selected.illnessDescription || '暂无病情描述' }}</p></section><section><h3>订单信息</h3><p>患者 ID：{{ selected.patientId }}<br>问诊费：¥{{ selected.consultationFee }}<br>当前版本：{{ selected.version }}</p></section><div v-if="notice" class="toast-success">✓ {{ notice }}</div><p v-if="actionError" class="form-error">{{ actionError }}</p><div class="drawer-actions"><button v-if="selected.status === 'PENDING_ACCEPT'" class="primary-button" :disabled="busy" @click="run('accept')">确认接诊</button><button v-if="selected.status === 'PENDING_ACCEPT'" class="secondary-button" :disabled="busy" @click="run('refuse')">拒绝接诊</button><button v-if="selected.status === 'IN_CONSULTATION'" class="primary-button" :disabled="busy" @click="run('end')">无处方结束问诊</button></div></aside></div>
+    <div v-if="selected" class="drawer-mask" @click.self="!busy && (selected = null)"><aside class="detail-drawer"><button class="drawer-close" :disabled="busy" @click="selected = null">×</button><p class="kicker green">订单详情</p><h2>{{ selected.orderNo }}</h2><p class="drawer-id">订单 ID {{ selected.id }}</p><div class="drawer-status"><span>当前状态</span><i class="status-pill warning">{{ statusLabel[selected.status] || selected.status }}</i></div><section><h3>病情描述</h3><p>{{ selected.illnessDescription || '暂无病情描述' }}</p></section><section><h3>订单信息</h3><p>患者 ID：{{ selected.patientId }}<br>问诊费：¥{{ selected.consultationFee }}<br>当前版本：{{ selected.version }}</p></section><p v-if="selected.status === 'IN_CONSULTATION'" class="drawer-tip">有处方结束要求该订单已有待核销或已核销的处方。</p><div v-if="notice" class="toast-success">✓ {{ notice }}</div><p v-if="actionError" class="form-error">{{ actionError }}</p><div class="drawer-actions"><button v-if="selected.status === 'PENDING_ACCEPT'" class="primary-button" :disabled="busy" @click="run('accept')">确认接诊</button><button v-if="selected.status === 'PENDING_ACCEPT'" class="secondary-button" :disabled="busy" @click="run('refuse')">拒绝接诊</button><template v-if="selected.status === 'IN_CONSULTATION'">
+      <button class="secondary-button" :disabled="busy" @click="endConsultation(true)">无处方结束问诊</button>
+      <button class="primary-button" :disabled="busy" @click="endConsultation(false)">有处方结束问诊</button>
+    </template></div></aside></div>
   </div>
 </template>
