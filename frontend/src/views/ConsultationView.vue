@@ -7,6 +7,9 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const orders = ref([]), selectedId = ref(String(route.params.orderId || ''))
 const messages = ref([]), loadingOrders = ref(true), loading = ref(false), error = ref('')
+const PAGE_SIZE = 100
+const nextPage = ref(1), hasMore = ref(false), loadingMore = ref(false), pageError = ref('')
+let conversationVersion = 0
 const text = ref(''), sending = ref(false), sendError = ref(''), failedText = ref('')
 const selected = computed(() => orders.value.find((item) => String(item.id) === selectedId.value))
 const sortedMessages = computed(() => [...messages.value].sort((a, b) => {
@@ -32,19 +35,68 @@ async function loadOrders() {
   finally { loadingOrders.value = false }
 }
 async function choose(id) {
-  selectedId.value = String(id); messages.value = []; loading.value = true; error.value = ''; sendError.value = ''
-  await router.replace({ params: { orderId: selectedId.value } })
-  try { const data = await messageApi.list(selectedId.value, { page: 1, size: 100 }); messages.value = data?.items || [] }
-  catch (e) { error.value = `${errorTitle(e)}：${e.message}` }
-  finally { loading.value = false }
+  const version = ++conversationVersion
+  const orderId = String(id)
+  selectedId.value = orderId
+  messages.value = []
+  nextPage.value = 1
+  hasMore.value = false
+  loadingMore.value = false
+  pageError.value = ''
+  error.value = ''
+  sendError.value = ''
+  failedText.value = ''
+  text.value = ''
+  sending.value = false
+  loading.value = true
+  try {
+    await router.replace({ params: { orderId } })
+    if (version === conversationVersion) await loadMessagePage()
+  } finally {
+    if (version === conversationVersion) loading.value = false
+  }
+}
+async function loadMessagePage() {
+  if (loadingMore.value || (nextPage.value > 1 && !hasMore.value)) return
+  const version = conversationVersion
+  const page = nextPage.value
+  loadingMore.value = true
+  pageError.value = ''
+  try {
+    const data = await messageApi.list(selectedId.value, { page, size: PAGE_SIZE })
+    if (version !== conversationVersion) return
+    const merged = new Map(messages.value.map((message) => [String(message.id), message]))
+    for (const message of data.items) merged.set(String(message.id), message)
+    messages.value = [...merged.values()]
+    nextPage.value = data.page + 1
+    hasMore.value = data.page * data.size < data.total
+  } catch (e) {
+    if (version !== conversationVersion) return
+    const message = `${errorTitle(e)}：${e.message}`
+    if (page === 1) error.value = message
+    else pageError.value = message
+  } finally {
+    if (version === conversationVersion) loadingMore.value = false
+  }
 }
 async function send(content = text.value) {
+  if (!canSend.value || sending.value || loading.value || error.value) return
   const value = content.trim()
   if (!value || value.length > 2000) return (sendError.value = '文字消息需要 1–2000 字')
+  const version = conversationVersion
   sending.value = true; sendError.value = ''; failedText.value = ''
-  try { messages.value.push(await messageApi.sendText(selectedId.value, value)); text.value = '' }
-  catch (e) { sendError.value = e.status === 403 ? `无权发送：${e.message}` : `发送失败：${e.message}`; failedText.value = value }
-  finally { sending.value = false }
+  try {
+    const message = await messageApi.sendText(selectedId.value, value)
+    if (version !== conversationVersion) return
+    if (!messages.value.some((item) => String(item.id) === String(message.id))) messages.value.push(message)
+    text.value = ''
+  } catch (e) {
+    if (version !== conversationVersion) return
+    sendError.value = e.status === 403 ? `无权发送：${e.message}` : `发送失败：${e.message}`
+    failedText.value = value
+  } finally {
+    if (version === conversationVersion) sending.value = false
+  }
 }
 onMounted(loadOrders)
 </script>
@@ -72,6 +124,12 @@ onMounted(loadOrders)
             <p v-if="message.messageType === 'TEXT'">{{ message.content }}</p>
             <p v-else class="image-pending">图片消息：上传/鉴权接口待后端完成（{{ message.imagePath }}）</p>
           </article>
+          <div v-if="hasMore">
+            <p v-if="pageError" class="form-error" role="alert">{{ pageError }}</p>
+            <button class="secondary-button" :disabled="loadingMore" @click="loadMessagePage">
+              {{ loadingMore ? '正在加载…' : pageError ? '重试加载' : '加载更多消息' }}
+            </button>
+          </div>
         </div>
         <footer>
           <textarea v-model="text" :disabled="!canSend || sending" maxlength="2000" rows="3" placeholder="输入文字消息（1–2000 字）"></textarea>
