@@ -1,0 +1,97 @@
+@startuml permission-model
+title 图 6-1  权限模型（角色 · 权限点 · 归属 · 状态）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  classAttributeIconSize 0
+}
+
+hide circle
+hide empty members
+
+class 用户 {
+  -userId : Long
+  -phone : String
+  -passwordHash : String
+  -name : String
+  -status : ACTIVE / DISABLED
+}
+
+enum 角色 <<枚举>> {
+  PATIENT
+  DOCTOR
+  PHARMACIST
+  ADMIN
+}
+
+class 权限点 <<枚举>> {
+  -code : String
+  -resource : String
+  -action : String
+  -scope : OWN / ALL
+}
+
+class 授权服务 {
+  +check(user, permission, resourceId)
+  +checkTransition(user, prescription, action)
+}
+
+class 归属规则 {
+  -resourceType : String
+  -ownerField : String
+  -scope : OWN / ALL
+  +isVisible(user, resource) : boolean
+}
+
+class 状态守卫 {
+  -transition : T1..T9
+  -allowedRole : 角色
+  +canTransit(user, from, action) : boolean
+}
+
+abstract class 受保护资源 {
+  +ownerId() : Long
+  +status() : Enum
+}
+
+class 问诊订单 {
+  -patientId : Long
+  -doctorId : Long
+  -status : Enum
+}
+
+class 处方 {
+  -doctorId : Long
+  -status : Enum
+  -version : Integer
+}
+
+用户 "1" --> "1" 角色
+角色 "1" --> "*" 权限点 : 静态映射\n（代码常量，不建表）
+授权服务 ..> 权限点 : 功能级
+授权服务 --> 归属规则 : 数据级
+授权服务 --> 状态守卫 : 状态级
+归属规则 ..> 受保护资源
+状态守卫 ..> 受保护资源
+受保护资源 <|-- 问诊订单
+受保护资源 <|-- 处方
+
+note right of 权限点
+  命名：<资源>:<动作>:<范围>
+  例：order:read:own、prescription:review:all。
+  角色固定为 4 类，权限点随用例增加，
+  由 RolePermissionRegistry 统一登记与单测。
+end note
+
+note bottom of 授权服务
+  三层检查顺序固定：角色 → 归属 → 状态。
+  角色不符 403；归属查询为空 403；
+  状态不在迁移白名单 409；
+  并发版本冲突 409。
+end note
+
+@enduml

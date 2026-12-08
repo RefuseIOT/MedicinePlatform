@@ -1,0 +1,40 @@
+@startuml context-map
+title 图 2-1  限界上下文与模块依赖（上下文映射）
+
+skinparam {
+  DefaultFontName Microsoft YaHei
+  DefaultFontSize 12
+  packageStyle rectangle
+  shadowing false
+  ArrowColor #2563EB
+  BorderColor #94A3B8
+  BackgroundColor #FFFFFF
+  linetype ortho
+  nodesep 30
+  ranksep 55
+  wrapWidth 220
+}
+
+top to bottom direction
+
+package "核心域" as CORE #FEF3C7 {
+  [pharmacy\n药师工作台用例编排\n不拥有表] as PHA
+  [prescription\n处方 · 明细 · 审方 · 状态机] as PRE
+  [consultation\n问诊订单 · 模拟支付 · 会话] as CON
+}
+
+package "支撑域" as SUPPORT #EFF6FF {
+  [catalog\n科室 · 医生 · 药品] as CAT
+  [identity\n账号 · 认证 · 角色] as ID
+  [admin\n统计 · 审计查询（只读）] as ADM
+}
+
+[common\n统一响应 · 错误码 · JWT · CurrentUser · 审计端口] as CM #F8FAFC
+
+PHA --> PRE
+PRE --> CON
+PRE --> CAT
+CON --> CAT
+ADM ..> PRE
+
+@enduml

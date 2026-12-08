@@ -39,7 +39,7 @@
 8.0.46
 下载：https://dev.mysql.com/downloads/mysql/
 
-# 初始化
+# S0 初始化
 
 ## IDE初始化
 
@@ -47,14 +47,38 @@
 
 - JDK: File → Project Structure → Project Settings → Projects，SDK选择21
 
-- Maven: Settings → Build, Execution, Deployment → Build Tools → Maven，设置 Maven home path 为你安装的maven目录，User settings file 为你安装的maven目录\conf\settings.xml
+- Maven: Settings → Build, Execution, Deployment → Build Tools → Maven，设置 Maven home path 为你安装的maven目录，User settings file 为你安装的maven目录`\conf\settings.xml`
 - Lombok: Settings → Build, Execution, Deployment → Compiler → Annotation Processors
 
 ## 后端初始化
 
 1. 启动并登录mysql8.0.46服务
-2. 运行 src/main/resources/init.sql
-3. 拷贝 application-local.example.yml 为 application-local.yml，修改为适合自己机器的配置
+2. 运行 `src/main/resources/init.sql`
+3. 拷贝 `application-local.example.yml` 为 `application-local.yml`，修改为适合自己机器的配置
    - MySQL 配置
    - 后端服务端口（Swagger 地址随之变化）
 
+## 后端运行
+
+```
+mvn spring-boot:run
+```
+
+或者用IDEA的运行按钮
+
+
+
+# S1 准备
+
+## 后端准备
+
+运行 `src/main/resources/V1__s1_catalog_consultation.sql`
+
+## 前端运行
+
+```
+cd frontend
+npm run dev
+```
+
+将显示前端地址
