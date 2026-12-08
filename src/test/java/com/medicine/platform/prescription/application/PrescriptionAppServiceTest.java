@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.medicine.platform.catalog.domain.Drug;
 import com.medicine.platform.catalog.domain.DrugRepository;
 import com.medicine.platform.catalog.domain.DrugStatus;
+import com.medicine.platform.common.audit.AuditPort;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -53,13 +54,16 @@ class PrescriptionAppServiceTest {
     private OrderRepository orderRepository;
     @Mock
     private DrugRepository drugRepository;
+    @Mock
+    private AuditPort auditPort;
 
     private PrescriptionAppService appService;
 
     @BeforeEach
     void setUp() {
         appService = new PrescriptionAppService(
-                prescriptionRepository, flowRecordRepository, orderRepository, drugRepository);
+                prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
+                auditPort);
     }
 
     @Test

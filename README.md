@@ -129,3 +129,20 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db
 ## 前端运行
 
 与 S2 相同，无需额外配置。
+
+# S4 准备
+
+## 后端准备
+
+在 S3 基础上执行：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine < src/main/resources/db/V4__s4_operation_log.sql
+```
+
+- `V4` 建 `operation_log` 审计日志表，登录、订单、处方与账号维护动作会追加记录；
+- 该表只追加，管理端仅通过 `/api/v1/admin/audit-logs` 只读查询，不提供修改与删除。
+
+## 前端运行
+
+与 S3 相同，无需额外配置。

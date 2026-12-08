@@ -21,6 +21,7 @@ import com.medicine.platform.prescription.application.PrescriptionQueryService;
 import com.medicine.platform.prescription.domain.Prescription;
 import com.medicine.platform.prescription.interfaces.dto.ApprovePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.DispensePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionFlowRecordVO;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionItemRequest;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionVO;
@@ -109,6 +110,17 @@ public class PrescriptionController {
                                               @AuthenticationPrincipal CurrentUser currentUser) {
         Prescription prescription = prescriptionAppService.reject(currentUser, id, request.version(),
                 request.reason());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 药师核销。
+     */
+    @PostMapping("/prescriptions/{id}/dispense")
+    public ApiResponse<PrescriptionVO> dispense(@PathVariable Long id,
+                                                @Valid @RequestBody DispensePrescriptionRequest request,
+                                                @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.dispense(currentUser, id, request.version());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
     }
 
