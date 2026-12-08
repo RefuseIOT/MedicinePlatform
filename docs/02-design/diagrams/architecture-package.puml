@@ -1,4 +1,4 @@
-﻿@startuml architecture-package
+@startuml architecture-package
 title 图 2-2  系统分层包图（模块化单体 + 前后端分离）
 
 skinparam {
@@ -8,63 +8,37 @@ skinparam {
   shadowing false
   ArrowColor #2563EB
   BorderColor #94A3B8
-  BackgroundColor #FFFFFF
-  nodesep 35
-  ranksep 45
+  nodesep 30
+  ranksep 40
 }
 
 top to bottom direction
 
-package "表示层：Vue 3 SPA" as UI #EFF6FF {
-  [患者端 · 医生工作台\n药师工作台 · 管理后台] as UI_C
+package "表示层" as UI #EFF6FF
+package "接入层" as GW #F8FAFC
+package "应用层" as APP #F5F3FF {
+  package "interfaces" as IF #FFFFFF
+  package "application" as AP #FFFFFF
+  package "domain" as DM #FFFFFF
+  package "infrastructure" as INF #FFFFFF
+  package "common" as CM #F8FAFC
 }
+package "数据层" as DATA #ECFDF5
 
-package "接入层：Nginx" as GW #F8FAFC {
-  [Vue dist 静态资源\n/api/v1 反向代理] as GW_C
-}
+UI ..> GW : HTTP/HTTPS
+GW ..> IF : /api/v1
+IF ..> AP
+AP ..> DM
+INF ..> DM : 实现端口
+AP ..> CM
+IF ..> CM
+INF ..> DATA : JDBC / 文件 IO
 
-package "后端：com.medicine.platform（Spring Boot 3.5 模块化单体）" as APP #F5F3FF {
-
-  package "interfaces 接口层" as IF #FFFFFF {
-    [Controller · 请求/响应 DTO · 参数校验] as IF_C
-  }
-
-  package "application 应用层" as APP_L #FFFFFF {
-    [AppService · 事务边界\n角色 / 归属授权检查 · 领域事件] as APP_C
-  }
-
-  package "domain 领域层" as DOM #FFFFFF {
-    [实体 / 值对象 · 状态机 · 领域策略\n仓储端口 / 查询端口] as DOM_C
-  }
-
-  package "infrastructure 基础设施层" as INF #FFFFFF {
-    [RepositoryImpl · MyBatis Mapper\n文件存储适配器] as INF_C
-  }
-}
-
-database "MySQL 8.0\n业务库 medicine" as DB #ECFDF5
-folder "uploads\n问诊图片（命名卷）" as FS #ECFDF5
-
-UI_C --> GW_C : HTTP / HTTPS
-GW_C --> IF_C : /api/v1
-IF_C --> APP_C
-APP_C --> DOM_C
-INF_C ..> DOM_C : 实现仓储 / 查询端口
-INF_C --> DB : JDBC
-INF_C --> FS : 文件读写
-
-legend right
-  common 公共内核（技术内核，不属于任何业务层）：
-  统一响应 / 错误码、JWT / CurrentUser / Role、审计端口、分页。
-  interfaces、application、infrastructure 均可依赖它；
-  common 不依赖任何业务模块。
-
-  依赖规则（代码审查必查）：
-  1. interfaces → application → domain ← infrastructure；
-  2. domain 不依赖 Spring MVC、MyBatis；
-  3. 仓储端口定义在 domain，实现在 infrastructure；
-  4. 模块之间只经应用服务或 domain 端口协作，
-     禁止跨模块访问 Controller / Mapper / Entity。
-endlegend
+note right of APP
+  应用层内每个业务模块（identity / catalog /
+  consultation / prescription / pharmacy / admin）
+  都按 interfaces → application → domain
+  ← infrastructure 组织；模块依赖见图 2-1。
+end note
 
 @enduml

@@ -1,8 +1,8 @@
 @startuml sequence-uc02
 actor 管理员
-boundary "账号管理接口" as AccountController
-control "账号管理服务" as AccountAppService
-entity "用户仓储" as UserRepository
+participant "账号管理接口" as AccountController <<boundary>>
+participant "账号管理服务" as AccountAppService <<control>>
+participant "用户仓储" as UserRepository <<entity>>
 database "关系数据库" as MySQL
 管理员 -> AccountController : 创建账号(dto)
 AccountController -> AccountAppService : 创建账号(账号信息, 当前管理员)

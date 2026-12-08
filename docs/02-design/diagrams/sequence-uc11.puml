@@ -1,10 +1,10 @@
 @startuml sequence-uc11
 actor 药师
-boundary "审方接口" as ReviewController
-control "审方服务" as ReviewAppService
-control "处方状态机" as PrescriptionStateMachine
-entity "处方仓储" as PrescriptionRepository
-entity "流转记录仓储" as FlowRecordRepository
+participant "审方接口" as ReviewController <<boundary>>
+participant "审方服务" as ReviewAppService <<control>>
+participant "处方状态机" as PrescriptionStateMachine <<control>>
+participant "处方仓储" as PrescriptionRepository <<entity>>
+participant "流转记录仓储" as FlowRecordRepository <<entity>>
 药师 -> ReviewController : 提交审核通过（版本号）
 ReviewController -> ReviewAppService : 审核通过(处方编号, 药师, 版本)
 ReviewAppService -> PrescriptionRepository : 查询处方
