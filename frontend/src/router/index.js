@@ -20,6 +20,9 @@ const workspaceRoutes = (role, prefix) => [{
       { path: 'consultations/:orderId?', name: 'doctor-consultations', component: () => import('@/views/ConsultationView.vue') },
       { path: 'prescriptions', name: 'doctor-prescriptions', component: () => import('@/views/PrescriptionEditorView.vue') },
     ] : []),
+    ...(role === 'PHARMACIST' ? [
+      { path: 'drugs', name: 'pharmacist-drugs', component: () => import('@/views/DrugCatalogView.vue') },
+    ] : []),
     ...(role === 'ADMIN' ? [
       { path: 'users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue') },
       { path: 'drugs', name: 'admin-drugs', component: () => import('@/views/DrugCatalogView.vue') },
