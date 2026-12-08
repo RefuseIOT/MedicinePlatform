@@ -150,7 +150,22 @@ class PrescriptionAppServiceTest {
     }
 
     @Test
-    void updateDraftRejectsWhenNotDraft() {
+    void updateDraftSucceedsWhenRejected() {
+        Prescription rejected = rejectedPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(rejected));
+        when(drugRepository.findById(200L)).thenReturn(Optional.of(drug2()));
+        when(prescriptionRepository.updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1)).thenReturn(true);
+
+        Prescription result = appService.updateDraft(doctor(), 1L, "新诊断",
+                List.of(command(200L)), 1);
+
+        assertThat(result.getDiagnosis()).isEqualTo("新诊断");
+        assertThat(result.getVersion()).isEqualTo(2);
+        verify(prescriptionRepository).updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1);
+    }
+
+    @Test
+    void updateDraftRejectsWhenPendingReview() {
         Prescription pending = pendingReviewPrescription();
         when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
 
@@ -175,6 +190,35 @@ class PrescriptionAppServiceTest {
         assertThat(result.getVersion()).isEqualTo(1);
         assertThat(result.getSubmittedAt()).isNotNull();
         verify(flowRecordRepository).append(any(PrescriptionFlowRecord.class));
+    }
+
+    @Test
+    void submitSucceedsWhenRejected() {
+        Prescription rejected = rejectedPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(rejected));
+        when(drugRepository.findEnabledByIds(any())).thenReturn(List.of(drug()));
+        when(prescriptionRepository.updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1)).thenReturn(true);
+
+        Prescription result = appService.submit(doctor(), 1L, 1);
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.PENDING_REVIEW);
+        assertThat(result.getVersion()).isEqualTo(2);
+        assertThat(result.getRejectReason()).isNull();
+        verify(prescriptionRepository).updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1);
+        verify(flowRecordRepository).append(any(PrescriptionFlowRecord.class));
+    }
+
+    @Test
+    void submitRejectsWhenPendingReview() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.submit(doctor(), 1L, 1), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(drugRepository, never()).findEnabledByIds(any());
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
     @Test
@@ -243,5 +287,11 @@ class PrescriptionAppServiceTest {
         return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
                 PrescriptionStatus.PENDING_REVIEW, null, null, NOW, null, null, 1, NOW, NOW,
                 List.of(item()));
+    }
+
+    private Prescription rejectedPrescription() {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                PrescriptionStatus.REJECTED, "用药剂量与诊断不符，请重新评估后开具。", null, null, null, null,
+                1, NOW, NOW, List.of(item()));
     }
 }
