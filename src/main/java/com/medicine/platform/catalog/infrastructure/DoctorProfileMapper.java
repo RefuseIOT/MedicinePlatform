@@ -3,6 +3,7 @@ package com.medicine.platform.catalog.infrastructure;
 import java.util.List;
 
 import com.medicine.platform.catalog.domain.Doctor;
+import com.medicine.platform.catalog.domain.DoctorDetail;
 import com.medicine.platform.catalog.domain.DoctorProfile;
 
 import org.apache.ibatis.annotations.Insert;
@@ -35,6 +36,28 @@ public interface DoctorProfileMapper {
             ORDER BY user_id
             """)
     List<DoctorProfile> findByDepartmentId(Long departmentId);
+
+    @Select("""
+            SELECT u.id                AS id,
+                   u.name              AS name,
+                   dp.department_id    AS departmentId,
+                   d.name              AS departmentName,
+                   dp.title            AS title,
+                   dp.specialty        AS specialty,
+                   dp.introduction     AS introduction,
+                   dp.consultation_fee AS consultationFee,
+                   dp.online_status    AS online,
+                   CAST(NULL AS DECIMAL(3,2)) AS ratingAverage,
+                   0 AS ratingCount
+            FROM doctor_profile dp
+            JOIN sys_user u ON u.id = dp.user_id
+            JOIN department d ON d.id = dp.department_id
+            WHERE dp.user_id = #{userId}
+              AND u.role = 'DOCTOR'
+              AND u.status = 'ACTIVE'
+            LIMIT 1
+            """)
+    DoctorDetail findDoctorDetail(Long userId);
 
     @Insert("""
             INSERT INTO doctor_profile

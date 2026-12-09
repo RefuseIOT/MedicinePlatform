@@ -10,6 +10,11 @@ public interface DoctorProfileRepository {
 
     Optional<DoctorProfile> findByUserId(Long userId);
 
+    /**
+     * 医生详情：联表 sys_user/department，含姓名、简介与在线状态；只返回 ACTIVE 医生。
+     */
+    Optional<DoctorDetail> findDoctorDetail(Long userId);
+
     List<DoctorProfile> findByDepartmentId(Long departmentId);
 
     Long insert(DoctorProfile profile);

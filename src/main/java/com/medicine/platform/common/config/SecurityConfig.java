@@ -63,6 +63,7 @@ public class SecurityConfig {
             /* 基础数据 */
             new ApiRule(HttpMethod.GET, "/api/v1/departments", Permission.CATALOG_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/doctors", Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*", Permission.CATALOG_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/drugs", Permission.DRUG_READ_ALL.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/drugs", Permission.DRUG_MANAGE_ALL.code()),
             new ApiRule(HttpMethod.PUT, "/api/v1/drugs/*", Permission.DRUG_MANAGE_ALL.code()),

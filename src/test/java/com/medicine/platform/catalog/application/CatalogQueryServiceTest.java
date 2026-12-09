@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.medicine.platform.catalog.domain.DepartmentRepository;
 import com.medicine.platform.catalog.domain.Doctor;
+import com.medicine.platform.catalog.domain.DoctorDetail;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
@@ -67,5 +69,20 @@ class CatalogQueryServiceTest {
 
         assertThat(enriched.ratingAverage()).isEqualByComparingTo("4.50");
         assertThat(enriched.ratingCount()).isEqualTo(3);
+    }
+
+    @Test
+    void getDoctorDetailEnrichesRating() {
+        DoctorDetail raw = new DoctorDetail(2L, "李医生", 1L, "内科", "主任医师",
+                "慢性咳嗽", "呼吸科简介", new BigDecimal("49.00"), true, null, 0);
+        when(doctorProfileRepository.findDoctorDetail(2L)).thenReturn(Optional.of(raw));
+        when(doctorRatingPort.summarize(List.of(2L))).thenReturn(Map.of(
+                2L, new DoctorRatingPort.DoctorRating(new BigDecimal("4.50"), 3)));
+
+        DoctorDetail detail = service.getDoctorDetail(2L);
+
+        assertThat(detail.introduction()).isEqualTo("呼吸科简介");
+        assertThat(detail.ratingAverage()).isEqualByComparingTo("4.50");
+        assertThat(detail.ratingCount()).isEqualTo(3);
     }
 }

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.medicine.platform.catalog.domain.Doctor;
+import com.medicine.platform.catalog.domain.DoctorDetail;
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
 
@@ -29,6 +30,11 @@ public class DoctorProfileRepositoryImpl implements DoctorProfileRepository {
     @Override
     public List<DoctorProfile> findByDepartmentId(Long departmentId) {
         return doctorProfileMapper.findByDepartmentId(departmentId);
+    }
+
+    @Override
+    public Optional<DoctorDetail> findDoctorDetail(Long userId) {
+        return Optional.ofNullable(doctorProfileMapper.findDoctorDetail(userId));
     }
 
     @Override

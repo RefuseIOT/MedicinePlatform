@@ -6,9 +6,12 @@ import java.util.Map;
 import com.medicine.platform.catalog.domain.Department;
 import com.medicine.platform.catalog.domain.DepartmentRepository;
 import com.medicine.platform.catalog.domain.Doctor;
+import com.medicine.platform.catalog.domain.DoctorDetail;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
+import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
+import com.medicine.platform.common.exception.BizException;
 
 import org.springframework.stereotype.Service;
 
@@ -49,5 +52,17 @@ public class CatalogQueryService {
                 })
                 .toList();
         return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
+    }
+
+    /**
+     * 医生详情：仅返回 ACTIVE 医生；评分由 review 端口补齐，供详情页和评价区使用。
+     */
+    public DoctorDetail getDoctorDetail(Long doctorId) {
+        DoctorDetail detail = doctorProfileRepository.findDoctorDetail(doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "医生不存在或已停用"));
+        DoctorRatingPort.DoctorRating rating = doctorRatingPort
+                .summarize(List.of(doctorId))
+                .getOrDefault(doctorId, DoctorRatingPort.DoctorRating.empty());
+        return detail.withRating(rating.average(), rating.count());
     }
 }

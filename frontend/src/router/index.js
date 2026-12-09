@@ -30,6 +30,7 @@ const router = createRouter({
 
     ...workspaceRoutes('PATIENT', 'patient', [
       { path: 'doctors', name: 'patient-doctors', component: () => import('@/views/DoctorDirectoryView.vue'), meta: { title: '找医生', subtitle: '按科室筛选，选择在线医生发起图文问诊' } },
+      { path: 'doctors/:doctorId', name: 'patient-doctor-detail', component: () => import('@/views/DoctorDetailView.vue'), meta: { title: '医生详情', subtitle: '擅长、简介、评分与问诊评价' } },
       { path: 'orders', name: 'patient-orders', component: () => import('@/views/PatientOrdersView.vue'), meta: { title: '我的问诊', subtitle: '订单进度、支付与取消' } },
       { path: 'consultations/:orderId?', name: 'patient-consultations', component: () => import('@/views/ConsultationView.vue'), meta: { title: '图文问诊', subtitle: '与医生沟通病情，查看处方结果' } },
     ]),

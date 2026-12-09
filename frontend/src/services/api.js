@@ -9,6 +9,7 @@ export const authApi = {
 export const catalogApi = {
   departments: () => request('/departments'),
   doctors: (query) => request('/doctors', { query }),
+  doctorDetail: (id) => request(`/doctors/${id}`),
 }
 export const drugApi = {
   list: (query) => request('/drugs', { query }),

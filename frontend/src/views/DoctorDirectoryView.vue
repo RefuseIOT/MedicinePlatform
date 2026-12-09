@@ -257,7 +257,12 @@ onMounted(async () => {
             <template #title>
               <div class="doctor-head">
                 <a-avatar>{{ doctor.name?.slice(0, 1) }}</a-avatar>
-                <span class="doctor-name">{{ doctor.name }}</span>
+                <RouterLink
+                  class="doctor-name"
+                  :to="{ name: 'patient-doctor-detail', params: { doctorId: String(doctor.id) } }"
+                >
+                  {{ doctor.name }}
+                </RouterLink>
                 <a-tag>{{ doctor.title || '医师' }}</a-tag>
               </div>
             </template>
@@ -281,6 +286,12 @@ onMounted(async () => {
                   <span>{{ Number(doctor.ratingAverage).toFixed(1) }} 分 · {{ doctor.ratingCount }} 条评价</span>
                 </template>
                 <span v-else class="muted">暂无评价</span>
+                <RouterLink
+                  class="doctor-detail-link"
+                  :to="{ name: 'patient-doctor-detail', params: { doctorId: String(doctor.id) } }"
+                >
+                  查看详情
+                </RouterLink>
               </div>
             </div>
 
@@ -480,6 +491,18 @@ onMounted(async () => {
 
 .doctor-rating :deep(.ant-rate) {
   font-size: 14px;
+}
+
+.doctor-detail-link {
+  margin-left: auto;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.doctor-name:hover,
+.doctor-detail-link:hover {
+  color: var(--green-dark);
 }
 
 .doctor-foot {
