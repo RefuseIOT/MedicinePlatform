@@ -1,0 +1,169 @@
+# MedicinePlatform API 接口规范
+
+版本：v1.0；服务基址：`/api/v1`；时区：`Asia/Shanghai`。
+
+## 1 总则
+
+### 1.1 协议与数据类型
+
+- 使用 HTTPS（开发环境可 HTTP）和 UTF-8 JSON；上传使用 `multipart/form-data`。
+- ID、`Long`、金额 `BigDecimal` 均以 JSON 字符串传输；时间使用带时区 ISO 8601。
+- 枚举使用稳定英文编码；角色统一为 `PATIENT/DOCTOR/PHARMACIST/ADMIN`。
+- 角色不符、资源归属不符一律按 403 处理（ADR-012），提示语统一为「无权访问或资源不存在」，
+  不区分「别人的」与「不存在」；归属条件直接进 SQL，不先查全量再比较。
+  药师、管理员等本身有全量可见性的角色，查不到才是真正的 404。状态/并发冲突按 409 处理。
+
+### 1.2 分页
+
+请求参数为 `page`（从 1 开始）和 `size`（默认 20，最大 100）。
+
+```json
+{"items":[],"page":1,"size":20,"total":0}
+```
+
+### 1.3 并发与幂等
+
+状态迁移请求携带 `version`。后端使用 `WHERE id=? AND status=? AND version=?` 条件更新；影响行数为 0 返回 40902（版本冲突）。支付、提交、审方、核销接口以当前状态作为幂等保护，不自动重试写操作。
+
+## 2 认证
+
+除注册、登录和健康检查外，所有接口要求：
+
+```http
+Authorization: Bearer <JWT>
+```
+
+JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色和 token 版本；接口层校验角色，应用层校验资源归属，领域层校验状态。
+
+## 3 错误码
+
+错误响应仍使用统一响应结构。前端处理原则：401 清理登录态；403 跳无权限页；404 显示资源不可用；409 保留输入并刷新数据。
+
+| code | HTTP | 含义 |
+|---:|---:|---|
+| 40001 | 400 | 参数校验失败 |
+| 40002 | 400 | 格式或枚举非法 |
+| 40003 | 400 | 支付确认密码错误 |
+| 40101 | 401 | token 缺失、失效或过期 |
+| 40102 | 401 | 登录凭据错误 |
+| 40301 | 403 | 角色不符或归属不符，统一提示「无权访问或资源不存在」 |
+| 40401 | 404 | 有权范围内资源不存在 |
+| 40901 | 409 | 当前状态不允许操作 |
+| 40902 | 409 | 乐观锁版本冲突 |
+| 40903 | 409 | 重复操作，已处理过 |
+| 40904 | 409 | 手机号已注册 |
+| 40905 | 409 | 药品编码已存在 |
+| 42901 | 429 | 操作过于频繁 |
+| 50000 | 500 | 系统内部错误 |
+
+## 4 认证接口
+
+| 编号 | 方法与路径 | 权限 | 请求 | 响应/说明 |
+|---|---|---|---|---|
+| 4.1 | `POST /auth/register` | 匿名 | phone、password、name | 患者账号摘要；手机号重复 40902 |
+| 4.2 | `POST /auth/login` | 匿名 | phone、password | token、expiresIn、user |
+| 4.3 | `GET /auth/me` | 已登录 | - | 当前用户摘要，不返回密码字段 |
+| 4.4 | `POST /auth/logout` | 已登录 | - | 204；客户端必须删除 token 与缓存 |
+
+### 4.4 注销
+
+本期采用无状态 JWT，不维护服务端黑名单。注销成功返回 204，客户端必须立即删除 token、用户信息和权限缓存并跳转登录页。账号禁用或密码重置后的即时失效由后续 `token_version` 机制实现。
+
+登录成功示例：
+
+```json
+{"code":0,"message":"success","data":{"token":"...","expiresIn":7200,"user":{"id":"1001","phone":"13800138001","name":"患者甲","role":"PATIENT","status":"ENABLED"}},"traceId":"9f25d11be5b84c1a"}
+```
+
+## 5 基础数据
+
+### 5.1 科室
+
+`GET /departments`：已登录用户可访问，返回 `[{id,name,sortNo}]`，按 `sortNo,id` 排序。
+
+### 5.2 医生
+
+`GET /doctors?departmentId=&page=&size=`：返回医生姓名、科室、职称、擅长、问诊价和在线读模型字段。问诊价为字符串。
+
+### 5.3 药品
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `GET /drugs?keyword=&enabled=&page=&size=` | DOCTOR/PHARMACIST | 搜索药品 |
+| `POST /drugs` | PHARMACIST | 新增药品 |
+| `PUT /drugs/{id}` | PHARMACIST | 修改名称、规格和价格，带 version |
+| `PATCH /drugs/{id}/status` | PHARMACIST | 启用/停用；历史快照不变 |
+
+## 6 问诊订单
+
+| 编号 | 方法与路径 | 权限 | 说明 | 主要错误 |
+|---|---|---|---|---|
+| 6.1 | `POST /consultation-orders` | PATIENT | 创建待支付订单 | 40001、40401 |
+| 6.2 | `GET /consultation-orders` | PATIENT | 本人订单分页 | - |
+| 6.3 | `GET /consultation-orders/{id}` | 参与者/ADMIN | 订单详情 | 40301（非参与者）、40401（管理员查不到） |
+| 6.4 | `POST /consultation-orders/{id}/pay` | 所属 PATIENT | 密码确认支付 | 40003、40301、40901/3 |
+| 6.5 | `POST /consultation-orders/{id}/accept` | 指定 DOCTOR | 接诊 | 40301、40901/3 |
+| 6.6 | `POST /consultation-orders/{id}/refuse` | 指定 DOCTOR | 拒诊，reason 必填 | 40001、40901/3 |
+| 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
+| 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊 | 40001、40901/3 |
+| 6.9 | `GET /doctor/consultation-orders` | DOCTOR | 本人待接诊/问诊中列表 | - |
+| 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
+
+创建请求：
+
+```json
+{"doctorId":"1002","illnessDescription":"头痛两天，伴轻微发热。"}
+```
+
+结束请求为 `{"noPrescription":false,"version":3}`。存在处方时不要求已核销；无处方时必须明确 `noPrescription=true`。
+
+## 7 会话消息
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `GET /consultation-orders/{id}/messages?afterId=` | 订单双方 | 增量获取消息，结束后仍可读 |
+| `POST /consultation-orders/{id}/messages` | 订单双方 | 发送文字/图片消息；结束后禁止 |
+| `POST /consultation-orders/{id}/images` | 订单双方 | jpg/png/webp，最大 5 MB |
+| `GET /consultation-orders/{id}/images/{fileId}` | 订单双方 | 鉴权读取图片 |
+
+服务端生成 UUID 文件名并校验真实 MIME 类型，禁止客户端路径参与文件系统拼接。
+
+## 8 处方
+
+| 编号 | 方法与路径 | 权限 | 状态约束 | 说明 |
+|---|---|---|---|---|
+| 8.1 | `POST /consultation-orders/{id}/prescriptions` | 所属 DOCTOR | 订单问诊中 | 创建 DRAFT |
+| 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 1～5 条明细 |
+| 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT | T1 提交 |
+| 8.4 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回 |
+| 8.5 | `POST /prescriptions/{id}/approve` | PHARMACIST | PENDING_REVIEW | T3 通过，有效期 +3 天 |
+| 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
+| 8.7 | `POST /prescriptions/{id}/resubmit` | 开方 DOCTOR | REJECTED | T5 重提 |
+| 8.8 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T6/T7 作废 |
+| 8.9 | `POST /prescriptions/{id}/dispense` | PHARMACIST | PENDING_DISPENSING 且未过期 | T8 核销 |
+| 8.10 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本 |
+| 8.11 | `GET /prescriptions/{id}/timeline` | 相关四角色 | - | 按时间展示流转记录 |
+| 8.12 | `GET /pharmacy/prescriptions?status=` | PHARMACIST | - | 待审/待核销队列 |
+| 8.13 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回，回到 DRAFT |
+| 8.14 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T7 作废草稿 / T6 废弃，理由 2～255 字 |
+
+处方写请求均携带 `version`。药品名称、规格和单价在明细中保存快照；药品后续调整不改变历史处方。
+
+## 9 管理
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `POST /admin/users` | ADMIN | 创建医生/药师账号；医生同时创建档案 |
+| `PATCH /admin/users/{id}/status` | ADMIN | 启停账号，不能停用自己 |
+| `POST /admin/users/{id}/reset-password` | ADMIN | 重置密码并使旧 token 失效 |
+| `GET /admin/prescriptions` | ADMIN | 处方只读分页，患者信息脱敏 |
+
+## 10 统计与日志
+
+`GET /admin/statistics?from=&to=` 返回订单量、处方量、驳回率和核销率。驳回率=`驳回次数/审方总次数`，核销率=`已核销处方数/审核通过处方数`。
+
+`GET /admin/operation-logs?operatorId=&action=&from=&to=&page=&size=` 返回操作审计分页；不得返回密码、token 或完整聊天内容。
+
+## 附录 A OpenAPI
+
+机器可读契约见同目录 `openapi.yaml`。实现阶段由 springdoc 生成后与本文校对；本文用于解释权限、状态守卫和业务语义，OpenAPI 用于联调和前端类型生成。
