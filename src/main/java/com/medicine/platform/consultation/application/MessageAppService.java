@@ -67,6 +67,24 @@ public class MessageAppService {
     /**
      * 取当前用户可参与的问诊订单；查不到即视为归属越权，返回 403/40301（ADR-012）。
      */
+    /**
+     * 供接口层复用：当前用户必须是该订单的参与者（归属校验在 SQL 里做）。
+     */
+    public ConsultationOrder requireParticipant(CurrentUser currentUser, Long orderId) {
+        return findParticipantOrder(currentUser, orderId);
+    }
+
+    /**
+     * 上传图片前的前置校验：必须是参与者，且订单仍在问诊中。
+     */
+    public ConsultationOrder requireWritableOrder(CurrentUser currentUser, Long orderId) {
+        ConsultationOrder order = findParticipantOrder(currentUser, orderId);
+        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(), "订单不在问诊中，不能发送图片");
+        }
+        return order;
+    }
+
     private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId) {
         return switch (currentUser.role()) {
             case PATIENT -> orderRepository.findByIdAndPatientId(orderId, currentUser.userId())

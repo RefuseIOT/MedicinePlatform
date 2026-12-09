@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { messageApi, orderApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import ChatImage from '@/components/ChatImage.vue'
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const orders = ref([]), selectedId = ref(String(route.params.orderId || ''))
@@ -11,6 +12,7 @@ const PAGE_SIZE = 100
 const nextPage = ref(1), hasMore = ref(false), loadingMore = ref(false), pageError = ref('')
 let conversationVersion = 0
 const text = ref(''), sending = ref(false), sendError = ref(''), failedText = ref('')
+const fileInput = ref(null), uploading = ref(false)
 const selected = computed(() => orders.value.find((item) => String(item.id) === selectedId.value))
 const sortedMessages = computed(() => [...messages.value].sort((a, b) => {
   const time = String(a.sentAt).localeCompare(String(b.sentAt))
@@ -98,6 +100,26 @@ async function send(content = text.value) {
     if (version === conversationVersion) sending.value = false
   }
 }
+/** 上传图片 → 发送 IMAGE 消息 → 直接插到当前会话。 */
+async function onPickImage(event) {
+  const file = event.target.files?.[0]
+  if (!file || !canSend.value) return
+  const version = conversationVersion
+  uploading.value = true
+  sendError.value = ''
+  try {
+    const result = await messageApi.uploadImage(selectedId.value, file)
+    const message = await messageApi.sendImage(selectedId.value, result.imagePath)
+    if (version !== conversationVersion) return
+    if (!messages.value.some((item) => String(item.id) === String(message.id))) messages.value.push(message)
+  } catch (e) {
+    if (version === conversationVersion) sendError.value = `图片发送失败：${e.message}`
+  } finally {
+    if (version === conversationVersion) uploading.value = false
+    event.target.value = ''
+  }
+}
+
 onMounted(loadOrders)
 </script>
 
@@ -122,7 +144,8 @@ onMounted(loadOrders)
           <article v-for="message in sortedMessages" :key="String(message.id)" :class="{ mine: String(message.senderId) === String(auth.user.id) }">
             <small>{{ String(message.senderId) === String(auth.user.id) ? '我' : counterpartLabel }} · {{ message.sentAt }}</small>
             <p v-if="message.messageType === 'TEXT'">{{ message.content }}</p>
-            <p v-else class="image-pending">图片消息：上传/鉴权接口待后端完成（{{ message.imagePath }}）</p>
+            <ChatImage v-else-if="message.messageType === 'IMAGE'" :order-id="selected.id" :file-name="message.imagePath" />
+            <p v-else>{{ message.content }}</p>
           </article>
           <div v-if="hasMore">
             <p v-if="pageError" class="form-error" role="alert">{{ pageError }}</p>
@@ -133,7 +156,13 @@ onMounted(loadOrders)
         </div>
         <footer>
           <textarea v-model="text" :disabled="!canSend || sending" maxlength="2000" rows="3" placeholder="输入文字消息（1–2000 字）"></textarea>
-          <div class="composer-actions"><span>图片消息待后端上传接口完成</span><button class="primary-button" :disabled="!canSend || sending || !text.trim()" @click="send()">{{ sending ? '发送中…' : '发送' }}</button></div>
+          <div class="composer-actions">
+            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onPickImage" />
+            <button class="secondary-button" :disabled="!canSend || uploading" @click="fileInput?.click()">
+              {{ uploading ? '上传中…' : '发送图片' }}
+            </button>
+            <button class="primary-button" :disabled="!canSend || sending || !text.trim()" @click="send()">{{ sending ? '发送中…' : '发送' }}</button>
+          </div>
           <p v-if="!canSend" class="subtle">仅 IN_CONSULTATION 状态允许发送，其他状态只读。</p>
           <p v-if="sendError" class="form-error">{{ sendError }} <button v-if="failedText" @click="send(failedText)">重试</button></p>
         </footer>

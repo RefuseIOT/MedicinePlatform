@@ -91,6 +91,10 @@ public class SecurityConfig {
                     Permission.ORDER_READ_ALL.code()),
 
             /* 问诊消息：必须是订单参与方（归属由应用层再校验一次） */
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/messages/images/*",
+                    Permission.MESSAGE_READ_ORDER.code()),
+            new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages/images",
+                    Permission.MESSAGE_SEND_ORDER.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/messages",
                     Permission.MESSAGE_READ_ORDER.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages",

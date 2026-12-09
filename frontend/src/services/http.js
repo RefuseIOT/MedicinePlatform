@@ -18,8 +18,7 @@ function createUrl(path, query) {
   return `${url.pathname}${url.search}`
 }
 
-export async function request(path, options = {}) {
-  const auth = useAuthStore()
+export async function request(path, options = {}) {  const auth = useAuthStore()
   const headers = new Headers(options.headers)
   if (auth.token) headers.set('Authorization', `Bearer ${auth.token}`)
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -46,4 +45,25 @@ export async function request(path, options = {}) {
     })
   }
   return payload?.data ?? null
+}
+
+/**
+ * 取二进制资源（问诊图片）：<img src> 带不了 Authorization，所以先按原样 fetch 再转 Blob，
+ * 由调用方创建 objectURL 显示，组件卸载时负责 revoke。
+ */
+export async function requestBlob(path) {
+  const auth = useAuthStore()
+  const headers = new Headers()
+  if (auth.token) headers.set('Authorization', `Bearer ${auth.token}`)
+  let response
+  try {
+    response = await fetch(`${API_BASE}${path}`, { headers })
+  } catch {
+    throw new ApiError('图片加载失败，请检查网络')
+  }
+  if (!response.ok) {
+    if (response.status === 401) auth.clear()
+    throw new ApiError('图片加载失败', { status: response.status })
+  }
+  return response.blob()
 }

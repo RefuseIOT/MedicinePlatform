@@ -412,3 +412,46 @@ kbd {
   .slip-head, .slip-actions, .drawer-mask .drawer-close { display: none; }
 }
 
+/* ---------- 管理端图表 ---------- */
+.gauge-card { justify-items: start; }
+.gauge { position: relative; display: grid; width: 96px; height: 96px; margin: .2rem 0 .35rem; place-items: center; }
+.gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gauge b { font-family: var(--f-display); font-size: 1.35rem; letter-spacing: -.02em; }
+.gauge b small { font-size: .7rem; color: var(--muted); }
+.bars { display: grid; gap: .6rem; }
+.bar-row { display: grid; grid-template-columns: 82px 1fr 42px; align-items: center; gap: .7rem; }
+.bar-label { color: var(--muted); font-size: .78rem; }
+.bar-track { height: 8px; border-radius: 999px; background: #eef2f9; overflow: hidden; }
+.bar-track i { display: block; height: 100%; border-radius: 999px; transition: width .3s ease; }
+.bar-value { text-align: right; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.log-json {
+  margin: .6rem 0 0;
+  padding: 1rem;
+  border-radius: 12px;
+  background: #0f1436;
+  color: #c9d1f5;
+  font-family: var(--f-mono);
+  font-size: .76rem;
+  line-height: 1.7;
+  overflow: auto;
+  max-height: 340px;
+}
+
+/* ---------- 聊天图片 ---------- */
+.chat-image {
+  display: block;
+  max-width: 240px;
+  max-height: 240px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  object-fit: cover;
+}
+.chat-image-state {
+  display: inline-block;
+  padding: .55rem .75rem;
+  border-radius: 10px;
+  background: #f1f4fb;
+  color: var(--muted);
+  font-size: .78rem;
+}
+

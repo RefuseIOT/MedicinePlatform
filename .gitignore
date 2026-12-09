@@ -53,3 +53,6 @@ logs/
 
 # Agent 协作约定
 CLAUDE.md
+
+# message images (local storage)
+storage/

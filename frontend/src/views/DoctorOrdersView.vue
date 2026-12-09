@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { messageApi, orderApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import ChatImage from '@/components/ChatImage.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -19,6 +20,8 @@ const notice = ref('')
 const messages = ref([])
 const chatLoading = ref(false)
 const chatInput = ref('')
+const fileInput = ref(null)
+const uploading = ref(false)
 const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
@@ -96,6 +99,25 @@ async function send() {
     chatInput.value = ''
     await loadMessages()
   } catch (e) { actionError.value = e.message }
+}
+
+/** 上传图片 → 发送一条 IMAGE 消息 → 刷新聊天。 */
+async function onPickImage(event) {
+  const file = event.target.files?.[0]
+  if (!file || !selected.value) return
+  const orderId = selected.value.id
+  uploading.value = true
+  actionError.value = ''
+  try {
+    const result = await messageApi.uploadImage(orderId, file)
+    await messageApi.sendImage(orderId, result.imagePath)
+    await loadMessages()
+  } catch (e) {
+    actionError.value = e.message
+  } finally {
+    uploading.value = false
+    event.target.value = ''
+  }
 }
 
 async function act(action, payload = {}) {
@@ -244,12 +266,17 @@ onUnmounted(() => clearInterval(ticker))
               <p v-if="chatLoading" class="empty-state">正在加载消息…</p>
               <p v-else-if="!messages.length" class="empty-state">还没有消息，先在下面说一句。</p>
               <div v-for="msg in messages" :key="String(msg.id)" class="wb-msg" :class="{ mine: String(msg.senderId) === String(auth.user.id) }">
-                <p>{{ msg.content }}</p>
+                <ChatImage v-if="msg.messageType === 'IMAGE'" :order-id="selected.id" :file-name="msg.imagePath" />
+                <p v-else>{{ msg.content }}</p>
                 <small>{{ timeOf(msg.sentAt) }}</small>
               </div>
             </div>
             <div class="wb-composer">
-              <textarea v-model="chatInput" rows="2" placeholder="输入消息，Enter 换行，点击发送" @keyup.ctrl.enter="send"></textarea>
+              <textarea v-model="chatInput" rows="2" placeholder="输入消息，Ctrl+Enter 发送" @keyup.ctrl.enter="send"></textarea>
+              <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onPickImage" />
+              <button class="btn btn-outline btn-sm" :disabled="uploading" @click="fileInput?.click()">
+                {{ uploading ? '上传中…' : '图片' }}
+              </button>
               <button class="btn btn-primary btn-sm" :disabled="!chatInput.trim()" @click="send">发送</button>
             </div>
           </div>

@@ -33,6 +33,14 @@ export const messageApi = {
   sendText: (orderId, content) => request(`/consultation-orders/${orderId}/messages`, {
     method: 'POST', body: { messageType: 'TEXT', content, imagePath: null },
   }),
+  sendImage: (orderId, imagePath) => request(`/consultation-orders/${orderId}/messages`, {
+    method: 'POST', body: { messageType: 'IMAGE', content: null, imagePath },
+  }),
+  uploadImage: (orderId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request(`/consultation-orders/${orderId}/messages/images`, { method: 'POST', body: form })
+  },
 }
 export const adminApi = {
   stats: (query) => request('/admin/stats/overview', { query }),
