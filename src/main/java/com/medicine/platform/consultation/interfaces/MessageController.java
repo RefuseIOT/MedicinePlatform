@@ -83,6 +83,8 @@ public class MessageController {
         messageAppService.requireParticipant(currentUser, orderId);
         return ResponseEntity.ok()
                 .contentType(imageStorage.contentTypeOf(fileName))
+                // 用户上传文件按下载内容返回时显式禁用 MIME 嗅探，避免内容被当作 HTML/脚本执行
+                .header("X-Content-Type-Options", "nosniff")
                 .body(new FileSystemResource(imageStorage.load(orderId, fileName)));
     }
 

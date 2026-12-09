@@ -1,11 +1,9 @@
 package com.medicine.platform.consultation.infrastructure;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -32,6 +30,8 @@ public class MessageImageStorage {
             MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_PNG_VALUE, "image/webp");
     private static final long MAX_BYTES = 5L * 1024 * 1024;
     private static final Pattern FILE_NAME = Pattern.compile("^[0-9a-fA-F-]{36}\\.(jpg|png|webp)$");
+    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
 
     private final Path root;
 
@@ -53,22 +53,58 @@ public class MessageImageStorage {
         if (!ALLOWED_TYPES.contains(contentType)) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "只支持 jpg / png / webp 图片");
         }
-        String extension = switch (contentType) {
-            case MediaType.IMAGE_PNG_VALUE -> "png";
-            case "image/webp" -> "webp";
-            default -> "jpg";
-        };
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR.getCode(), "图片读取失败，请稍后重试");
+        }
+        // Content-Type 由客户端提供，不能单独作为依据：这里按文件头识别真实类型，
+        // 防止把脚本/HTML 改个后缀当成图片上传，再被浏览器以图片 MIME 取回。
+        String extension = detectExtension(bytes);
+        if (extension == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "文件内容不是有效的 jpg / png / webp 图片");
+        }
         String fileName = UUID.randomUUID() + "." + extension;
         Path directory = root.resolve(String.valueOf(orderId));
         try {
             Files.createDirectories(directory);
-            try (InputStream input = file.getInputStream()) {
-                Files.copy(input, directory.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.write(directory.resolve(fileName), bytes);
         } catch (IOException ex) {
             throw new BizException(ErrorCode.INTERNAL_ERROR.getCode(), "图片保存失败，请稍后重试");
         }
         return fileName;
+    }
+
+    /**
+     * 按文件头识别图片类型，返回落盘扩展名；无法识别返回 {@code null}。
+     */
+    private static String detectExtension(byte[] bytes) {
+        if (startsWith(bytes, PNG_SIGNATURE)) {
+            return "png";
+        }
+        if (startsWith(bytes, JPEG_SIGNATURE)) {
+            return "jpg";
+        }
+        // WebP：RIFF....WEBP（offset 0 是 "RIFF"，offset 8 是 "WEBP"）
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
+    private static boolean startsWith(byte[] bytes, byte[] signature) {
+        if (bytes == null || bytes.length < signature.length) {
+            return false;
+        }
+        for (int i = 0; i < signature.length; i++) {
+            if (bytes[i] != signature[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
