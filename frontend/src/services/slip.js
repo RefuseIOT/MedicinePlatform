@@ -116,8 +116,7 @@ export function buildPrescriptionSlip(prescription, meta = {}) {
 
 /**
  * 把处方笺 SVG 转成 PNG 并触发下载。
- */
-export async function downloadPrescriptionPng(svg, filename = '电子处方.png') {
+ */export async function downloadPrescriptionPng(svg, filename = '电子处方.png') {
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   try {
@@ -144,4 +143,87 @@ export async function downloadPrescriptionPng(svg, filename = '电子处方.png'
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** 姓名脱敏：张患者 → 张**（处方流转单对外，只给最小必要信息）。 */
+export function maskName(name) {
+  const text = String(name ?? '').trim()
+  if (text.length <= 1) return text || '**'
+  return text[0] + '*'.repeat(Math.min(text.length - 1, 2))
+}
+
+/**
+ * 处方流转单：处方审核通过后出站给药房的凭证，药房凭单发药，药师事后代录核销。
+ *
+ * @param {object} prescription 处方详情
+ * @param {object} meta { patientName, doctorName, pharmacy }
+ */
+export function buildTransferSlip(prescription, meta = {}) {
+  const W = 720
+  const PAD = 40
+  const items = prescription?.items || []
+  const rowsHeight = Math.max(items.length, 1) * 34
+  const height = 400 + rowsHeight
+  const parts = []
+
+  const text = (x, y, content, opts = {}) => {
+    const { size = 13, color = '#0a0f2e', weight = 400, anchor = 'start' } = opts
+    parts.push(
+      `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}"`
+      + ` text-anchor="${anchor}" font-family="Microsoft YaHei, PingFang SC, sans-serif">${esc(content)}</text>`,
+    )
+  }
+  const line = (x1, y1, x2, y2, color = '#e1e6f1') =>
+    parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1"/>`)
+
+  parts.push(`<rect width="${W}" height="${height}" fill="#ffffff"/>`)
+  parts.push(`<rect x="8" y="8" width="${W - 16}" height="${height - 16}" fill="none" stroke="#e1e6f1"/>`)
+
+  text(W / 2, 58, meta.hospital || '云诊方互联网医院', { size: 14, color: '#2e37a4', weight: 700, anchor: 'middle' })
+  text(W / 2, 90, '处 方 流 转 单', { size: 24, weight: 800, anchor: 'middle' })
+  text(W / 2, 110, 'PRESCRIPTION TRANSFER NOTE', { size: 9, color: '#8c93ad', anchor: 'middle' })
+  line(PAD, 126, W - PAD, 126)
+
+  text(PAD, 152, `流转单号：TF-${clip(prescription?.prescriptionNo, 24)}`, { size: 12 })
+  text(W - PAD, 152, `生成时间：${dateOf(prescription?.dispensedAt || prescription?.validUntil)}`, { size: 12, anchor: 'end' })
+  text(PAD, 176, `处方号：${clip(prescription?.prescriptionNo, 26)}`, { size: 12 })
+  text(W - PAD, 176, `有效期至：${dateOf(prescription?.validUntil)}`, { size: 12, anchor: 'end' })
+  text(PAD, 200, `患 者：${meta.patientName ? maskName(meta.patientName) : `ID ${prescription?.patientId ?? ''}`}`, { size: 12 })
+  text(W - PAD, 200, `开方医师：${clip(meta.doctorName || `ID ${prescription?.doctorId ?? ''}`, 14)}`, { size: 12, anchor: 'end' })
+  text(PAD, 224, `临床诊断：${clip(prescription?.diagnosis || '未填写', 34)}`, { size: 12 })
+
+  const tableTop = 248
+  parts.push(`<rect x="${PAD}" y="${tableTop}" width="${W - PAD * 2}" height="30" fill="#eef0ff"/>`)
+  text(PAD + 10, tableTop + 20, '药品名称', { size: 11.5, weight: 700, color: '#2e37a4' })
+  text(300, tableTop + 20, '规格', { size: 11.5, weight: 700, color: '#2e37a4' })
+  text(430, tableTop + 20, '数量', { size: 11.5, weight: 700, color: '#2e37a4' })
+  text(480, tableTop + 20, '用法用量', { size: 11.5, weight: 700, color: '#2e37a4' })
+  text(620, tableTop + 20, '天数', { size: 11.5, weight: 700, color: '#2e37a4' })
+
+  if (!items.length) {
+    text(W / 2, tableTop + 56, '无药品明细', { size: 12, color: '#8c93ad', anchor: 'middle' })
+  }
+  items.forEach((item, index) => {
+    const top = tableTop + 30 + index * 34
+    if (index % 2 === 1) parts.push(`<rect x="${PAD}" y="${top}" width="${W - PAD * 2}" height="34" fill="#fbfcff"/>`)
+    text(PAD + 10, top + 22, clip(item.drugNameSnapshot, 13), { size: 12 })
+    text(300, top + 22, clip(item.specificationSnapshot, 9), { size: 11.5, color: '#59617f' })
+    text(430, top + 22, `${item.quantity}`, { size: 12 })
+    text(480, top + 22, clip(item.dosage, 11), { size: 11.5 })
+    text(620, top + 22, `${item.days}`, { size: 12 })
+    line(PAD, top + 34, W - PAD, top + 34, '#eef2f9')
+  })
+
+  const afterTable = tableTop + 30 + rowsHeight + 34
+  line(PAD, afterTable, W - PAD, afterTable)
+  text(PAD, afterTable + 26, `去向：${clip(meta.pharmacy || '合作药房（线下）', 30)}`, { size: 12 })
+  text(W - PAD, afterTable + 26, `共 ${items.length} 种`, { size: 11, color: '#59617f', anchor: 'end' })
+
+  const signY = afterTable + 74
+  text(PAD, signY, '药房签收人：______________', { size: 12 })
+  text(PAD + 250, signY, '签收日期：______________', { size: 12 })
+  text(W - PAD, signY, '（药房盖章）', { size: 11, color: '#8c93ad', anchor: 'end' })
+  text(PAD, signY + 30, '药房凭本单发药，实际发药后由药师在平台代录核销，完成处方闭环。', { size: 10.5, color: '#8c93ad' })
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}">${parts.join('')}</svg>`
 }

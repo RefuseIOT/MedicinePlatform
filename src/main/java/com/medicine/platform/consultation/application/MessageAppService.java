@@ -1,6 +1,7 @@
 package com.medicine.platform.consultation.application;
 
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageResponse;
@@ -21,6 +22,22 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MessageAppService {
+
+    /**
+     * 防私下交易：手机号、微信号、QQ、外链在问诊消息里一律拦截。
+     *
+     * <p>只做「命中即拒绝」的粗筛，不追求识别所有变体；目的是把交易引导回平台，
+     * 同时作为一个可演示的安全测试点（见《验收清单》安全类）。</p>
+     */
+    private static final Pattern PRIVATE_CONTACT = Pattern.compile(
+            "1[3-9]\\d{9}"
+                    + "|(?:微信|weixin|wechat|vx|wx)\\s*[:：]?\\s*[A-Za-z][A-Za-z0-9_-]{4,}"
+                    + "|(?:qq)\\s*[:：]?\\s*\\d{5,}"
+                    + "|https?://|www\\.",
+            Pattern.CASE_INSENSITIVE);
+
+    static final String SENSITIVE_MESSAGE =
+            "消息包含手机号、微信号或外部链接，为保护双方隐私请留在平台内沟通";
 
     private final OrderRepository orderRepository;
     private final MessageRepository messageRepository;
@@ -53,6 +70,10 @@ public class MessageAppService {
             throw new BizException(ErrorCode.CONFLICT.getCode(), "订单不在问诊中，不能发送消息");
         }
         String value = messageType == MessageType.TEXT ? content : imagePath;
+        if (messageType == MessageType.TEXT && content != null
+                && PRIVATE_CONTACT.matcher(content).find()) {
+            throw new BizException(ErrorCode.INVALID_ARGUMENT.getCode(), SENSITIVE_MESSAGE);
+        }
         int maxLength = messageType == MessageType.TEXT
                 ? ConsultationMessage.TEXT_MAX_LENGTH : ConsultationMessage.IMAGE_PATH_MAX_LENGTH;
         if (value != null && value.trim().length() > maxLength) {

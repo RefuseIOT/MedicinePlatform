@@ -288,6 +288,21 @@ class PrescriptionAppServiceTest {
         verify(flowRecordRepository, never()).append(any());
     }
 
+    @Test
+    void dispenseReturnsFirstResultWhenAlreadyDispensed() {
+        Prescription dispensed = Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L,
+                "上呼吸道感染", PrescriptionStatus.DISPENSED, null, null, NOW, NOW.plusDays(3), NOW,
+                4, NOW, NOW, List.of(item()));
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(dispensed));
+
+        Prescription result = appService.dispense(
+                new CurrentUser(5L, Role.PHARMACIST, "药师"), 1L, 4, "PH-2026-0001");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
+        verify(flowRecordRepository, never()).append(any());
+    }
+
     private CurrentUser doctor() {
         return new CurrentUser(2L, Role.DOCTOR, "医生");
     }

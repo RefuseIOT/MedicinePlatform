@@ -205,12 +205,19 @@ public class PrescriptionAppService {
 
     /**
      * 药师核销：PENDING_DISPENSING 迁移到 DISPENSED，未过期校验由领域方法负责。
+     *
+     * <p>幂等：处方已经是 DISPENSED 时直接返回首次结果，不重复写库也不报错
+     * （见核心不变量「核销只能成功一次，重复请求返回同一结果」）。
+     * 核销凭证号写入审计日志的 detail，便于对账。</p>
      */
     @Transactional
-    public Prescription dispense(CurrentUser currentUser, Long id, int version) {
+    public Prescription dispense(CurrentUser currentUser, Long id, int version, String voucherNo) {
         Long pharmacistId = requirePharmacist(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateById(id)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (prescription.getStatus() == PrescriptionStatus.DISPENSED) {
+            return prescription;
+        }
         PrescriptionStatus expectedStatus = prescription.getStatus();
         PrescriptionFlowRecord record = prescription.dispense(pharmacistId, version,
                 LocalDateTime.now());
@@ -218,8 +225,11 @@ public class PrescriptionAppService {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         flowRecordRepository.append(record);
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("voucherNo", voucherNo == null ? "" : voucherNo.trim());
+        extra.put("pharmacistId", pharmacistId);
         recordPrescriptionAudit("PRESCRIPTION_DISPENSE", currentUser, id, expectedStatus,
-                prescription.getStatus());
+                prescription.getStatus(), extra);
         return prescription;
     }
 
@@ -256,9 +266,16 @@ public class PrescriptionAppService {
 
     private void recordPrescriptionAudit(String action, CurrentUser currentUser, Long prescriptionId,
                                          PrescriptionStatus from, PrescriptionStatus to) {
+        recordPrescriptionAudit(action, currentUser, prescriptionId, from, to, Map.of());
+    }
+
+    private void recordPrescriptionAudit(String action, CurrentUser currentUser, Long prescriptionId,
+                                         PrescriptionStatus from, PrescriptionStatus to,
+                                         Map<String, Object> extra) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("from", from.name());
         detail.put("to", to.name());
+        detail.putAll(extra);
         auditPort.record(new OperationLog(null, null, currentUser.userId(), currentUser.role().name(),
                 action, "PRESCRIPTION", prescriptionId, OperationResult.SUCCESS, null, null, detail,
                 LocalDateTime.now()));

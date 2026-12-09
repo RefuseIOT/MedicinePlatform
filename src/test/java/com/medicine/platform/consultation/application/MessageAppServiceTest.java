@@ -131,6 +131,21 @@ class MessageAppServiceTest {
     }
 
     @Test
+    void sendMessageRejectsPrivateContactInfo() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
+
+        BizException exception = catchThrowableOfType(
+                () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT,
+                        "加我微信 drwang2026 详聊", null),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40002);
+        assertThat(exception.getMessage()).contains("平台内沟通");
+        verify(messageRepository, never()).append(any());
+    }
+
+    @Test
     void listMessagesPaginates() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));

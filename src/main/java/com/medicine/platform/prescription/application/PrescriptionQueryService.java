@@ -67,13 +67,17 @@ public class PrescriptionQueryService {
 
     /**
      * 药师审方队列：仅药师与管理员可看，状态缺省为待审核，按提交时间升序。
+     *
+     * <p>药师只能在「待审核 / 待核销 / 已驳回」三个工作队列里看；管理员做处方监管，
+     * 可以按任意状态检索。</p>
      */
     public PageResponse<Prescription> listReviewQueue(CurrentUser currentUser, String status,
                                                       int page, int size) {
         if (currentUser.role() != Role.PHARMACIST && currentUser.role() != Role.ADMIN) {
             throw new BizException(ErrorCode.FORBIDDEN);
         }
-        return prescriptionQueuePort.listQueue(parseQueueStatus(status), page, size);
+        boolean regulator = currentUser.role() == Role.ADMIN;
+        return prescriptionQueuePort.listQueue(parseQueueStatus(status, regulator), page, size);
     }
 
     /**
@@ -84,7 +88,7 @@ public class PrescriptionQueryService {
         return flowRecordRepository.listByPrescriptionId(id);
     }
 
-    private PrescriptionStatus parseQueueStatus(String status) {
+    private PrescriptionStatus parseQueueStatus(String status, boolean regulator) {
         if (status == null || status.isBlank()) {
             return PrescriptionStatus.PENDING_REVIEW;
         }
@@ -94,7 +98,8 @@ public class PrescriptionQueryService {
         } catch (IllegalArgumentException ex) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");
         }
-        if (parsed != PrescriptionStatus.PENDING_REVIEW
+        if (!regulator
+                && parsed != PrescriptionStatus.PENDING_REVIEW
                 && parsed != PrescriptionStatus.PENDING_DISPENSING
                 && parsed != PrescriptionStatus.REJECTED) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");

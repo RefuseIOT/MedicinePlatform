@@ -144,7 +144,8 @@ public class PrescriptionController {
     public ApiResponse<PrescriptionVO> dispense(@PathVariable Long id,
                                                 @Valid @RequestBody DispensePrescriptionRequest request,
                                                 @AuthenticationPrincipal CurrentUser currentUser) {
-        Prescription prescription = prescriptionAppService.dispense(currentUser, id, request.version());
+        Prescription prescription = prescriptionAppService.dispense(currentUser, id, request.version(),
+                request.voucherNo());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
     }
 

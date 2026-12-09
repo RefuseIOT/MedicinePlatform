@@ -51,7 +51,7 @@ export const adminApi = {
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
 export const prescriptionApi = {
-  dispense: (id, version) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version } }),
+  dispense: (id, version, voucherNo) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version, voucherNo } }),
   approve: (id, version) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version } }),
   reject: (id, version, reason) => request(`/prescriptions/${id}/reject`, { method: 'POST', body: { version, reason } }),
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),

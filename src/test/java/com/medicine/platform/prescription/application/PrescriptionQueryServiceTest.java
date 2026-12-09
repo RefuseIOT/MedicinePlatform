@@ -116,6 +116,29 @@ class PrescriptionQueryServiceTest {
         verify(flowRecordRepository, never()).listByPrescriptionId(anyLong());
     }
 
+    @Test
+    void adminCanQueryAnyStatusInRegulatorQueue() {
+        when(prescriptionQueuePort.listQueue(PrescriptionStatus.DISPENSED, 1, 20))
+                .thenReturn(PageResponse.of(List.of(), 1, 20, 0));
+
+        PageResponse<Prescription> result = queryService.listReviewQueue(
+                new CurrentUser(4L, Role.ADMIN, "管理员"), "DISPENSED", 1, 20);
+
+        assertThat(result.items()).isEmpty();
+        verify(prescriptionQueuePort).listQueue(PrescriptionStatus.DISPENSED, 1, 20);
+    }
+
+    @Test
+    void pharmacistCannotQueryDispensedStatusInWorkQueue() {
+        BizException exception = catchThrowableOfType(
+                () -> queryService.listReviewQueue(
+                        new CurrentUser(3L, Role.PHARMACIST, "药师"), "DISPENSED", 1, 20),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        verify(prescriptionQueuePort, never()).listQueue(any(), anyInt(), anyInt());
+    }
+
     private CurrentUser pharmacist() {
         return new CurrentUser(5L, Role.PHARMACIST, "药师");
     }

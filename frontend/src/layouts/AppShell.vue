@@ -51,6 +51,7 @@ const NAV = {
   ADMIN: [
     { group: '运营', items: [
       { to: '/admin/statistics', label: '统计与审计', icon: 'chart' },
+      { to: '/admin/prescriptions', label: '处方监管', icon: 'pill' },
       { to: '/admin/users', label: '账号管理', icon: 'users' },
     ] },
     { group: '基础数据', items: [
