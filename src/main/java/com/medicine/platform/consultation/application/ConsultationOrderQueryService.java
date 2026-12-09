@@ -1,10 +1,13 @@
 package com.medicine.platform.consultation.application;
 
+import java.util.function.Supplier;
+
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
+import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderStatus;
 
@@ -34,12 +37,19 @@ public class ConsultationOrderQueryService {
     }
 
     /**
-     * 查询订单详情，越权或不存在统一返回 40401。
+     * 查询订单详情。
+     *
+     * <p>患者/医生按归属条件查询：查不到即 403/40301，无法区分「别人的订单」与「订单不存在」，
+     * 避免用 ID 探测资源；管理员本身有全量可见性，查不到才是真的不存在，返回 404/40401。
+     * 见 ADR-012。</p>
      */
     public ConsultationOrder getOrder(CurrentUser currentUser, Long id) {
         Owner owner = ownerOf(currentUser);
+        Supplier<BizException> onMissing = currentUser.role() == Role.ADMIN
+                ? () -> new BizException(ErrorCode.NOT_FOUND)
+                : BizException::accessDenied;
         return orderQueryPort.findOrder(id, owner.patientId(), owner.doctorId())
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(onMissing);
     }
 
     private Owner ownerOf(CurrentUser user) {

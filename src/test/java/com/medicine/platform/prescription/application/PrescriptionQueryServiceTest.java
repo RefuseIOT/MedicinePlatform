@@ -112,7 +112,7 @@ class PrescriptionQueryServiceTest {
                 () -> queryService.getTimeline(new CurrentUser(99L, Role.PATIENT, "他人"), 1L),
                 BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(flowRecordRepository, never()).listByPrescriptionId(anyLong());
     }
 

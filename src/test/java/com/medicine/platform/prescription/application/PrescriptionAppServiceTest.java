@@ -94,7 +94,7 @@ class PrescriptionAppServiceTest {
         BizException exception = catchThrowableOfType(() -> appService.createDraft(
                 doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(prescriptionRepository, never()).insert(any());
     }
 

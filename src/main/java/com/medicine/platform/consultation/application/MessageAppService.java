@@ -64,13 +64,17 @@ public class MessageAppService {
         return message;
     }
 
+    /**
+     * 取当前用户可参与的问诊订单；查不到即视为归属越权，返回 403/40301（ADR-012）。
+     */
     private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId) {
         return switch (currentUser.role()) {
             case PATIENT -> orderRepository.findByIdAndPatientId(orderId, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                    .orElseThrow(BizException::accessDenied);
             case DOCTOR -> orderRepository.findByIdAndDoctorId(orderId, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
-            default -> throw new BizException(ErrorCode.NOT_FOUND);
+                    .orElseThrow(BizException::accessDenied);
+            // 药师与管理员不是问诊参与者，同样按归属越权处理，不再返回 404。
+            default -> throw BizException.accessDenied();
         };
     }
 }

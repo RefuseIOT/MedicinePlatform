@@ -16,7 +16,10 @@ import com.medicine.platform.prescription.domain.PrescriptionRepository;
 import com.medicine.platform.prescription.domain.PrescriptionStatus;
 
 /**
- * 处方查询应用服务：按角色决定可见性，越权或不存在统一返回 40401。
+ * 处方查询应用服务：按角色决定可见性。
+ *
+ * <p>医生/患者按归属条件查询，查不到即 403/40301，不泄露处方是否存在；
+ * 药师与管理员本来就有队列/全量可见性，查不到才是真的不存在，返回 404/40401。见 ADR-012。</p>
  */
 @Service
 public class PrescriptionQueryService {
@@ -34,14 +37,15 @@ public class PrescriptionQueryService {
     }
 
     /**
-     * 查询处方详情：开方医生、订单患者、药师、管理员可见，其他返回 40401。
+     * 查询处方详情：开方医生、订单患者按归属条件查询，查不到即 403/40301；
+     * 药师、管理员可看全量，查不到返回 404/40401。
      */
     public Prescription getPrescription(CurrentUser currentUser, Long id) {
         return switch (currentUser.role()) {
             case DOCTOR -> prescriptionRepository.findAggregateByIdAndDoctorId(id, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                    .orElseThrow(BizException::accessDenied);
             case PATIENT -> prescriptionRepository.findAggregateByIdAndPatientId(id, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                    .orElseThrow(BizException::accessDenied);
             case PHARMACIST, ADMIN -> prescriptionRepository.findAggregateById(id)
                     .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
         };

@@ -86,7 +86,7 @@ class MessageAppServiceTest {
                 () -> messageAppService.sendMessage(admin, 10L, MessageType.TEXT, "你好", null),
                 BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(messageRepository, never()).append(any());
     }
 
@@ -99,7 +99,7 @@ class MessageAppServiceTest {
                 () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "你好", null),
                 BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(messageRepository, never()).append(any());
     }
 

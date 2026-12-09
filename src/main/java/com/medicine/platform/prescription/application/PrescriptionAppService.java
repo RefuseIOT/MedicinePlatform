@@ -67,7 +67,7 @@ public class PrescriptionAppService {
                                     List<PrescriptionItemCommand> items) {
         Long doctorId = requireDoctor(currentUser);
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
             throw new BizException(ErrorCode.CONFLICT);
         }
@@ -87,7 +87,7 @@ public class PrescriptionAppService {
                                     List<PrescriptionItemCommand> items, int version) {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         requireEditable(prescription);
         PrescriptionStatus oldStatus = prescription.getStatus();
         List<PrescriptionItem> newItems = buildItems(items);
@@ -105,7 +105,7 @@ public class PrescriptionAppService {
     public Prescription submit(CurrentUser currentUser, Long id, int version) {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         requireEditable(prescription);
         Set<Long> enabledDrugIds = resolveEnabledDrugIds(prescription);
         PrescriptionStatus expectedStatus = prescription.getStatus();

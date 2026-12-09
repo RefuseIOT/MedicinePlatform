@@ -94,6 +94,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.createOrder(patient, 99L, DESCRIPTION), BizException.class);
 
+        // 医生不存在属于目录查询失败，不是归属越权，仍返回 40401。
         assertThat(exception.getCode()).isEqualTo(40401);
         verify(orderRepository, never()).insert(any());
     }
@@ -228,7 +229,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
@@ -290,7 +291,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.acceptOrder(doctor, 10L, 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
@@ -416,7 +417,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.endOrder(doctor, 10L, true, 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
     }
 
     @Test
@@ -509,7 +510,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.cancelOrder(patient, 10L, "不想看了", 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
     }
 
     @Test

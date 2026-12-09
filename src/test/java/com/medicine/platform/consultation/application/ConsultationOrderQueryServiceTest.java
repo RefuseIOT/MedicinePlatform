@@ -57,13 +57,27 @@ class ConsultationOrderQueryServiceTest {
     }
 
     @Test
-    void getOrderForAnotherPatientReturns40401() {
+    void getOrderForAnotherPatientReturns40301() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(orderQueryPort.findOrder(99L, 1L, null)).thenReturn(Optional.empty());
 
         BizException exception = catchThrowableOfType(
                 () -> queryService.getOrder(patient, 99L), BizException.class);
 
+        // 归属越权按 ADR-012 返回 403，且提示不区分「别人的订单」与「不存在」。
+        assertThat(exception.getCode()).isEqualTo(40301);
+        assertThat(exception.getMessage()).isEqualTo(BizException.ACCESS_DENIED_MESSAGE);
+    }
+
+    @Test
+    void getOrderForAdminReturns40401WhenOrderMissing() {
+        CurrentUser admin = new CurrentUser(9L, Role.ADMIN, "管理员");
+        when(orderQueryPort.findOrder(99L, null, null)).thenReturn(Optional.empty());
+
+        BizException exception = catchThrowableOfType(
+                () -> queryService.getOrder(admin, 99L), BizException.class);
+
+        // 管理员有全量可见性，查不到就是真的不存在，仍返回 404。
         assertThat(exception.getCode()).isEqualTo(40401);
     }
 
