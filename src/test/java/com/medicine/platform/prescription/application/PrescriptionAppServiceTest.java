@@ -56,6 +56,8 @@ class PrescriptionAppServiceTest {
     private DrugRepository drugRepository;
     @Mock
     private AuditPort auditPort;
+    @Mock
+    private PrescriptionRiskService prescriptionRiskService;
 
     private PrescriptionAppService appService;
 
@@ -63,7 +65,7 @@ class PrescriptionAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort);
+                auditPort, prescriptionRiskService);
     }
 
     @Test

@@ -10,6 +10,8 @@ const busy = ref(false)
 const selected = ref(null)
 const cursor = ref(-1)
 const timeline = ref([])
+const risks = ref([])
+const approveComment = ref('')
 const reason = ref('')
 const error = ref('')
 const detailError = ref('')
@@ -19,6 +21,8 @@ let selectionVersion = 0
 
 const PAGE_SIZE = 20
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+/** 机器预审是否命中高风险项：命中则「通过」必须填放行理由（后端同样校验）。 */
+const hasRedRisk = computed(() => risks.value.some((risk) => risk.level === 'RED'))
 
 async function load(nextPage = page.value, keepId = null) {
   if (loading.value) return
@@ -41,6 +45,8 @@ async function open(index) {
   const token = ++selectionVersion
   selected.value = null
   timeline.value = []
+  risks.value = []
+  approveComment.value = ''
   detailError.value = ''
   notice.value = ''
   busy.value = true
@@ -49,9 +55,13 @@ async function open(index) {
     if (token !== selectionVersion) return
     selected.value = detail
     reason.value = detail.rejectReason || ''
-    const history = await prescriptionApi.timeline(item.id)
+    const [history, riskList] = await Promise.all([
+      prescriptionApi.timeline(item.id),
+      prescriptionApi.risks(item.id),
+    ])
     if (token !== selectionVersion) return
     timeline.value = history
+    risks.value = riskList || []
   } catch (e) { detailError.value = e.message } finally { if (token === selectionVersion) busy.value = false }
 }
 
@@ -68,14 +78,19 @@ async function review(approve) {
     reasonBox.value?.focus()
     return
   }
+  if (approve && hasRedRisk.value && approveComment.value.trim().length < 5) {
+    detailError.value = '机器预审命中高风险项，请先填写放行理由（不少于 5 字）'
+    return
+  }
   const current = selected.value
   const nextId = items.value[cursor.value + 1]?.id
   busy.value = true
   detailError.value = ''
   notice.value = ''
   try {
-    if (approve) await prescriptionApi.approve(current.id, current.version)
+    if (approve) await prescriptionApi.approve(current.id, current.version, approveComment.value.trim())
     else await prescriptionApi.reject(current.id, current.version, reason.value.trim())
+    approveComment.value = ''
     notice.value = approve ? '已通过，处方进入待核销' : '已驳回，医生可修改后重新提交'
     await load(page.value, nextId)
   } catch (e) {
@@ -203,6 +218,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
                 </tr>
               </tbody>
             </table>
+
+            <h3 class="wb-sub">机器预审</h3>
+            <div v-if="!risks.length" class="risk-ok">未命中风险项</div>
+            <ul v-else class="risk-list">
+              <li v-for="risk in risks" :key="risk.code" :class="risk.level === 'RED' ? 'risk-red' : 'risk-amber'">
+                <b>{{ risk.level === 'RED' ? '高风险' : '提示' }}</b>
+                <span>{{ risk.message }}</span>
+              </li>
+            </ul>
+
+            <label v-if="hasRedRisk" class="field" style="margin-top:.9rem">
+              放行理由（命中高风险项时必填，不少于 5 字）
+              <input v-model="approveComment" maxlength="255"
+                     placeholder="例如：已电话核对患者既往使用无不良反应，知情同意后放行" />
+            </label>
 
             <h3 class="wb-sub">驳回理由（至少 10 字，<kbd>R</kbd> 可直接跳到输入框）</h3>
             <textarea

@@ -30,6 +30,8 @@ import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
 import com.medicine.platform.prescription.domain.PrescriptionItem;
 import com.medicine.platform.prescription.domain.PrescriptionRepository;
+import com.medicine.platform.prescription.domain.PrescriptionRisk;
+import com.medicine.platform.prescription.domain.PrescriptionRiskChecker;
 import com.medicine.platform.prescription.domain.PrescriptionStatus;
 
 /**
@@ -46,17 +48,20 @@ public class PrescriptionAppService {
     private final OrderRepository orderRepository;
     private final DrugRepository drugRepository;
     private final AuditPort auditPort;
+    private final PrescriptionRiskService prescriptionRiskService;
 
     public PrescriptionAppService(PrescriptionRepository prescriptionRepository,
                                   PrescriptionFlowRecordRepository flowRecordRepository,
                                   OrderRepository orderRepository,
                                   DrugRepository drugRepository,
-                                  AuditPort auditPort) {
+                                  AuditPort auditPort,
+                                  PrescriptionRiskService prescriptionRiskService) {
         this.prescriptionRepository = prescriptionRepository;
         this.flowRecordRepository = flowRecordRepository;
         this.orderRepository = orderRepository;
         this.drugRepository = drugRepository;
         this.auditPort = auditPort;
+        this.prescriptionRiskService = prescriptionRiskService;
     }
 
     /**
@@ -165,20 +170,38 @@ public class PrescriptionAppService {
 
     /**
      * 药师审核通过：PENDING_REVIEW 迁移到 PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
+     *
+     * <p>审核前先跑机器预审：命中 RED 项时必须填写放行理由（≥5 字），
+     * 规则码与理由一起写进审计，做到「提示可查、放行留痕」。</p>
      */
     @Transactional
-    public Prescription approve(CurrentUser currentUser, Long id, int version) {
+    public Prescription approve(CurrentUser currentUser, Long id, int version, String comment) {
         Long pharmacistId = requirePharmacist(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateById(id)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        // 先判状态再跑风险规则：草稿/已通过的处方被误调审核时，应提示状态不允许，而不是提示补放行理由
+        if (prescription.getStatus() != PrescriptionStatus.PENDING_REVIEW) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(),
+                    "处方当前状态为「" + prescription.getStatus().getLabel() + "」，不能审核");
+        }
+        List<PrescriptionRisk> risks = prescriptionRiskService.analyze(prescription);
+        boolean hasRedRisk = PrescriptionRiskChecker.hasRed(risks);
+        if (hasRedRisk && (comment == null || comment.trim().length() < 5)) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
+                    "机器预审命中高风险项，请在审核意见中说明放行依据（不少于 5 字）");
+        }
         PrescriptionStatus expectedStatus = prescription.getStatus();
         PrescriptionFlowRecord record = prescription.approve(pharmacistId, version, LocalDateTime.now());
         if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         flowRecordRepository.append(record);
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("riskCount", risks.size());
+        extra.put("riskCodes", risks.stream().map(PrescriptionRisk::code).toList());
+        extra.put("comment", comment == null ? "" : comment.trim());
         recordPrescriptionAudit("PRESCRIPTION_APPROVE", currentUser, id, expectedStatus,
-                prescription.getStatus());
+                prescription.getStatus(), extra);
         return prescription;
     }
 

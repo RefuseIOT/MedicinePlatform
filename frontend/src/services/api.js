@@ -52,7 +52,8 @@ export const adminApi = {
 }
 export const prescriptionApi = {
   dispense: (id, version, voucherNo) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version, voucherNo } }),
-  approve: (id, version) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version } }),
+  approve: (id, version, comment) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version, comment } }),
+  risks: (id) => request(`/prescriptions/${id}/risks`),
   reject: (id, version, reason) => request(`/prescriptions/${id}/reject`, { method: 'POST', body: { version, reason } }),
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
   updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),

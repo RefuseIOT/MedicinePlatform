@@ -18,7 +18,9 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.prescription.application.PrescriptionAppService;
 import com.medicine.platform.prescription.application.PrescriptionItemCommand;
 import com.medicine.platform.prescription.application.PrescriptionQueryService;
+import com.medicine.platform.prescription.application.PrescriptionRiskService;
 import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.domain.PrescriptionRisk;
 import com.medicine.platform.prescription.interfaces.dto.ApprovePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CancelPrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
@@ -39,11 +41,14 @@ public class PrescriptionController {
 
     private final PrescriptionAppService prescriptionAppService;
     private final PrescriptionQueryService prescriptionQueryService;
+    private final PrescriptionRiskService prescriptionRiskService;
 
     public PrescriptionController(PrescriptionAppService prescriptionAppService,
-                                  PrescriptionQueryService prescriptionQueryService) {
+                                  PrescriptionQueryService prescriptionQueryService,
+                                  PrescriptionRiskService prescriptionRiskService) {
         this.prescriptionAppService = prescriptionAppService;
         this.prescriptionQueryService = prescriptionQueryService;
+        this.prescriptionRiskService = prescriptionRiskService;
     }
 
     /**
@@ -121,8 +126,19 @@ public class PrescriptionController {
     public ApiResponse<PrescriptionVO> approve(@PathVariable Long id,
                                                @Valid @RequestBody ApprovePrescriptionRequest request,
                                                @AuthenticationPrincipal CurrentUser currentUser) {
-        Prescription prescription = prescriptionAppService.approve(currentUser, id, request.version());
+        Prescription prescription = prescriptionAppService.approve(currentUser, id, request.version(),
+                request.comment());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 机器预审：返回该处方的全部风险项（供审方页展示，与审核时的拦截规则同源）。
+     */
+    @GetMapping("/prescriptions/{id}/risks")
+    public ApiResponse<List<PrescriptionRisk>> risks(@PathVariable Long id,
+                                                     @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionQueryService.getPrescription(currentUser, id);
+        return ApiResponse.ok(prescriptionRiskService.analyze(prescription));
     }
 
     /**

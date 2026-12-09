@@ -147,3 +147,15 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 - `V4` 建 `operation_log` 审计日志表，登录、订单、处方与账号维护动作会追加记录；
 - 该表只追加，管理端仅通过 `/api/v1/admin/audit-logs` 只读查询，不提供修改与删除。
 
+机器预审还需要药品安全字段（V7，只执行一次）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V7__s4_drug_safety.sql"
+```
+
+- `V7` 给 `drug` 加剂量、疗程、成分标记与抗菌药分级字段，并按常见成人说明书给演示药品补真实上限；
+- MySQL 不支持 `ADD COLUMN IF NOT EXISTS`，重复执行会在第一句报 `Duplicate column`，属预期。
+
+问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。
+
+
