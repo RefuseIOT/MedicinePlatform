@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.Size;
  * <p>除分级外都可以留空：留空表示该药品不参与对应规则，避免历史数据全部变红。</p>
  */
 public record UpdateDrugSafetyRequest(
+        @NotNull(message = "版本号不能为空") Integer version,
         @DecimalMin(value = "0.001", message = "单次含量必须大于 0")
         @Digits(integer = 7, fraction = 3, message = "单次含量最多 3 位小数") BigDecimal strength,
         @Size(max = 10, message = "单位最多 10 个字符") String doseUnit,

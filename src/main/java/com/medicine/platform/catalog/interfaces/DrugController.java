@@ -133,7 +133,8 @@ public class DrugController {
                                                          @Valid @RequestBody UpdateDrugSafetyRequest request,
                                                          @AuthenticationPrincipal CurrentUser currentUser) {
         return ApiResponse.ok(drugSafetyAdminService.update(currentUser, id,
-                new DrugSafetyCommand(request.strength(), request.doseUnit(), request.maxDailyDose(),
-                        request.maxDays(), request.allergen(), request.antibioticLevel())));
+                new DrugSafetyCommand(request.version(), request.strength(), request.doseUnit(),
+                        request.maxDailyDose(), request.maxDays(), request.allergen(),
+                        request.antibioticLevel())));
     }
 }

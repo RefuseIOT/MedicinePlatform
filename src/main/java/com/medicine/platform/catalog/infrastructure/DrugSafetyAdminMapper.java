@@ -38,9 +38,10 @@ public interface DrugSafetyAdminMapper {
                    antibiotic_level = #{antibioticLevel},
                    version = version + 1,
                    updated_at = now(3)
-             WHERE id = #{id}
+             WHERE id = #{id} AND version = #{version}
             """)
     int updateSafety(@Param("id") Long id,
+                     @Param("version") Integer version,
                      @Param("strength") BigDecimal strength,
                      @Param("doseUnit") String doseUnit,
                      @Param("maxDailyDose") BigDecimal maxDailyDose,

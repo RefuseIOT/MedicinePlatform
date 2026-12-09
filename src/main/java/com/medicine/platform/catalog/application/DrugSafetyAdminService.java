@@ -41,6 +41,9 @@ public class DrugSafetyAdminService {
 
     /**
      * 更新安全参数。除分级外都允许为空（为空即该药不参与对应规则）。
+     *
+     * <p>携带 version 做乐观锁：别人先改过时 update 影响 0 行，返回 409/40902，
+     * 避免后保存的人静默覆盖前一个人的阈值。</p>
      */
     @Transactional
     public Map<String, Object> update(CurrentUser currentUser, Long drugId, DrugSafetyCommand command) {
@@ -60,8 +63,12 @@ public class DrugSafetyAdminService {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
                     "单次含量不应大于每日上限，请检查剂量单位是否填反");
         }
-        drugSafetyAdminMapper.updateSafety(drugId, command.strength(), blankToNull(command.doseUnit()),
-                command.maxDailyDose(), command.maxDays(), blankToNull(command.allergen()), level);
+        int updated = drugSafetyAdminMapper.updateSafety(drugId, command.version(), command.strength(),
+                blankToNull(command.doseUnit()), command.maxDailyDose(), command.maxDays(),
+                blankToNull(command.allergen()), level);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
         return drugSafetyAdminMapper.findSafety(drugId);
     }
 

@@ -12,6 +12,7 @@ import java.math.BigDecimal;
  * @param allergen       成分/类别标记，用于重复用药校验
  * @param antibioticLevel NONE / RESTRICTED / SPECIAL
  */
-public record DrugSafetyCommand(BigDecimal strength, String doseUnit, BigDecimal maxDailyDose,
-                                Integer maxDays, String allergen, String antibioticLevel) {
+public record DrugSafetyCommand(Integer version, BigDecimal strength, String doseUnit,
+                                BigDecimal maxDailyDose, Integer maxDays, String allergen,
+                                String antibioticLevel) {
 }

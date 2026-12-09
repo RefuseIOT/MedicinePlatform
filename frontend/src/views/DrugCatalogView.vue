@@ -18,13 +18,13 @@ function resetForm(drug) {
   Object.assign(form, drug ? { name: drug.name, specification: drug.specification, prescriptionRequired: drug.prescriptionRequired, unitPrice: String(drug.unitPrice) } : { code: '', name: '', specification: '', unitPrice: '', prescriptionRequired: true })
 }
 function edit(drug) { editing.value = drug; creating.value = false; resetForm(drug) }
-const safety = reactive({ open: false, drug: null, strength: '', doseUnit: '', maxDailyDose: '', maxDays: '', allergen: '', antibioticLevel: 'NONE' })
+const safety = reactive({ open: false, drug: null, version: 0, strength: '', doseUnit: '', maxDailyDose: '', maxDays: '', allergen: '', antibioticLevel: 'NONE' })
 async function openSafety(drug) {
   busy.value = true; error.value = ''
   try {
     const data = await drugApi.safety(drug.id)
     Object.assign(safety, {
-      open: true, drug,
+      open: true, drug, version: data?.version ?? 0,
       strength: data?.strength ?? '', doseUnit: data?.doseUnit ?? '',
       maxDailyDose: data?.maxDailyDose ?? '', maxDays: data?.maxDays ?? '',
       allergen: data?.allergen ?? '', antibioticLevel: data?.antibioticLevel || 'NONE',
@@ -36,6 +36,7 @@ async function saveSafety() {
   busy.value = true; error.value = ''
   try {
     await drugApi.updateSafety(safety.drug.id, {
+      version: safety.version,
       strength: safety.strength === '' ? null : safety.strength,
       doseUnit: safety.doseUnit || null,
       maxDailyDose: safety.maxDailyDose === '' ? null : safety.maxDailyDose,
@@ -46,8 +47,13 @@ async function saveSafety() {
     notice.value = '安全参数已保存，之后审方按新阈值判断'
     safety.open = false
     await load()
-  } catch (e) { error.value = e.status === 400 ? `参数不合法：${e.message}` : e.message }
-  finally { busy.value = false }
+  } catch (e) {
+    if (e.status === 409) {
+      error.value = '安全参数已被其他人修改，请重新打开后再保存'
+      safety.open = false
+    } else if (e.status === 400) error.value = `参数不合法：${e.message}`
+    else error.value = e.message
+  } finally { busy.value = false }
 }
 function validate() { return form.name.trim() && form.specification.trim() && /^\d+(\.\d{1,2})?$/.test(form.unitPrice) }
 async function save() {
