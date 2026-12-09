@@ -168,6 +168,20 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 `GET /admin/audit-logs?action=&actorRole=&from=&to=&page=&size=` 返回操作审计分页（按 createdAt 倒序，detail 为 JSON）；不得返回密码、token 或完整聊天内容。
 
+## 11 医生评价
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `POST /consultation-orders/{id}/review` | 所属 PATIENT | 仅 `COMPLETED` 订单；一单一评；rating 1～5；dimensions 可选；tags≤5；comment≤500；anonymous 可选 |
+| `GET /consultation-orders/{id}/review` | 患者本人/订单医生/ADMIN | 隐藏评价只有管理员可见；未评价返回 40401 |
+| `GET /doctors/{id}/reviews?page=&size=` | 已登录 | 只返回 VISIBLE，按时间倒序 |
+| `GET /doctors/{id}/rating` | 已登录 | 平均分（两位小数）与可见评价数 |
+| `PATCH /admin/reviews/{id}/status` | ADMIN | `VISIBLE`/`HIDDEN`，不物理删除，写审计 |
+
+评价分类键：`patience`（耐心亲和）、`clarity`（解答易懂）、`professionalism`（方案专业）、
+`medicationGuidance`（用药指导）、`purchaseConvenience`（购药便捷）、`helpfulness`（建议有帮助）、
+`efficacy`（疗效）。分类值 1～5，可为空。
+
 ## 附录 A OpenAPI
 
 机器可读契约见同目录 `openapi.yaml`。实现阶段由 springdoc 生成后与本文校对；本文用于解释权限、状态守卫和业务语义，OpenAPI 用于联调和前端类型生成。

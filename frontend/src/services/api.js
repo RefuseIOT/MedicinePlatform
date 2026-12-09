@@ -52,6 +52,13 @@ export const adminApi = {
   updateUserStatus: (id, status) => request(`/admin/users/${id}/status`, { method: 'PATCH', body: { status } }),
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
+export const reviewApi = {
+  submit: (orderId, body) => request(`/consultation-orders/${orderId}/review`, { method: 'POST', body }),
+  byOrder: (orderId) => request(`/consultation-orders/${orderId}/review`),
+  byDoctor: (doctorId, query) => request(`/doctors/${doctorId}/reviews`, { query }),
+  rating: (doctorId) => request(`/doctors/${doctorId}/rating`),
+  moderate: (id, status) => request(`/admin/reviews/${id}/status`, { method: 'PATCH', body: { status } }),
+}
 export const prescriptionApi = {
   dispense: (id, version, voucherNo) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version, voucherNo } }),
   approve: (id, version, comment) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version, comment } }),

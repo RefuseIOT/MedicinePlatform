@@ -275,6 +275,13 @@ onMounted(async () => {
                 :content="doctor.specialty || '暂无擅长领域介绍'"
                 :title="doctor.specialty || '暂无擅长领域介绍'"
               />
+              <div class="doctor-rating">
+                <template v-if="Number(doctor.ratingCount) > 0">
+                  <a-rate :value="Number(doctor.ratingAverage)" disabled allow-half />
+                  <span>{{ Number(doctor.ratingAverage).toFixed(1) }} 分 · {{ doctor.ratingCount }} 条评价</span>
+                </template>
+                <span v-else class="muted">暂无评价</span>
+              </div>
             </div>
 
             <a-divider class="doctor-divider" />
@@ -460,6 +467,19 @@ onMounted(async () => {
 
 .doctor-divider {
   margin: 12px 0;
+}
+
+.doctor-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.doctor-rating :deep(.ant-rate) {
+  font-size: 14px;
 }
 
 .doctor-foot {

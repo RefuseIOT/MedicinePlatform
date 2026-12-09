@@ -25,7 +25,7 @@ class DoctorProfileRepositoryImplTest {
     void findDoctorsDelegatesToMapper() {
         DoctorProfileMapper mapper = mock(DoctorProfileMapper.class);
         Doctor doctor = new Doctor(2L, "李医生", 1L, "内科", "主任医师",
-                "慢性咳嗽、哮喘", new BigDecimal("49.00"), true);
+                "慢性咳嗽、哮喘", new BigDecimal("49.00"), true, null, 0);
         when(mapper.findDoctors(1L, 0, 20)).thenReturn(List.of(doctor));
 
         DoctorProfileRepositoryImpl repository = new DoctorProfileRepositoryImpl(mapper);

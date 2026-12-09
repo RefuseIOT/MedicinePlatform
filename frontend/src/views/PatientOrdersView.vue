@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
-import { orderApi, prescriptionApi } from '@/services/api'
+import { orderApi, prescriptionApi, reviewApi } from '@/services/api'
 import { buildPrescriptionSlip, downloadPrescriptionPng } from '@/services/slip'
 import { useAuthStore } from '@/stores/auth'
 
@@ -36,6 +36,31 @@ const slipLoading = ref(false)
 const slipError = ref('')
 const downloading = ref(false)
 
+const reviewOpen = ref(false)
+const reviewOrder = ref(null)
+const reviewExisting = ref(null)
+const reviewLoading = ref(false)
+const reviewError = ref('')
+const reviewSubmitting = ref(false)
+const reviewForm = reactive({
+  rating: 5,
+  dimensions: {},
+  tags: [],
+  comment: '',
+  anonymous: false,
+})
+
+const REVIEW_DIMENSIONS = [
+  { key: 'patience', label: '医生耐心亲和' },
+  { key: 'clarity', label: '解答详细易懂' },
+  { key: 'professionalism', label: '治疗方案专业' },
+  { key: 'medicationGuidance', label: '用药指导清晰' },
+  { key: 'purchaseConvenience', label: '药品购买便捷' },
+  { key: 'helpfulness', label: '医生建议有帮助' },
+  { key: 'efficacy', label: '药品的疗效好' },
+]
+const REVIEW_TAGS = ['耐心细致', '讲解清楚', '用药指导详细', '回复及时', '专业可靠', '建议有帮助']
+
 const STATUS = [
   { value: '', label: '全部' },
   { value: 'PENDING_PAYMENT', label: '待支付' },
@@ -58,7 +83,7 @@ const columns = [
   { title: '状态', key: 'status', width: 110 },
   { title: '金额', key: 'fee', width: 110 },
   { title: '时间', key: 'createdAt', width: 150 },
-  { title: '操作', key: 'actions', width: 210, align: 'right' },
+  { title: '操作', key: 'actions', width: 320, align: 'right' },
 ]
 const rules = {
   doctorId: [{ required: true, message: '请选择医生后再发起问诊', trigger: 'blur' }],
@@ -281,6 +306,58 @@ function printSlip() {
   window.print()
 }
 
+function openReview(order) {
+  reviewOrder.value = order
+  reviewOpen.value = true
+  reviewLoading.value = true
+  reviewExisting.value = null
+  reviewError.value = ''
+  reviewForm.rating = 5
+  reviewForm.dimensions = {}
+  reviewForm.tags = []
+  reviewForm.comment = ''
+  reviewForm.anonymous = false
+  reviewApi.byOrder(order.id)
+    .then((data) => { reviewExisting.value = data })
+    .catch((e) => {
+      if (e.status !== 404) reviewError.value = e.message
+    })
+    .finally(() => { reviewLoading.value = false })
+}
+
+function toggleReviewTag(tag) {
+  const index = reviewForm.tags.indexOf(tag)
+  if (index >= 0) reviewForm.tags.splice(index, 1)
+  else if (reviewForm.tags.length < 5) reviewForm.tags.push(tag)
+}
+
+async function submitReview() {
+  if (!reviewOrder.value || reviewSubmitting.value) return
+  reviewError.value = ''
+  if (!reviewForm.rating) {
+    reviewError.value = '请选择 1～5 星评分'
+    return
+  }
+  const dimensions = Object.fromEntries(
+    Object.entries(reviewForm.dimensions).filter(([, value]) => Number(value) > 0),
+  )
+  reviewSubmitting.value = true
+  try {
+    reviewExisting.value = await reviewApi.submit(reviewOrder.value.id, {
+      rating: reviewForm.rating,
+      dimensions,
+      tags: reviewForm.tags,
+      comment: reviewForm.comment.trim(),
+      anonymous: reviewForm.anonymous,
+    })
+    message.success('评价已提交，感谢你的反馈')
+  } catch (e) {
+    reviewError.value = e.message
+  } finally {
+    reviewSubmitting.value = false
+  }
+}
+
 function open(order) {
   selected.value = order
   detailOpen.value = true
@@ -427,6 +504,13 @@ onMounted(load)
             >
               电子处方
             </a-button>
+            <a-button
+              v-if="record.status === 'COMPLETED'"
+              size="small"
+              @click.stop="openReview(record)"
+            >
+              评价医生
+            </a-button>
             <a-button type="link" size="small" @click.stop="open(record)">详情</a-button>
           </a-space>
         </template>
@@ -541,6 +625,9 @@ onMounted(load)
           >
             电子处方
           </a-button>
+          <a-button v-if="selected.status === 'COMPLETED'" @click="openReview(selected)">
+            评价医生
+          </a-button>
         </a-space>
       </template>
     </a-drawer>
@@ -573,6 +660,108 @@ onMounted(load)
         <a-button v-if="slipSvg" @click="printSlip">打印 / 存 PDF</a-button>
         <a-button v-if="slipSvg" type="primary" :loading="downloading" @click="saveSlip">
           保存为图片
+        </a-button>
+      </div>
+    </a-modal>
+
+    <a-modal
+      v-model:open="reviewOpen"
+      title="评价本次问诊"
+      :width="640"
+      :footer="null"
+      destroy-on-close
+    >
+      <a-spin :spinning="reviewLoading" tip="正在读取评价…">
+        <div v-if="reviewExisting" class="review-view">
+          <a-descriptions :column="1" size="small" bordered>
+            <a-descriptions-item label="总体评分">
+              <a-rate :value="Number(reviewExisting.rating)" disabled />
+            </a-descriptions-item>
+            <a-descriptions-item
+              v-for="item in REVIEW_DIMENSIONS"
+              v-show="reviewExisting.dimensions?.[item.key]"
+              :key="item.key"
+              :label="item.label"
+            >
+              <a-rate :value="Number(reviewExisting.dimensions[item.key])" disabled />
+            </a-descriptions-item>
+            <a-descriptions-item v-if="reviewExisting.tags?.length" label="标签">
+              <a-space wrap>
+                <a-tag v-for="tag in reviewExisting.tags" :key="tag" color="blue">{{ tag }}</a-tag>
+              </a-space>
+            </a-descriptions-item>
+            <a-descriptions-item label="评价内容">
+              {{ reviewExisting.comment || '未填写文字评价' }}
+            </a-descriptions-item>
+            <a-descriptions-item label="展示方式">
+              {{ reviewExisting.anonymous ? '匿名评价' : '实名评价' }}
+            </a-descriptions-item>
+          </a-descriptions>
+        </div>
+
+        <div v-else-if="!reviewLoading" class="review-form">
+          <div class="review-row review-overall">
+            <span>总体评分</span>
+            <a-rate v-model:value="reviewForm.rating" />
+            <strong>{{ reviewForm.rating }} 星</strong>
+          </div>
+
+          <a-divider orientation="left">分类评分（可选）</a-divider>
+          <div v-for="item in REVIEW_DIMENSIONS" :key="item.key" class="review-row">
+            <span>{{ item.label }}</span>
+            <a-rate v-model:value="reviewForm.dimensions[item.key]" allow-clear />
+          </div>
+
+          <a-divider orientation="left">评价标签（最多 5 个）</a-divider>
+          <a-space wrap>
+            <a-tag
+              v-for="tag in REVIEW_TAGS"
+              :key="tag"
+              :color="reviewForm.tags.includes(tag) ? 'blue' : 'default'"
+              class="review-tag"
+              @click="toggleReviewTag(tag)"
+            >
+              {{ tag }}
+            </a-tag>
+          </a-space>
+
+          <a-divider orientation="left">补充评价</a-divider>
+          <a-textarea
+            v-model:value="reviewForm.comment"
+            :rows="4"
+            :maxlength="500"
+            show-count
+            placeholder="说说这次问诊的体验（选填，最多 500 字）"
+          />
+          <a-checkbox v-model:checked="reviewForm.anonymous" class="review-anonymous">
+            匿名展示（医生和公开页面不显示患者身份）
+          </a-checkbox>
+          <a-alert
+            v-if="reviewError"
+            type="error"
+            show-icon
+            :message="reviewError"
+            class="review-alert"
+          />
+        </div>
+        <a-alert
+          v-else-if="reviewError"
+          type="error"
+          show-icon
+          :message="reviewError"
+          class="review-alert"
+        />
+      </a-spin>
+
+      <div class="review-actions">
+        <a-button @click="reviewOpen = false">关闭</a-button>
+        <a-button
+          v-if="!reviewExisting && !reviewLoading"
+          type="primary"
+          :loading="reviewSubmitting"
+          @click="submitReview"
+        >
+          提交评价
         </a-button>
       </div>
     </a-modal>
@@ -627,6 +816,58 @@ onMounted(load)
 }
 
 .slip-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.review-view {
+  padding-top: 4px;
+}
+
+.review-form {
+  padding-top: 4px;
+}
+
+.review-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  color: var(--ink);
+}
+
+.review-row > span {
+  width: 132px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.review-overall {
+  margin-bottom: 4px;
+}
+
+.review-overall > strong {
+  color: #b26a00;
+}
+
+.review-tag {
+  cursor: pointer;
+  user-select: none;
+}
+
+.review-anonymous {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.review-alert {
+  margin-top: 12px;
+}
+
+.review-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;

@@ -102,6 +102,20 @@ public class SecurityConfig {
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages",
                     Permission.MESSAGE_SEND_ORDER.code()),
 
+            /* 医生评价 */
+            new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/review",
+                    Permission.REVIEW_CREATE_OWN.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/review",
+                    Permission.REVIEW_READ_OWN.code(),
+                    Permission.REVIEW_READ_ASSIGNED.code(),
+                    Permission.REVIEW_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*/reviews",
+                    Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*/rating",
+                    Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.PATCH, "/api/v1/admin/reviews/*/status",
+                    Permission.REVIEW_MODERATE_ALL.code()),
+
             /* 处方 */
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/prescriptions",
                     Permission.PRESCRIPTION_CREATE_ASSIGNED.code()),

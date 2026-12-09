@@ -1,6 +1,7 @@
 package com.medicine.platform.catalog.application;
 
 import java.util.List;
+import java.util.Map;
 
 import com.medicine.platform.catalog.domain.Department;
 import com.medicine.platform.catalog.domain.DepartmentRepository;
@@ -19,11 +20,14 @@ public class CatalogQueryService {
 
     private final DepartmentRepository departmentRepository;
     private final DoctorProfileRepository doctorProfileRepository;
+    private final DoctorRatingPort doctorRatingPort;
 
     public CatalogQueryService(DepartmentRepository departmentRepository,
-                               DoctorProfileRepository doctorProfileRepository) {
+                               DoctorProfileRepository doctorProfileRepository,
+                               DoctorRatingPort doctorRatingPort) {
         this.departmentRepository = departmentRepository;
         this.doctorProfileRepository = doctorProfileRepository;
+        this.doctorRatingPort = doctorRatingPort;
     }
 
     public List<Department> listDepartments() {
@@ -33,8 +37,17 @@ public class CatalogQueryService {
     public PageResponse<Doctor> listDoctors(Long departmentId, int page, int size) {
         PageQuery paging = PageQuery.of(page, size);
         long total = doctorProfileRepository.countDoctors(departmentId);
-        List<Doctor> items = doctorProfileRepository.findDoctors(departmentId,
+        List<Doctor> raw = doctorProfileRepository.findDoctors(departmentId,
                 (int) paging.offset(), paging.size());
+        Map<Long, DoctorRatingPort.DoctorRating> ratings = doctorRatingPort.summarize(
+                raw.stream().map(Doctor::id).toList());
+        List<Doctor> items = raw.stream()
+                .map(doctor -> {
+                    DoctorRatingPort.DoctorRating rating = ratings.getOrDefault(
+                            doctor.id(), DoctorRatingPort.DoctorRating.empty());
+                    return doctor.withRating(rating.average(), rating.count());
+                })
+                .toList();
         return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
 }

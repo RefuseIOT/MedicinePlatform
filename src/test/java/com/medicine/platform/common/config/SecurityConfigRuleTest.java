@@ -98,6 +98,10 @@ class SecurityConfigRuleTest {
                 .containsExactly("drug:manage:all");
         assertThat(authoritiesOf(HttpMethod.POST, "/api/v1/admin/users"))
                 .containsExactly("account:manage:all");
+        assertThat(authoritiesOf(HttpMethod.POST, "/api/v1/consultation-orders/*/review"))
+                .containsExactly("review:create:own");
+        assertThat(authoritiesOf(HttpMethod.PATCH, "/api/v1/admin/reviews/*/status"))
+                .containsExactly("review:moderate:all");
     }
 
     @Test

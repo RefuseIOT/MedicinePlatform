@@ -70,7 +70,9 @@ public interface DoctorProfileMapper {
                    dp.title            AS title,
                    dp.specialty        AS specialty,
                    dp.consultation_fee AS consultationFee,
-                   dp.online_status    AS online
+                   dp.online_status    AS online,
+                   CAST(NULL AS DECIMAL(3,2)) AS ratingAverage,
+                   0 AS ratingCount
             FROM doctor_profile dp
             JOIN sys_user u ON u.id = dp.user_id
             JOIN department d ON d.id = dp.department_id

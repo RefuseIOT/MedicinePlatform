@@ -15,5 +15,15 @@ public record Doctor(
         String title,
         String specialty,
         BigDecimal consultationFee,
-        boolean online) {
+        boolean online,
+        BigDecimal ratingAverage,
+        long ratingCount) {
+
+    /**
+     * 目录查询先由 catalog 仓储返回基础字段，再由应用服务用 review 端口补评分。
+     */
+    public Doctor withRating(BigDecimal average, long count) {
+        return new Doctor(id, name, departmentId, departmentName, title, specialty,
+                consultationFee, online, average, count);
+    }
 }
