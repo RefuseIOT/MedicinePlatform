@@ -1,0 +1,130 @@
+/* =========================================================================
+ * 全局令牌与极少量布局工具类
+ * 设计规范：Ant Design 5（组件、栅格、间距、状态与交互均以 AntD 为准）
+ * 禁止在页面里写死颜色 / 内联样式；此处是唯一允许声明品牌变量的地方。
+ * ========================================================================= */
+:root {
+  --brand: #2e37a4;
+  --brand-2: #4f5bea;
+  --brand-teal: #00bfb4;
+  --brand-grad: linear-gradient(135deg, #1d2372 0%, #2e37a4 55%, #0b8a84 100%);
+  --surface: #ffffff;
+  --surface-muted: #f4f7fc;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-muted);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 页面骨架：标题区 + 内容区，统一间距，避免每个页面各写一套 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.page-sub {
+  margin: 4px 0 0;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.grow {
+  flex: 1;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+
+.muted {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+/* 会话区（问诊、审方等两栏/三栏工作台共用） */
+.chat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 320px;
+  height: calc(100vh - 340px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.chat-message {
+  max-width: 72%;
+}
+
+.chat-message.mine {
+  align-self: flex-end;
+  text-align: right;
+}
+
+.chat-bubble {
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f0f2f7;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-message.mine .chat-bubble {
+  background: var(--brand);
+  color: #fff;
+}
+
+.chat-meta {
+  margin-top: 4px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.chat-image {
+  max-width: 260px;
+  border-radius: 8px;
+}
+
+/* 登录页品牌区（唯一保留的品牌插画区） */
+.brand-hero {
+  background: var(--brand-grad);
+  color: #fff;
+}
