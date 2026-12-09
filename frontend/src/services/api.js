@@ -16,6 +16,8 @@ export const drugApi = {
   update: (id, body) => request(`/drugs/${id}`, { method: 'PUT', body }),
   changeStatus: (id, body) => request(`/drugs/${id}/status`, { method: 'PATCH', body }),
   changePrice: (id, body) => request(`/drugs/${id}/price`, { method: 'PATCH', body }),
+  safety: (id) => request(`/drugs/${id}/safety`),
+  updateSafety: (id, body) => request(`/drugs/${id}/safety`, { method: 'PATCH', body }),
 }
 export const orderApi = {
   listMine: (query) => request('/consultation-orders', { query }),

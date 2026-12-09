@@ -18,6 +18,37 @@ function resetForm(drug) {
   Object.assign(form, drug ? { name: drug.name, specification: drug.specification, prescriptionRequired: drug.prescriptionRequired, unitPrice: String(drug.unitPrice) } : { code: '', name: '', specification: '', unitPrice: '', prescriptionRequired: true })
 }
 function edit(drug) { editing.value = drug; creating.value = false; resetForm(drug) }
+const safety = reactive({ open: false, drug: null, strength: '', doseUnit: '', maxDailyDose: '', maxDays: '', allergen: '', antibioticLevel: 'NONE' })
+async function openSafety(drug) {
+  busy.value = true; error.value = ''
+  try {
+    const data = await drugApi.safety(drug.id)
+    Object.assign(safety, {
+      open: true, drug,
+      strength: data?.strength ?? '', doseUnit: data?.doseUnit ?? '',
+      maxDailyDose: data?.maxDailyDose ?? '', maxDays: data?.maxDays ?? '',
+      allergen: data?.allergen ?? '', antibioticLevel: data?.antibioticLevel || 'NONE',
+    })
+  } catch (e) { error.value = e.status === 403 ? '只有药师或管理员能维护安全参数' : e.message }
+  finally { busy.value = false }
+}
+async function saveSafety() {
+  busy.value = true; error.value = ''
+  try {
+    await drugApi.updateSafety(safety.drug.id, {
+      strength: safety.strength === '' ? null : safety.strength,
+      doseUnit: safety.doseUnit || null,
+      maxDailyDose: safety.maxDailyDose === '' ? null : safety.maxDailyDose,
+      maxDays: safety.maxDays === '' ? null : Number(safety.maxDays),
+      allergen: safety.allergen || null,
+      antibioticLevel: safety.antibioticLevel,
+    })
+    notice.value = '安全参数已保存，之后审方按新阈值判断'
+    safety.open = false
+    await load()
+  } catch (e) { error.value = e.status === 400 ? `参数不合法：${e.message}` : e.message }
+  finally { busy.value = false }
+}
 function validate() { return form.name.trim() && form.specification.trim() && /^\d+(\.\d{1,2})?$/.test(form.unitPrice) }
 async function save() {
   if (!validate() || (creating.value && !form.code.trim())) return (error.value = '请完整填写编码、名称、规格和最多两位小数的非负价格')
@@ -47,8 +78,37 @@ onMounted(load)
     <div class="business-toolbar"><div class="search-box"><span>⌕</span><input v-model="keyword" placeholder="搜索编码、名称或规格" @keyup.enter="page = 1; load()" /></div><select v-model="status" @change="page = 1; load()"><option value="">全部状态</option><option value="ENABLED">已启用</option><option value="DISABLED">已停用</option></select><button class="secondary-button" @click="page = 1; load()">查询</button><span class="result-count">共 {{ total }} 条</span></div>
     <div v-if="notice" class="toast-success">✓ {{ notice }}</div><div v-if="error" class="notice error-notice"><b>{{ error }}</b><button @click="load">重试</button></div>
     <div v-if="loading" class="loading-state"><i></i><p>正在加载药品…</p></div>
-    <section v-else class="drug-grid"><article v-for="drug in drugs" :key="String(drug.id)"><div><i class="status-pill" :class="drug.status === 'ENABLED' ? 'success' : 'muted'">{{ drug.status }}</i><h3>{{ drug.name }}</h3><p>{{ drug.code }} · {{ drug.specification }}</p></div><b>¥{{ String(drug.unitPrice) }}</b><small>{{ drug.prescriptionRequired ? '处方药' : '非处方药' }} · ID {{ drug.id }} · version {{ drug.version }}</small><div v-if="canMaintain"><button class="secondary-button" @click="edit(drug)">编辑/调价</button><button class="secondary-button" :disabled="busy" @click="toggle(drug)">{{ drug.status === 'ENABLED' ? '停用' : '启用' }}</button></div></article><div v-if="!drugs.length" class="empty-state"><span>⌕</span><p>没有匹配的药品。</p></div></section>
+    <section v-else class="drug-grid"><article v-for="drug in drugs" :key="String(drug.id)"><div><i class="status-pill" :class="drug.status === 'ENABLED' ? 'success' : 'muted'">{{ drug.status }}</i><h3>{{ drug.name }}</h3><p>{{ drug.code }} · {{ drug.specification }}</p></div><b>¥{{ String(drug.unitPrice) }}</b><small>{{ drug.prescriptionRequired ? '处方药' : '非处方药' }} · ID {{ drug.id }} · version {{ drug.version }}</small><div v-if="canMaintain"><button class="secondary-button" @click="edit(drug)">编辑/调价</button><button class="secondary-button" :disabled="busy" @click="openSafety(drug)">安全参数</button><button class="secondary-button" :disabled="busy" @click="toggle(drug)">{{ drug.status === 'ENABLED' ? '停用' : '启用' }}</button></div></article><div v-if="!drugs.length" class="empty-state"><span>⌕</span><p>没有匹配的药品。</p></div></section>
     <div class="pager"><button :disabled="page <= 1" @click="page--; load()">上一页</button><span>{{ page }} / {{ pages }}</span><button :disabled="page >= pages" @click="page++; load()">下一页</button></div>
     <div v-if="creating || editing" class="drawer-mask" @click.self="creating = false; editing = null"><aside class="detail-drawer"><button class="drawer-close" @click="creating = false; editing = null">×</button><p class="kicker green">{{ creating ? '新增药品' : '编辑药品' }}</p><h2>{{ creating ? '录入目录' : editing.name }}</h2><div class="drug-form"><label v-if="creating">药品编码<input v-model="form.code" /></label><label>名称<input v-model="form.name" /></label><label>规格<input v-model="form.specification" /></label><label>价格（字符串安全传输）<input v-model="form.unitPrice" inputmode="decimal" /></label><label class="check"><input v-model="form.prescriptionRequired" type="checkbox" />处方药</label><button class="primary-button" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button></div></aside></div>
+
+    <!-- 安全参数：机器预审用的剂量/疗程/成分/抗菌药分级 -->
+    <div v-if="safety.open" class="modal-mask" @click.self="safety.open = false">
+      <div class="modal-card" style="width:min(720px,94vw)">
+        <header class="slip-head">
+          <div><h2>安全参数 · {{ safety.drug?.name }}</h2><p>机器预审用；留空的字段表示该药不参与对应规则</p></div>
+          <button class="drawer-close" style="position:static" @click="safety.open = false">×</button>
+        </header>
+        <div class="grid grid-2" style="margin-top:1rem">
+          <label class="field">单次含量<input v-model="safety.strength" inputmode="decimal" placeholder="如 0.25" /></label>
+          <label class="field">剂量单位<input v-model="safety.doseUnit" maxlength="10" placeholder="g / mg / ml" /></label>
+          <label class="field">每日最大剂量<input v-model="safety.maxDailyDose" inputmode="decimal" placeholder="如 1.5" /></label>
+          <label class="field">最长疗程（天）<input v-model="safety.maxDays" inputmode="numeric" placeholder="如 7" /></label>
+          <label class="field">成分标记<input v-model="safety.allergen" maxlength="32" placeholder="PENICILLIN / NSAID" /></label>
+          <label class="field">抗菌药分级
+            <select v-model="safety.antibioticLevel">
+              <option value="NONE">普通药品</option>
+              <option value="RESTRICTED">限制使用级</option>
+              <option value="SPECIAL">特殊使用级（禁止线上开具）</option>
+            </select>
+          </label>
+        </div>
+        <p class="rv-empty" style="margin-top:.8rem">单次含量与每日上限要同单位；分级为特殊使用级的药品，审方时会被标红并禁止线上开具。</p>
+        <footer class="slip-actions">
+          <button class="btn btn-outline" @click="safety.open = false">取消</button>
+          <button class="btn btn-primary" :disabled="busy" @click="saveSafety">{{ busy ? '保存中…' : '保存' }}</button>
+        </footer>
+      </div>
+    </div>
   </div>
 </template>

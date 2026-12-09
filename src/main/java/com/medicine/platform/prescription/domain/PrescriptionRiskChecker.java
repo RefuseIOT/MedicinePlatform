@@ -67,12 +67,24 @@ public final class PrescriptionRiskChecker {
         if (drug.strength() == null || drug.maxDailyDose() == null || item.getDays() <= 0) {
             return;
         }
-        BigDecimal total = drug.strength().multiply(BigDecimal.valueOf(item.getQuantity()));
-        BigDecimal daily = total.divide(BigDecimal.valueOf(item.getDays()), 3, RoundingMode.HALF_UP);
+        // 结构化剂量优先（单位必须与药品一致），否则退回「总量 ÷ 天数」估算
+        BigDecimal daily = null;
+        if (item.getSingleDose() != null && item.getFrequencyPerDay() != null
+                && item.getDoseUnit() != null && drug.doseUnit() != null
+                && item.getDoseUnit().equalsIgnoreCase(drug.doseUnit())) {
+            daily = item.dailyDose();
+        }
+        boolean structured = daily != null;
+        if (!structured) {
+            BigDecimal total = drug.strength().multiply(BigDecimal.valueOf(item.getQuantity()));
+            daily = total.divide(BigDecimal.valueOf(item.getDays()), 3, RoundingMode.HALF_UP);
+        }
         if (daily.compareTo(drug.maxDailyDose()) > 0) {
+            String basis = structured
+                    ? "按每次剂量 × 每日次数为每日 "
+                    : "共 " + item.getQuantity() + " 个最小单位、按 " + item.getDays() + " 天分摊为每日 ";
             risks.add(new PrescriptionRisk(RULE_DOSE_DAILY, RiskLevel.RED,
-                    drug.drugName() + " 共 " + item.getQuantity() + " 个最小单位，按 " + item.getDays()
-                            + " 天分摊为每日 " + trim(daily) + unit(drug) + "，超过上限 "
+                    drug.drugName() + " " + basis + trim(daily) + unit(drug) + "，超过上限 "
                             + trim(drug.maxDailyDose()) + unit(drug)));
         }
     }

@@ -10,9 +10,19 @@ const form = reactive({ id: '', prescriptionNo: '', orderId: '', patientId: '', 
 const statusLabel = { DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回', PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废' }
 const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.status))
 
-function addItem() { if (form.items.length < 5) form.items.push({ drugId: '', quantity: 1, dosage: '', days: 1 }) }
+function addItem() { if (form.items.length < 5) form.items.push({ drugId: '', quantity: 1, dosage: '', days: 1, singleDose: '', doseUnit: 'g', frequencyPerDay: '' }) }
+/** 结构化剂量填全时，自动算数量并拼出「用法用量」文本，两者不脱节。 */
+function syncItem(item) {
+  const dose = Number(item.singleDose)
+  const freq = Number(item.frequencyPerDay)
+  const days = Number(item.days)
+  if (dose > 0 && freq > 0 && days > 0) {
+    item.quantity = Math.ceil(dose * freq * days)
+    item.dosage = `每次 ${dose}${item.doseUnit || ''}，每日 ${freq} 次，共 ${days} 天`
+  }
+}
 function move(index, offset) { const next = index + offset; if (next < 0 || next >= form.items.length) return; [form.items[index], form.items[next]] = [form.items[next], form.items[index]] }
-function payload() { return { diagnosis: form.diagnosis.trim(), items: form.items.map((item) => ({ drugId: String(item.drugId), quantity: Number(item.quantity), dosage: item.dosage.trim(), days: Number(item.days) })) } }
+function payload() { return { diagnosis: form.diagnosis.trim(), items: form.items.map((item) => ({ drugId: String(item.drugId), quantity: Number(item.quantity), dosage: item.dosage.trim(), days: Number(item.days), singleDose: item.singleDose === '' || item.singleDose === null ? null : Number(item.singleDose), doseUnit: item.doseUnit || null, frequencyPerDay: item.frequencyPerDay === '' || item.frequencyPerDay === null ? null : Number(item.frequencyPerDay) })) } }
 function validate({ forSubmit = false } = {}) {
   if (!form.id && !form.orderId) return '请选择 IN_CONSULTATION 订单'
   if (form.diagnosis.length > 500) return '诊断最多 500 字'
@@ -23,7 +33,7 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 function hydrate(data) {
-  Object.assign(form, { id: String(data.id), prescriptionNo: data.prescriptionNo, orderId: String(data.orderId), patientId: String(data.patientId), status: data.status, version: data.version, diagnosis: data.diagnosis || '', rejectReason: data.rejectReason || '', totalAmount: String(data.totalAmount || '0.00'), items: (data.items || []).map((item) => ({ drugId: String(item.drugId), quantity: item.quantity, dosage: item.dosage, days: item.days })) })
+  Object.assign(form, { id: String(data.id), prescriptionNo: data.prescriptionNo, orderId: String(data.orderId), patientId: String(data.patientId), status: data.status, version: data.version, diagnosis: data.diagnosis || '', rejectReason: data.rejectReason || '', totalAmount: String(data.totalAmount || '0.00'), items: (data.items || []).map((item) => ({ drugId: String(item.drugId), quantity: item.quantity, dosage: item.dosage, days: item.days, singleDose: item.singleDose ?? '', doseUnit: item.doseUnit ?? 'g', frequencyPerDay: item.frequencyPerDay ?? '' })) })
   lookupId.value = String(data.id)
 }
 function newDraft() {
@@ -81,7 +91,7 @@ onMounted(async () => {
     <div v-if="loading" class="loading-state"><i></i><p>正在加载订单和药品…</p></div>
     <section v-else class="prescription-form">
       <div class="form-card"><h2>基本信息</h2><label>进行中订单<select v-model="form.orderId" :disabled="Boolean(form.id)"><option value="">请选择订单</option><option v-for="order in orders" :key="String(order.id)" :value="String(order.id)">{{ order.orderNo }} · 患者 {{ order.patientId }}</option></select></label><div v-if="form.id" class="prescription-meta"><span>处方号 <b>{{ form.prescriptionNo }}</b></span><span>状态 <i class="status-pill" :class="form.status === 'DRAFT' ? 'info' : 'warning'">{{ statusLabel[form.status] || form.status }}</i></span><span>ID {{ form.id }} · version {{ form.version }} · 总额 ¥{{ form.totalAmount }}</span></div><label>诊断<textarea v-model="form.diagnosis" :disabled="!editable" maxlength="500" rows="4" placeholder="草稿可暂留空，提交审核前必须填写"></textarea><small>{{ form.diagnosis.length }}/500</small></label><div v-if="form.status === 'REJECTED'" class="notice error-notice"><b>驳回原因</b><span>{{ form.rejectReason || '后端未返回驳回原因' }}</span></div></div>
-      <div class="form-card"><div class="section-heading"><div><h2>处方明细</h2><p class="subtle">1–5 条；名称、规格和价格快照由后端生成</p></div><button class="secondary-button" :disabled="!editable || form.items.length >= 5" @click="addItem">＋ 添加药品</button></div><article v-for="(item, index) in form.items" :key="index" class="prescription-item"><b>{{ index + 1 }}</b><label>药品<select v-model="item.drugId" :disabled="!editable"><option value="">请选择</option><option v-for="drug in drugs" :key="String(drug.id)" :value="String(drug.id)">{{ drug.name }} · {{ drug.specification }} · ¥{{ drug.unitPrice }}</option></select></label><label>数量<input v-model.number="item.quantity" :disabled="!editable" type="number" min="1" max="999" /></label><label>用法用量<input v-model="item.dosage" :disabled="!editable" maxlength="255" /></label><label>天数<input v-model.number="item.days" :disabled="!editable" type="number" min="1" max="30" /></label><div><button :disabled="!editable || index === 0" @click="move(index,-1)">↑</button><button :disabled="!editable || index === form.items.length - 1" @click="move(index,1)">↓</button><button :disabled="!editable || form.items.length === 1" @click="form.items.splice(index,1)">删除</button></div></article></div>
+      <div class="form-card"><div class="section-heading"><div><h2>处方明细</h2><p class="subtle">1–5 条；名称、规格和价格快照由后端生成</p></div><button class="secondary-button" :disabled="!editable || form.items.length >= 5" @click="addItem">＋ 添加药品</button></div><article v-for="(item, index) in form.items" :key="index" class="prescription-item"><b>{{ index + 1 }}</b><label>药品<select v-model="item.drugId" :disabled="!editable"><option value="">请选择</option><option v-for="drug in drugs" :key="String(drug.id)" :value="String(drug.id)">{{ drug.name }} · {{ drug.specification }} · ¥{{ drug.unitPrice }}</option></select></label><label>数量<input v-model.number="item.quantity" :disabled="!editable" type="number" min="1" max="999" /></label><label>单次剂量<input v-model.number="item.singleDose" :disabled="!editable" type="number" step="0.001" min="0" placeholder="如 0.5" @input="syncItem(item)" /></label><label>单位<input v-model="item.doseUnit" :disabled="!editable" maxlength="10" placeholder="g/mg" @input="syncItem(item)" /></label><label>每日次数<input v-model.number="item.frequencyPerDay" :disabled="!editable" type="number" min="1" max="6" placeholder="如 3" @input="syncItem(item)" /></label><label>用法用量<input v-model="item.dosage" :disabled="!editable" maxlength="255" /></label><label>天数<input v-model.number="item.days" :disabled="!editable" type="number" min="1" max="30" /></label><div><button :disabled="!editable || index === 0" @click="move(index,-1)">↑</button><button :disabled="!editable || index === form.items.length - 1" @click="move(index,1)">↓</button><button :disabled="!editable || form.items.length === 1" @click="form.items.splice(index,1)">删除</button></div></article></div>
       <div v-if="notice" class="toast-success">✓ {{ notice }}</div><p v-if="error" class="form-error">{{ error }}</p><div class="drawer-actions"><button class="secondary-button" :disabled="!editable || busy" @click="saveDraft">{{ busy ? '处理中…' : form.id ? '保存草稿' : '创建草稿' }}</button><button class="primary-button" :disabled="!editable || busy" @click="submit">提交药师审核</button></div>
       <small class="drawer-tip">当前后端只提供按 ID 查询，尚无医生处方列表接口；已驳回处方可保存修改并重新提交审核。</small>
     </section>

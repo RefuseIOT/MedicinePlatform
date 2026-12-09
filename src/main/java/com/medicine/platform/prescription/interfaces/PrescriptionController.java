@@ -189,7 +189,8 @@ public class PrescriptionController {
     private List<PrescriptionItemCommand> toCommands(List<PrescriptionItemRequest> items) {
         return items.stream()
                 .map(item -> new PrescriptionItemCommand(item.drugId(), item.quantity(),
-                        item.dosage(), item.days()))
+                        item.dosage(), item.days(), item.singleDose(), item.doseUnit(),
+                        item.frequencyPerDay()))
                 .toList();
     }
 }

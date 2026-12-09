@@ -78,7 +78,8 @@ public interface PrescriptionMapper {
 
     @Select("""
             SELECT id, drug_id, drug_name_snapshot, specification_snapshot,
-                   unit_price_snapshot, quantity, dosage, days, sort_no
+                   unit_price_snapshot, quantity, dosage, days, sort_no,
+                   single_dose, dose_unit, frequency_per_day
             FROM prescription_item
             WHERE prescription_id = #{prescriptionId}
             ORDER BY sort_no ASC, id ASC
@@ -101,10 +102,12 @@ public interface PrescriptionMapper {
     @Insert("""
             INSERT INTO prescription_item
                 (prescription_id, drug_id, drug_name_snapshot, specification_snapshot,
-                 unit_price_snapshot, quantity, dosage, days, sort_no)
+                 unit_price_snapshot, quantity, dosage, days, sort_no,
+                 single_dose, dose_unit, frequency_per_day)
             VALUES
                 (#{prescriptionId}, #{item.drugId}, #{item.drugNameSnapshot}, #{item.specificationSnapshot},
-                 #{item.unitPriceSnapshot}, #{item.quantity}, #{item.dosage}, #{item.days}, #{item.sortNo})
+                 #{item.unitPriceSnapshot}, #{item.quantity}, #{item.dosage}, #{item.days}, #{item.sortNo},
+                 #{item.singleDose}, #{item.doseUnit}, #{item.frequencyPerDay})
             """)
     int insertItem(@Param("prescriptionId") Long prescriptionId, @Param("item") PrescriptionItem item);
 

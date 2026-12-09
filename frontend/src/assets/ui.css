@@ -492,3 +492,6 @@ kbd {
 .risk-amber { border: 1px solid #f3e0bc; background: var(--amber-50); color: #7a4a08; }
 .risk-amber b { color: #96580a; }
 
+/* ---------- 开方明细：加了结构化剂量后列变多，改成自适应列宽 ---------- */
+.prescription-item { grid-template-columns: 32px repeat(auto-fit, minmax(112px, 1fr)) !important; }
+

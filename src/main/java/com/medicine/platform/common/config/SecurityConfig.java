@@ -66,6 +66,8 @@ public class SecurityConfig {
             new ApiRule(HttpMethod.GET, "/api/v1/drugs", Permission.DRUG_READ_ALL.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/drugs", Permission.DRUG_MANAGE_ALL.code()),
             new ApiRule(HttpMethod.PUT, "/api/v1/drugs/*", Permission.DRUG_MANAGE_ALL.code()),
+            new ApiRule(HttpMethod.PATCH, "/api/v1/drugs/*/safety", Permission.DRUG_MANAGE_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/drugs/*/safety", Permission.DRUG_MANAGE_ALL.code()),
             new ApiRule(HttpMethod.PATCH, "/api/v1/drugs/*/status", Permission.DRUG_MANAGE_ALL.code()),
             new ApiRule(HttpMethod.PATCH, "/api/v1/drugs/*/price", Permission.DRUG_MANAGE_ALL.code()),
 

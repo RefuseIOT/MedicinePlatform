@@ -38,6 +38,33 @@ class PrescriptionRiskCheckerTest {
     }
 
     @Test
+    @DisplayName("结构化剂量优先：每次 0.5g × 每日 4 次 = 2g，超过上限 1.5g")
+    void usesStructuredDoseWhenPresent() {
+        DrugSafety drug = amoxicillin(new BigDecimal("1.500"), 7, "NONE");
+        PrescriptionItem structured = PrescriptionItem.reconstitute(null, 1L, "阿莫西林胶囊",
+                "0.25g×24粒", new BigDecimal("18.50"), 24, "每次 2 粒，每日 4 次", 3, 1,
+                new BigDecimal("0.500"), "g", 4);
+
+        List<PrescriptionRisk> risks = PrescriptionRiskChecker.check(
+                List.of(structured), Map.of(1L, drug));
+
+        assertThat(risks).anyMatch(risk -> risk.code().equals(PrescriptionRiskChecker.RULE_DOSE_DAILY));
+        assertThat(risks).anyMatch(risk -> risk.message().contains("每次剂量"));
+    }
+
+    @Test
+    @DisplayName("剂量单位与药品不一致时回退到总量估算，不误判")
+    void fallsBackWhenUnitMismatch() {
+        DrugSafety drug = amoxicillin(new BigDecimal("1.500"), 7, "NONE");
+        PrescriptionItem mgItem = PrescriptionItem.reconstitute(null, 1L, "阿莫西林胶囊",
+                "0.25g×24粒", new BigDecimal("18.50"), 3, "每次 500mg，每日 3 次", 3, 1,
+                new BigDecimal("500"), "mg", 3);
+
+        // 3 粒 / 3 天 × 0.25g = 0.25g/日，不超限；结构化字段因单位不一致被忽略
+        assertThat(PrescriptionRiskChecker.check(List.of(mgItem), Map.of(1L, drug))).isEmpty();
+    }
+
+    @Test
     @DisplayName("剂量在限内不报")
     void passesWhenDoseWithinLimit() {
         DrugSafety drug = amoxicillin(new BigDecimal("1.500"), 7, "NONE");

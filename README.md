@@ -156,6 +156,14 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 - `V7` 给 `drug` 加剂量、疗程、成分标记与抗菌药分级字段，并按常见成人说明书给演示药品补真实上限；
 - MySQL 不支持 `ADD COLUMN IF NOT EXISTS`，重复执行会在第一句报 `Duplicate column`，属预期。
 
+结构化剂量（V8，只执行一次）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
+```
+
+- `V8` 给 `prescription_item` 加单次剂量、剂量单位与每日次数；三列可空，历史处方仍按 `dosage` 文本展示，机器预审自动回退到「总量 ÷ 天数」估算。
+
 问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。
 
 

@@ -9,7 +9,18 @@ import com.medicine.platform.prescription.domain.PrescriptionItem;
  */
 public record PrescriptionItemVO(Long drugId, String drugNameSnapshot, String specificationSnapshot,
                                  BigDecimal unitPriceSnapshot, int quantity, String dosage, int days,
-                                 int sortNo, BigDecimal subtotal) {
+                                 int sortNo, BigDecimal subtotal,
+                                 BigDecimal singleDose, String doseUnit, Integer frequencyPerDay) {
+
+    /**
+     * 兼容只读文本用法用量的旧调用。
+     */
+    public PrescriptionItemVO(Long drugId, String drugNameSnapshot, String specificationSnapshot,
+                              BigDecimal unitPriceSnapshot, int quantity, String dosage, int days,
+                              int sortNo, BigDecimal subtotal) {
+        this(drugId, drugNameSnapshot, specificationSnapshot, unitPriceSnapshot, quantity, dosage,
+                days, sortNo, subtotal, null, null, null);
+    }
 
     /**
      * 由处方明细构建视图对象。
@@ -24,6 +35,9 @@ public record PrescriptionItemVO(Long drugId, String drugNameSnapshot, String sp
                 item.getDosage(),
                 item.getDays(),
                 item.getSortNo(),
-                item.subtotal());
+                item.subtotal(),
+                item.getSingleDose(),
+                item.getDoseUnit(),
+                item.getFrequencyPerDay());
     }
 }

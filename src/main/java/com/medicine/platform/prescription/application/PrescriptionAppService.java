@@ -319,7 +319,8 @@ public class PrescriptionAppService {
                         "药品「" + drug.getName() + "」已停用，不能开入新处方");
             }
             items.add(PrescriptionItem.create(drug.getId(), drug.getName(), drug.getSpecification(),
-                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo));
+                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo,
+                    command.singleDose(), command.doseUnit(), command.frequencyPerDay()));
             sortNo++;
         }
         return items;
