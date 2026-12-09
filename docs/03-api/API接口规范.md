@@ -89,10 +89,13 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
-| `GET /drugs?keyword=&enabled=&page=&size=` | DOCTOR/PHARMACIST | 搜索药品 |
-| `POST /drugs` | PHARMACIST | 新增药品 |
-| `PUT /drugs/{id}` | PHARMACIST | 修改名称、规格和价格，带 version |
-| `PATCH /drugs/{id}/status` | PHARMACIST | 启用/停用；历史快照不变 |
+| `GET /drugs?keyword=&status=&page=&size=` | DOCTOR/PHARMACIST/ADMIN | 搜索药品；`status` 取 ENABLED/DISABLED |
+| `POST /drugs` | PHARMACIST/ADMIN | 新增药品 |
+| `PUT /drugs/{id}` | PHARMACIST/ADMIN | 修改名称、规格和处方药标记，带 version |
+| `PATCH /drugs/{id}/status` | PHARMACIST/ADMIN | 启用/停用；历史快照不变 |
+| `PATCH /drugs/{id}/price` | PHARMACIST/ADMIN | 调价，带 version |
+| `GET /drugs/{id}/safety` | PHARMACIST/ADMIN | 机器预审用安全参数（剂量/疗程上限、成分标记、抗菌药分级），含 version |
+| `PATCH /drugs/{id}/safety` | PHARMACIST/ADMIN | 维护安全参数，带 version；旧版本 40902 |
 
 ## 6 问诊订单
 
@@ -106,7 +109,6 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 6.6 | `POST /consultation-orders/{id}/refuse` | 指定 DOCTOR | 拒诊，reason 必填 | 40001、40901/3 |
 | 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
 | 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊 | 40001、40901/3 |
-| 6.9 | `GET /doctor/consultation-orders` | DOCTOR | 本人待接诊/问诊中列表 | - |
 | 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
 
 创建请求：
@@ -121,12 +123,12 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
-| `GET /consultation-orders/{id}/messages?afterId=` | 订单双方 | 增量获取消息，结束后仍可读 |
-| `POST /consultation-orders/{id}/messages` | 订单双方 | 发送文字/图片消息；结束后禁止 |
-| `POST /consultation-orders/{id}/images` | 订单双方 | jpg/png/webp，最大 5 MB |
-| `GET /consultation-orders/{id}/images/{fileId}` | 订单双方 | 鉴权读取图片 |
+| `GET /consultation-orders/{id}/messages?page=&size=` | 订单双方 | 分页获取消息，按 sentAt、id 升序；结束后仍可读 |
+| `POST /consultation-orders/{id}/messages` | 订单双方 | 发送文字/图片消息；结束后禁止；文字含手机号/微信号/QQ/外链返回 40002 |
+| `POST /consultation-orders/{id}/messages/images` | 订单双方 | multipart 上传 jpg/png/webp，最大 5 MB；返回 `{"imagePath":"<uuid>.png"}` |
+| `GET /consultation-orders/{id}/messages/images/{fileName}` | 订单双方 | 鉴权读取图片；非参与者 403 |
 
-服务端生成 UUID 文件名并校验真实 MIME 类型，禁止客户端路径参与文件系统拼接。
+服务端生成 UUID 文件名并按文件头校验真实图片类型（不信任客户端 Content-Type），禁止客户端路径参与文件系统拼接。
 
 ## 8 处方
 
@@ -136,16 +138,17 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 1～5 条明细 |
 | 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT | T1 提交 |
 | 8.4 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回 |
-| 8.5 | `POST /prescriptions/{id}/approve` | PHARMACIST | PENDING_REVIEW | T3 通过，有效期 +3 天 |
+| 8.5 | `POST /prescriptions/{id}/approve` | PHARMACIST | PENDING_REVIEW | T3 通过，有效期 +3 天；命中机器预审红线（RED）时必须带 `comment` 放行理由（≥5 字），否则 40001 |
 | 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
-| 8.7 | `POST /prescriptions/{id}/resubmit` | 开方 DOCTOR | REJECTED | T5 重提 |
-| 8.8 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T6/T7 作废 |
-| 8.9 | `POST /prescriptions/{id}/dispense` | PHARMACIST | PENDING_DISPENSING 且未过期 | T8 核销 |
-| 8.10 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本 |
-| 8.11 | `GET /prescriptions/{id}/timeline` | 相关四角色 | - | 按时间展示流转记录 |
-| 8.12 | `GET /pharmacy/prescriptions?status=` | PHARMACIST | - | 待审/待核销队列 |
-| 8.13 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回，回到 DRAFT |
-| 8.14 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T7 作废草稿 / T6 废弃，理由 2～255 字 |
+| 8.7 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T6/T7 作废，理由 2～255 字 |
+| 8.8 | `POST /prescriptions/{id}/dispense` | PHARMACIST | PENDING_DISPENSING 且未过期 | T8 核销；已核销重复提交返回首次结果（幂等），可带 `voucherNo` 记入审计 |
+| 8.9 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本 |
+| 8.10 | `GET /prescriptions/{id}/timeline` | 相关四角色 | - | 按时间展示流转记录 |
+| 8.11 | `GET /prescriptions/{id}/risks` | 相关四角色 | - | 机器预审风险项（规则码、级别、依据） |
+| 8.12 | `GET /pharmacy/prescriptions?status=&page=&size=` | PHARMACIST/ADMIN | - | 待审/待核销队列；药师限三个工作状态，管理员可查任意状态 |
+| 8.13 | `GET /consultation-orders/{orderId}/prescriptions` | 患者/开方 DOCTOR | - | 按订单查最近一张处方，用于问诊结束后的电子处方 |
+
+> 「驳回后重提」没有独立接口：医生先 `PUT /prescriptions/{id}`（REJECTED 可编辑，带 version），再 `POST /prescriptions/{id}/submit`。
 
 处方写请求均携带 `version`。药品名称、规格和单价在明细中保存快照；药品后续调整不改变历史处方。
 
@@ -153,16 +156,17 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
+| `GET /admin/users?page=&size=` | ADMIN | 账号分页 |
 | `POST /admin/users` | ADMIN | 创建医生/药师账号；医生同时创建档案 |
 | `PATCH /admin/users/{id}/status` | ADMIN | 启停账号，不能停用自己 |
 | `POST /admin/users/{id}/reset-password` | ADMIN | 重置密码并使旧 token 失效 |
-| `GET /admin/prescriptions` | ADMIN | 处方只读分页，患者信息脱敏 |
+| `GET /pharmacy/prescriptions?status=` | ADMIN | 处方监管：管理员可查任意状态（与药师队列同一接口） |
 
 ## 10 统计与日志
 
-`GET /admin/statistics?from=&to=` 返回订单量、处方量、驳回率和核销率。驳回率=`驳回次数/审方总次数`，核销率=`已核销处方数/审核通过处方数`。
+`GET /admin/stats/overview?from=&to=` 返回订单量、处方量、各状态分布、驳回率和核销率。驳回率=`驳回次数/审方总次数`，核销率=`已核销处方数/审核通过处方数`；日期缺省为最近 30 天。
 
-`GET /admin/operation-logs?operatorId=&action=&from=&to=&page=&size=` 返回操作审计分页；不得返回密码、token 或完整聊天内容。
+`GET /admin/audit-logs?action=&actorRole=&from=&to=&page=&size=` 返回操作审计分页（按 createdAt 倒序，detail 为 JSON）；不得返回密码、token 或完整聊天内容。
 
 ## 附录 A OpenAPI
 
