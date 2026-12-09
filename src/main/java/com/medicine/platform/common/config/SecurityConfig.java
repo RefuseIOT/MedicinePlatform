@@ -99,6 +99,10 @@ public class SecurityConfig {
             /* 处方 */
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/prescriptions",
                     Permission.PRESCRIPTION_CREATE_ASSIGNED.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/prescriptions",
+                    Permission.PRESCRIPTION_READ_OWN.code(),
+                    Permission.PRESCRIPTION_READ_REVIEW.code(),
+                    Permission.PRESCRIPTION_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/prescriptions/*/timeline",
                     Permission.PRESCRIPTION_READ_OWN.code(),
                     Permission.PRESCRIPTION_READ_REVIEW.code(),

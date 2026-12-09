@@ -1,66 +1,260 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { orderApi } from '@/services/api'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { messageApi, orderApi } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
 
 const orders = ref([])
 const loading = ref(true)
 const error = ref('')
-const status = ref('')
-const selected = ref(null)
-const busy = ref(false)
+const tab = ref('PENDING_ACCEPT')
+const selectedId = ref(null)
+const panel = ref('patient')
+const busy = ref('')
 const actionError = ref('')
 const notice = ref('')
-const statusLabel = { PENDING_PAYMENT: '待支付', PENDING_ACCEPT: '待接诊', IN_CONSULTATION: '问诊中', COMPLETED: '已完成', CANCELLED: '已取消', REFUNDING: '退款中', REFUNDED: '已退款' }
-const filtered = computed(() => orders.value)
-const pendingCount = computed(() => orders.value.filter((item) => item.status === 'PENDING_ACCEPT').length)
-const consultingCount = computed(() => orders.value.filter((item) => item.status === 'IN_CONSULTATION').length)
+const messages = ref([])
+const chatLoading = ref(false)
+const chatInput = ref('')
+const refuseReason = ref('')
+const showRefuse = ref(false)
+const now = ref(Date.now())
+let ticker = null
+
+const TABS = [
+  { key: 'PENDING_ACCEPT', label: '待接诊' },
+  { key: 'IN_CONSULTATION', label: '问诊中' },
+  { key: 'COMPLETED', label: '已完成' },
+]
+const statusLabel = {
+  PENDING_PAYMENT: '待支付', PENDING_ACCEPT: '待接诊', IN_CONSULTATION: '问诊中',
+  COMPLETED: '已完成', CANCELLED: '已取消',
+}
+const statusTone = {
+  PENDING_PAYMENT: 'badge-warn', PENDING_ACCEPT: 'badge-warn', IN_CONSULTATION: 'badge-info',
+  COMPLETED: 'badge-ok', CANCELLED: 'badge-danger',
+}
+
+const selected = computed(() => orders.value.find((o) => String(o.id) === String(selectedId.value)) || null)
+const counts = computed(() => {
+  const map = { PENDING_ACCEPT: 0, IN_CONSULTATION: 0, COMPLETED: 0 }
+  orders.value.forEach((o) => { if (o.status in map) map[o.status] += 1 })
+  return map
+})
+const list = computed(() => orders.value.filter((o) => o.status === tab.value))
+
+/** 待接诊 24 小时、待支付 30 分钟，都在列表上倒计时。 */
+function deadlineOf(order) {
+  if (order.status === 'PENDING_PAYMENT' && order.createdAt) return new Date(order.createdAt).getTime() + 30 * 60000
+  if (order.status === 'PENDING_ACCEPT' && order.paidAt) return new Date(order.paidAt).getTime() + 24 * 3600000
+  return 0
+}
+function restOf(order) {
+  const deadline = deadlineOf(order)
+  if (!deadline) return null
+  const left = deadline - now.value
+  if (left <= 0) return { text: '已超时', urgent: true }
+  const h = Math.floor(left / 3600000)
+  const m = Math.floor((left % 3600000) / 60000)
+  const s = Math.floor((left % 60000) / 1000)
+  return {
+    text: h > 0 ? `${h} 小时 ${m} 分` : `${m} 分 ${String(s).padStart(2, '0')} 秒`,
+    urgent: left < 3600000,
+  }
+}
+function timeOf(value) {
+  if (!value) return '—'
+  return String(value).replace('T', ' ').slice(0, 16)
+}
 
 async function load() {
   loading.value = true; error.value = ''
-  try { const data = await orderApi.doctorList({ status: status.value, page: 1, size: 20 }); orders.value = data?.items || [] }
-  catch (e) { error.value = e.message }
-  finally { loading.value = false }
-}
-async function endConsultation(noPrescription) {
-  if (busy.value || selected.value?.status !== 'IN_CONSULTATION') return
-  const label = noPrescription ? '无处方结束' : '有处方结束'
-  if (!window.confirm(`确认${label}本次问诊？`)) return
-  await run('end', noPrescription)
+  try {
+    const data = await orderApi.doctorList({ page: 1, size: 100 })
+    orders.value = data?.items || []
+    if (!selectedId.value && list.value.length) selectedId.value = list.value[0].id
+  } catch (e) { error.value = e.message } finally { loading.value = false }
 }
 
-async function run(action, noPrescription) {
-  if (!selected.value || busy.value) return
-  actionError.value = ''; notice.value = ''; busy.value = true
+async function loadMessages() {
+  if (!selected.value) return
+  chatLoading.value = true
   try {
-    let result
-    if (action === 'accept') result = await orderApi.accept(selected.value.id, { version: selected.value.version })
-    if (action === 'refuse') {
-      const reason = window.prompt('请输入拒诊理由（5–255 字）')
-      if (reason === null) return
-      if (reason.trim().length < 5) throw new Error('拒诊理由至少需要 5 个字')
-      result = await orderApi.refuse(selected.value.id, { version: selected.value.version, reason: reason.trim() })
-    }
-    if (action === 'end') result = await orderApi.end(selected.value.id, { version: selected.value.version, noPrescription })
-    if (result) { selected.value = result; notice.value = '操作成功，订单状态已由后端更新。'; await load() }
-  } catch (e) { actionError.value = e.message }
-  finally { busy.value = false }
+    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
+    messages.value = data?.items || []
+  } catch { messages.value = [] } finally { chatLoading.value = false }
 }
-onMounted(load)
+
+async function send() {
+  const text = chatInput.value.trim()
+  if (!text || !selected.value) return
+  try {
+    await messageApi.sendText(selected.value.id, text)
+    chatInput.value = ''
+    await loadMessages()
+  } catch (e) { actionError.value = e.message }
+}
+
+async function act(action, payload = {}) {
+  if (!selected.value || busy.value) return
+  busy.value = action; actionError.value = ''; notice.value = ''
+  try {
+    if (action === 'accept') await orderApi.accept(selected.value.id, { version: selected.value.version })
+    if (action === 'refuse') await orderApi.refuse(selected.value.id, { version: selected.value.version, reason: refuseReason.value.trim() })
+    if (action === 'end') await orderApi.end(selected.value.id, { version: selected.value.version, noPrescription: payload.noPrescription })
+    notice.value = '操作成功'
+    showRefuse.value = false
+    refuseReason.value = ''
+    const keepId = selectedId.value
+    await load()
+    selectedId.value = keepId
+  } catch (e) { actionError.value = e.message } finally { busy.value = '' }
+}
+
+watch(tab, () => {
+  selectedId.value = list.value[0]?.id ?? null
+})
+watch(selectedId, (id) => {
+  messages.value = []; actionError.value = ''; notice.value = ''; showRefuse.value = false
+  if (id && panel.value === 'chat') loadMessages()
+})
+watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages() })
+
+onMounted(() => {
+  load()
+  ticker = setInterval(() => { now.value = Date.now() }, 1000)
+})
+onUnmounted(() => clearInterval(ticker))
 </script>
 
 <template>
   <div>
-    <div class="page-heading"><p class="kicker green">真实接口联调</p><h1>接诊队列</h1><p>数据来自 GET /api/v1/consultation-orders，后端按当前医生自动过滤。</p></div>
-    <div class="live-banner"><b>已连接真实接口</b><span>接诊、拒诊和结束问诊都会写入数据库，并携带 version 防止重复操作。</span></div>
-    <section class="metric-strip"><article><b>{{ pendingCount }}</b><span>待接诊</span></article><article><b>{{ consultingCount }}</b><span>问诊中</span></article><article><b>{{ orders.length }}</b><span>当前结果</span></article></section>
-    <div class="business-toolbar standalone"><select v-model="status" @change="load"><option value="">全部状态</option><option value="PENDING_ACCEPT">待接诊</option><option value="IN_CONSULTATION">问诊中</option><option value="COMPLETED">已完成</option></select><button class="secondary-button" @click="load">刷新</button></div>
-    <div v-if="error" class="notice error-notice"><b>订单接口暂不可用</b><span>{{ error }}</span><button @click="load">重试</button></div>
-    <div v-else-if="loading" class="loading-state"><i></i><p>正在读取接诊队列…</p></div>
-    <div v-else-if="!filtered.length" class="empty-state"><span>✓</span><h2>当前队列为空</h2><p>没有符合当前筛选条件的订单。</p></div>
-    <section v-else class="order-list"><article v-for="order in filtered" :key="String(order.id)" class="clickable" @click="selected = order"><div><span class="status-chip">{{ statusLabel[order.status] || order.status }}</span><h3>订单 {{ order.orderNo }}</h3><p>{{ order.illnessDescription || '暂无病情描述' }}</p><small>患者 ID {{ order.patientId }} · 医生 ID {{ order.doctorId }} · 版本 {{ order.version }}</small></div><div class="order-meta"><small>{{ order.createdAt || '时间待返回' }}</small><b>¥{{ order.consultationFee }}</b></div></article></section>
-    <div v-if="selected" class="drawer-mask" @click.self="!busy && (selected = null)"><aside class="detail-drawer"><button class="drawer-close" :disabled="busy" @click="selected = null">×</button><p class="kicker green">订单详情</p><h2>{{ selected.orderNo }}</h2><p class="drawer-id">订单 ID {{ selected.id }}</p><div class="drawer-status"><span>当前状态</span><i class="status-pill warning">{{ statusLabel[selected.status] || selected.status }}</i></div><section><h3>病情描述</h3><p>{{ selected.illnessDescription || '暂无病情描述' }}</p></section><section><h3>订单信息</h3><p>患者 ID：{{ selected.patientId }}<br>问诊费：¥{{ selected.consultationFee }}<br>当前版本：{{ selected.version }}</p></section><p v-if="selected.status === 'IN_CONSULTATION'" class="drawer-tip">有处方结束要求该订单已有待核销或已核销的处方。</p><div v-if="notice" class="toast-success">✓ {{ notice }}</div><p v-if="actionError" class="form-error">{{ actionError }}</p><div class="drawer-actions"><button v-if="selected.status === 'PENDING_ACCEPT'" class="primary-button" :disabled="busy" @click="run('accept')">确认接诊</button><button v-if="selected.status === 'PENDING_ACCEPT'" class="secondary-button" :disabled="busy" @click="run('refuse')">拒绝接诊</button><template v-if="selected.status === 'IN_CONSULTATION'">
-      <button class="secondary-button" :disabled="busy" @click="endConsultation(true)">无处方结束问诊</button>
-      <button class="primary-button" :disabled="busy" @click="endConsultation(false)">有处方结束问诊</button>
-    </template></div></aside></div>
+    <div class="page-header">
+      <div>
+        <p class="eyebrow">WORKBENCH</p>
+        <h1>接诊工作台</h1>
+        <p>待接诊、问诊中、已完成都在这一屏；点开右侧可以直接聊天、看病情、开处方、结束问诊。</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-outline" :disabled="loading" @click="load">刷新</button>
+      </div>
+    </div>
+
+    <div class="wb">
+      <section class="card wb-side">
+        <div class="wb-tabs">
+          <button v-for="item in TABS" :key="item.key" :class="{ active: tab === item.key }" @click="tab = item.key">
+            {{ item.label }} <b>{{ counts[item.key] }}</b>
+          </button>
+        </div>
+
+        <div v-if="error" class="empty-state">
+          <b>订单接口暂不可用</b>
+          <p>{{ error }}</p>
+          <button class="btn btn-outline btn-sm" @click="load">重试</button>
+        </div>
+        <div v-else-if="loading" class="empty-state"><p>正在读取队列…</p></div>
+        <div v-else-if="!list.length" class="empty-state">
+          <b>这一栏是空的</b>
+          <p>没有处于「{{ TABS.find((t) => t.key === tab).label }}」的订单。</p>
+        </div>
+
+        <div v-else class="wb-list">
+          <button
+            v-for="order in list" :key="String(order.id)"
+            class="wb-item" :class="{ active: String(order.id) === String(selectedId) }"
+            @click="selectedId = order.id"
+          >
+            <div class="wb-item-top">
+              <span class="badge badge-plain" :class="statusTone[order.status]">{{ statusLabel[order.status] || order.status }}</span>
+              <span v-if="restOf(order)" class="wb-clock" :class="{ urgent: restOf(order).urgent }">{{ restOf(order).text }}</span>
+            </div>
+            <b>{{ order.orderNo }}</b>
+            <p>{{ order.illnessDescription || '患者未填写病情描述' }}</p>
+            <div class="wb-item-foot">
+              <small>患者 {{ order.patientId }}</small>
+              <small class="mono">¥{{ order.consultationFee }}</small>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <section class="card wb-main">
+        <div v-if="!selected" class="empty-state">
+          <b>从左边选一个订单</b>
+          <p>选中后这里会显示患者信息、聊天记录和可执行的操作。</p>
+        </div>
+
+        <template v-else>
+          <header class="wb-head">
+            <div>
+              <span class="badge badge-plain" :class="statusTone[selected.status]">{{ statusLabel[selected.status] || selected.status }}</span>
+              <h2>{{ selected.orderNo }}</h2>
+              <p>下单 {{ timeOf(selected.createdAt) }} · 支付 {{ timeOf(selected.paidAt) }} · 接诊 {{ timeOf(selected.acceptedAt) }}</p>
+            </div>
+            <div class="wb-head-actions">
+              <template v-if="selected.status === 'PENDING_ACCEPT'">
+                <button class="btn btn-primary btn-sm" :disabled="busy" @click="act('accept')">接诊</button>
+                <button class="btn btn-outline btn-sm" :disabled="busy" @click="showRefuse = !showRefuse">拒诊</button>
+              </template>
+              <template v-if="selected.status === 'IN_CONSULTATION'">
+                <button class="btn btn-outline btn-sm" :disabled="busy" @click="router.push({ path: '/doctor/prescriptions', query: { orderId: selected.id } })">开处方</button>
+                <button class="btn btn-primary btn-sm" :disabled="busy" @click="act('end', { noPrescription: false })">有处方结束</button>
+                <button class="btn btn-ghost btn-sm" :disabled="busy" @click="act('end', { noPrescription: true })">无处方结束</button>
+              </template>
+            </div>
+          </header>
+
+          <div v-if="showRefuse" class="wb-refuse">
+            <textarea v-model="refuseReason" rows="2" placeholder="拒诊理由（至少 5 个字，会记录到订单）"></textarea>
+            <button class="btn btn-danger btn-sm" :disabled="busy || refuseReason.trim().length < 5" @click="act('refuse')">确认拒诊</button>
+          </div>
+
+          <p v-if="actionError" class="form-error">{{ actionError }}</p>
+          <p v-if="notice" class="wb-notice">{{ notice }}</p>
+
+          <div class="wb-tabbar">
+            <button :class="{ active: panel === 'patient' }" @click="panel = 'patient'">患者与病情</button>
+            <button :class="{ active: panel === 'chat' }" @click="panel = 'chat'">聊天</button>
+          </div>
+
+          <div v-if="panel === 'patient'" class="wb-body">
+            <dl class="kv">
+              <dt>患者</dt><dd>ID {{ selected.patientId }}</dd>
+              <dt>问诊费</dt><dd>¥{{ selected.consultationFee }}</dd>
+              <dt>状态版本</dt><dd class="mono">v{{ selected.version }}</dd>
+              <dt>完成时间</dt><dd>{{ timeOf(selected.completedAt) }}</dd>
+            </dl>
+            <h3 class="wb-sub">病情描述</h3>
+            <p class="wb-illness">{{ selected.illnessDescription || '患者未填写病情描述' }}</p>
+            <h3 class="wb-sub">订单状态</h3>
+            <div class="timeline">
+              <div class="timeline-item"><b>下单</b><small>{{ timeOf(selected.createdAt) }}</small></div>
+              <div class="timeline-item"><b>支付</b><small>{{ timeOf(selected.paidAt) }}</small></div>
+              <div class="timeline-item"><b>接诊</b><small>{{ timeOf(selected.acceptedAt) }}</small></div>
+              <div class="timeline-item"><b>完成</b><small>{{ timeOf(selected.completedAt) }}</small></div>
+            </div>
+          </div>
+
+          <div v-else class="wb-chat">
+            <div class="wb-chat-list">
+              <p v-if="chatLoading" class="empty-state">正在加载消息…</p>
+              <p v-else-if="!messages.length" class="empty-state">还没有消息，先在下面说一句。</p>
+              <div v-for="msg in messages" :key="String(msg.id)" class="wb-msg" :class="{ mine: String(msg.senderId) === String(auth.user.id) }">
+                <p>{{ msg.content }}</p>
+                <small>{{ timeOf(msg.sentAt) }}</small>
+              </div>
+            </div>
+            <div class="wb-composer">
+              <textarea v-model="chatInput" rows="2" placeholder="输入消息，Enter 换行，点击发送" @keyup.ctrl.enter="send"></textarea>
+              <button class="btn btn-primary btn-sm" :disabled="!chatInput.trim()" @click="send">发送</button>
+            </div>
+          </div>
+        </template>
+      </section>
+    </div>
   </div>
 </template>

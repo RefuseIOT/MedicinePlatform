@@ -53,6 +53,30 @@ public interface PrescriptionMapper {
     Prescription findByIdAndPatientId(@Param("id") Long id, @Param("patientId") Long patientId);
 
     @Select("""
+            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+                   status, reject_reason, cancel_reason, submitted_at, valid_until,
+                   dispensed_at, version, created_at, updated_at
+            FROM prescription
+            WHERE order_id = #{orderId} AND patient_id = #{patientId}
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    Prescription findByOrderIdAndPatientId(@Param("orderId") Long orderId,
+                                           @Param("patientId") Long patientId);
+
+    @Select("""
+            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+                   status, reject_reason, cancel_reason, submitted_at, valid_until,
+                   dispensed_at, version, created_at, updated_at
+            FROM prescription
+            WHERE order_id = #{orderId} AND doctor_id = #{doctorId}
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    Prescription findByOrderIdAndDoctorId(@Param("orderId") Long orderId,
+                                          @Param("doctorId") Long doctorId);
+
+    @Select("""
             SELECT id, drug_id, drug_name_snapshot, specification_snapshot,
                    unit_price_snapshot, quantity, dosage, days, sort_no
             FROM prescription_item

@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { drugApi, orderApi, prescriptionApi } from '@/services/api'
 
+const route = useRoute()
 const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false)
 const error = ref(''), notice = ref(''), lookupId = ref('')
 const form = reactive({ id: '', prescriptionNo: '', orderId: '', patientId: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
@@ -64,7 +66,12 @@ async function load() {
   finally { loading.value = false }
   if (!form.items.length) addItem()
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  // 从接诊工作台带过来的订单：自动选中，不用再在下拉里找一遍
+  const fromWorkbench = route.query.orderId
+  if (fromWorkbench && !form.id) form.orderId = String(fromWorkbench)
+})
 </script>
 
 <template>

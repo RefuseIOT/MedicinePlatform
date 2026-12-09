@@ -50,6 +50,7 @@ export const prescriptionApi = {
   updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),
   submit: (id, version) => request(`/prescriptions/${id}/submit`, { method: 'POST', body: { version } }),
   detail: (id) => request(`/prescriptions/${id}`),
+  byOrder: (orderId) => request(`/consultation-orders/${orderId}/prescriptions`),
   timeline: (id) => request(`/prescriptions/${id}/timeline`),
   pharmacyQueue: (query) => request('/pharmacy/prescriptions', { query }),
 }

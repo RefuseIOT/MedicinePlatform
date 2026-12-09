@@ -52,6 +52,20 @@ public class PrescriptionQueryService {
     }
 
     /**
+     * 按订单查最近一张处方：医生按 doctor_id、患者按 patient_id 过滤，查不到即 403。
+     * 用于问诊结束后查看电子处方。
+     */
+    public Prescription getByOrderId(CurrentUser currentUser, Long orderId) {
+        return switch (currentUser.role()) {
+            case DOCTOR -> prescriptionRepository.findAggregateByOrderIdAndDoctorId(orderId, currentUser.userId())
+                    .orElseThrow(BizException::accessDenied);
+            case PATIENT -> prescriptionRepository.findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
+                    .orElseThrow(BizException::accessDenied);
+            default -> throw BizException.accessDenied();
+        };
+    }
+
+    /**
      * 药师审方队列：仅药师与管理员可看，状态缺省为待审核，按提交时间升序。
      */
     public PageResponse<Prescription> listReviewQueue(CurrentUser currentUser, String status,

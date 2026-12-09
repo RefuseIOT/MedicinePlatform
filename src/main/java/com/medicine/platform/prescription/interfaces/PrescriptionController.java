@@ -149,6 +149,16 @@ public class PrescriptionController {
     }
 
     /**
+     * 按订单查询最近一张处方（患者/医生用，用于电子处方与工作台展示）。
+     */
+    @GetMapping("/consultation-orders/{orderId}/prescriptions")
+    public ApiResponse<PrescriptionVO> byOrder(@PathVariable Long orderId,
+                                               @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(PrescriptionVO.from(
+                prescriptionQueryService.getByOrderId(currentUser, orderId)));
+    }
+
+    /**
      * 查询处方流转时间线。
      */
     @GetMapping("/prescriptions/{id}/timeline")
