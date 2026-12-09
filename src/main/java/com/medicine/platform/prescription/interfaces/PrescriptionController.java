@@ -20,6 +20,7 @@ import com.medicine.platform.prescription.application.PrescriptionItemCommand;
 import com.medicine.platform.prescription.application.PrescriptionQueryService;
 import com.medicine.platform.prescription.domain.Prescription;
 import com.medicine.platform.prescription.interfaces.dto.ApprovePrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.CancelPrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.DispensePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionFlowRecordVO;
@@ -87,6 +88,29 @@ public class PrescriptionController {
                                               @Valid @RequestBody SubmitPrescriptionRequest request,
                                               @AuthenticationPrincipal CurrentUser currentUser) {
         Prescription prescription = prescriptionAppService.submit(currentUser, id, request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 撤回已提交的处方（T2，药师处理前开方医生可撤回）。
+     */
+    @PostMapping("/prescriptions/{id}/withdraw")
+    public ApiResponse<PrescriptionVO> withdraw(@PathVariable Long id,
+                                                @Valid @RequestBody SubmitPrescriptionRequest request,
+                                                @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.withdraw(currentUser, id, request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 作废处方：草稿走 T7，已驳回走 T6，需填理由。
+     */
+    @PostMapping("/prescriptions/{id}/cancel")
+    public ApiResponse<PrescriptionVO> cancel(@PathVariable Long id,
+                                              @Valid @RequestBody CancelPrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.cancel(currentUser, id, request.version(),
+                request.reason());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
     }
 

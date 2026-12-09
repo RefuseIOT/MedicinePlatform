@@ -29,15 +29,16 @@ public final class RolePermissionRegistry {
                 Permission.CATALOG_READ_ALL,
                 Permission.ORDER_CREATE_OWN,
                 Permission.ORDER_PAY_OWN,
+                Permission.ORDER_CANCEL_OWN,
                 Permission.ORDER_READ_OWN,
                 Permission.MESSAGE_SEND_ORDER,
                 Permission.MESSAGE_READ_ORDER,
                 Permission.PRESCRIPTION_READ_OWN));
-
         grants.put(Role.DOCTOR, EnumSet.of(
                 Permission.AUTH_LOGIN,
                 Permission.AUTH_ME,
                 Permission.CATALOG_READ_ALL,
+                Permission.DRUG_READ_ALL,
                 Permission.ORDER_READ_ASSIGNED,
                 Permission.ORDER_ACCEPT_ASSIGNED,
                 Permission.ORDER_REJECT_ASSIGNED,
@@ -56,6 +57,7 @@ public final class RolePermissionRegistry {
                 Permission.AUTH_ME,
                 Permission.CATALOG_READ_ALL,
                 Permission.DRUG_MANAGE_ALL,
+                Permission.DRUG_READ_ALL,
                 Permission.PRESCRIPTION_READ_REVIEW,
                 Permission.PRESCRIPTION_REVIEW_ALL,
                 Permission.PRESCRIPTION_DISPENSE_ALL));
@@ -65,6 +67,11 @@ public final class RolePermissionRegistry {
                 Permission.AUTH_ME,
                 Permission.CATALOG_READ_ALL,
                 Permission.ACCOUNT_MANAGE_ALL,
+                // UC-03 药品目录维护：按项目口径，管理员与药师都可维护（前端已给管理员留入口）。
+                Permission.DRUG_MANAGE_ALL,
+                Permission.DRUG_READ_ALL,
+                Permission.ORDER_READ_ALL,
+                Permission.ORDER_REFUND_ALL,
                 Permission.PRESCRIPTION_READ_ALL,
                 Permission.STATS_READ_ALL,
                 Permission.AUDIT_READ_ALL));

@@ -15,6 +15,7 @@ import com.medicine.platform.consultation.interfaces.dto.CreateConsultationOrder
 import com.medicine.platform.consultation.interfaces.dto.EndOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.PayOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.RejectOrderRequest;
+import com.medicine.platform.consultation.interfaces.dto.RefundOrderRequest;
 
 import jakarta.validation.Valid;
 
@@ -138,6 +139,18 @@ public class ConsultationOrderController {
                                                    @AuthenticationPrincipal CurrentUser currentUser) {
         ConsultationOrder order = consultationOrderAppService.cancelOrder(
                 currentUser, id, request.reason(), request.version());
+        return ApiResponse.ok(ConsultationOrderVO.from(order));
+    }
+
+    /**
+     * 管理员退款登记：把「待退款」订单置为「已退款」。
+     */
+    @PostMapping("/{id}/refund")
+    public ApiResponse<ConsultationOrderVO> refund(@PathVariable Long id,
+                                                   @Valid @RequestBody RefundOrderRequest request,
+                                                   @AuthenticationPrincipal CurrentUser currentUser) {
+        ConsultationOrder order = consultationOrderAppService.refundOrder(
+                currentUser, id, request.version());
         return ApiResponse.ok(ConsultationOrderVO.from(order));
     }
 }

@@ -239,6 +239,55 @@ class PrescriptionAppServiceTest {
         verify(flowRecordRepository, never()).append(any());
     }
 
+    @Test
+    void withdrawSucceedsFromPendingReview() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+        when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1))
+                .thenReturn(true);
+
+        Prescription result = appService.withdraw(doctor(), 1L, 1);
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
+        verify(flowRecordRepository).append(any());
+    }
+
+    @Test
+    void cancelDiscardsDraftPrescription() {
+        Prescription draft = draftPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(draft));
+        when(prescriptionRepository.updateWithVersion(draft, PrescriptionStatus.DRAFT, 0)).thenReturn(true);
+
+        Prescription result = appService.cancel(doctor(), 1L, 0, "患者改为线下就诊");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.CANCELLED);
+        verify(flowRecordRepository).append(any());
+    }
+
+    @Test
+    void cancelAbandonsRejectedPrescription() {
+        Prescription rejected = rejectedPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(rejected));
+        when(prescriptionRepository.updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1))
+                .thenReturn(true);
+
+        Prescription result = appService.cancel(doctor(), 1L, 1, "改用其他治疗方案");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelRejectsPendingReviewPrescription() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.cancel(doctor(), 1L, 1, "不想要了"), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(flowRecordRepository, never()).append(any());
+    }
+
     private CurrentUser doctor() {
         return new CurrentUser(2L, Role.DOCTOR, "医生");
     }

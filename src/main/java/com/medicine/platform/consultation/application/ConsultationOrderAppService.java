@@ -192,6 +192,29 @@ public class ConsultationOrderAppService {
         return order;
     }
 
+    /**
+     * 管理员退款登记：拒诊或超时取消后，把「待退款」订单置为「已退款」。
+     *
+     * <p>本期不接真实支付通道，退钱在线下完成，管理员用本接口把账目收口；
+     * 因此用 {@code findById} 全量查（管理员本身有全量可见性），查不到返回 404。</p>
+     */
+    @Transactional
+    public ConsultationOrder refundOrder(CurrentUser currentUser, Long orderId, int version) {
+        if (currentUser.role() != Role.ADMIN) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅管理员可确认退款");
+        }
+        ConsultationOrder order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "订单不存在"));
+        order.markRefunded(version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.CANCELLED, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("refundStatus", order.getRefundStatus().name());
+        auditOrder("ORDER_REFUND", currentUser, orderId, detail);
+        return order;
+    }
+
     private String generateOrderNo(LocalDateTime now) {
         String timestamp = now.format(ORDER_NO_TIME);
         int suffix = ThreadLocalRandom.current().nextInt(10000);

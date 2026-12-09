@@ -3,7 +3,7 @@ package com.medicine.platform.common.security;
 /**
  * 权限点：角色是否具备某项功能的唯一代码登记处。
  *
- * <p>对应《系统设计规格说明书》§6.3 的 26 个权限点与 §6.4 的「角色 × 用例」矩阵，
+ * <p>对应《系统设计规格说明书》§6.3 的权限点清单与 §6.4 的「角色 × 用例」矩阵，
  * 由 {@link RolePermissionRegistry} 做「角色 → 权限点」静态映射（ADR-012）：
  * 本期不建 {@code sys_role}/{@code sys_permission} 表，权限变更走代码与评审。</p>
  *
@@ -20,15 +20,19 @@ public enum Permission {
     ACCOUNT_MANAGE_ALL("account:manage:all", "创建/启停账号、重置密码"),
     CATALOG_READ_ALL("catalog:read:all", "浏览科室与医生"),
     DRUG_MANAGE_ALL("drug:manage:all", "药品新增/修改/停用"),
+    DRUG_READ_ALL("drug:read:all", "查看药品目录"),
 
     /* 问诊订单 */
     ORDER_CREATE_OWN("order:create:own", "创建订单"),
     ORDER_PAY_OWN("order:pay:own", "支付本人订单"),
+    ORDER_CANCEL_OWN("order:cancel:own", "取消本人订单"),
     ORDER_READ_OWN("order:read:own", "查看本人订单"),
     ORDER_READ_ASSIGNED("order:read:assigned", "查看本人接诊订单"),
+    ORDER_READ_ALL("order:read:all", "订单全量只读"),
     ORDER_ACCEPT_ASSIGNED("order:accept:assigned", "接诊"),
     ORDER_REJECT_ASSIGNED("order:reject:assigned", "拒诊"),
     ORDER_FINISH_ASSIGNED("order:finish:assigned", "结束问诊"),
+    ORDER_REFUND_ALL("order:refund:all", "退款登记"),
 
     /* 问诊消息 */
     MESSAGE_SEND_ORDER("message:send:order", "订单内发消息"),

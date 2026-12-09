@@ -121,6 +121,49 @@ public class PrescriptionAppService {
     }
 
     /**
+     * 撤回已提交处方（T2）：PENDING_REVIEW 迁移回 DRAFT，药师处理前开方医生可撤回。
+     */
+    @Transactional
+    public Prescription withdraw(CurrentUser currentUser, Long id, int version) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(BizException::accessDenied);
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.withdraw(doctorId, version, LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        recordPrescriptionAudit("PRESCRIPTION_WITHDRAW", currentUser, id, expectedStatus,
+                prescription.getStatus());
+        return prescription;
+    }
+
+    /**
+     * 作废处方：DRAFT 走 T7 作废草稿，REJECTED 走 T6 废弃处方；其它状态返回 409。
+     */
+    @Transactional
+    public Prescription cancel(CurrentUser currentUser, Long id, int version, String reason) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(BizException::accessDenied);
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = switch (expectedStatus) {
+            case DRAFT -> prescription.discard(doctorId, reason, version, LocalDateTime.now());
+            case REJECTED -> prescription.abandon(doctorId, reason, version, LocalDateTime.now());
+            default -> throw new BizException(ErrorCode.CONFLICT.getCode(),
+                    "处方当前状态「" + expectedStatus.getLabel() + "」不能作废");
+        };
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        recordPrescriptionAudit("PRESCRIPTION_CANCEL", currentUser, id, expectedStatus,
+                prescription.getStatus());
+        return prescription;
+    }
+
+    /**
      * 药师审核通过：PENDING_REVIEW 迁移到 PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
      */
     @Transactional

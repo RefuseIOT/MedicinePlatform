@@ -29,15 +29,19 @@ class RolePermissionRegistryTest {
         grant(Permission.AUTH_ME, Role.PATIENT, Role.DOCTOR, Role.PHARMACIST, Role.ADMIN);
         grant(Permission.ACCOUNT_MANAGE_ALL, Role.ADMIN);
         grant(Permission.CATALOG_READ_ALL, Role.PATIENT, Role.DOCTOR, Role.PHARMACIST, Role.ADMIN);
-        grant(Permission.DRUG_MANAGE_ALL, Role.PHARMACIST);
+        grant(Permission.DRUG_MANAGE_ALL, Role.PHARMACIST, Role.ADMIN);
+        grant(Permission.DRUG_READ_ALL, Role.DOCTOR, Role.PHARMACIST, Role.ADMIN);
 
         grant(Permission.ORDER_CREATE_OWN, Role.PATIENT);
         grant(Permission.ORDER_PAY_OWN, Role.PATIENT);
+        grant(Permission.ORDER_CANCEL_OWN, Role.PATIENT);
         grant(Permission.ORDER_READ_OWN, Role.PATIENT);
         grant(Permission.ORDER_READ_ASSIGNED, Role.DOCTOR);
+        grant(Permission.ORDER_READ_ALL, Role.ADMIN);
         grant(Permission.ORDER_ACCEPT_ASSIGNED, Role.DOCTOR);
         grant(Permission.ORDER_REJECT_ASSIGNED, Role.DOCTOR);
         grant(Permission.ORDER_FINISH_ASSIGNED, Role.DOCTOR);
+        grant(Permission.ORDER_REFUND_ALL, Role.ADMIN);
 
         grant(Permission.MESSAGE_SEND_ORDER, Role.PATIENT, Role.DOCTOR);
         grant(Permission.MESSAGE_READ_ORDER, Role.PATIENT, Role.DOCTOR);
@@ -120,6 +124,10 @@ class RolePermissionRegistryTest {
         assertThat(RolePermissionRegistry.permits(Role.PHARMACIST, Permission.ORDER_ACCEPT_ASSIGNED)).isFalse();
         assertThat(RolePermissionRegistry.permits(Role.DOCTOR, Permission.PRESCRIPTION_REVIEW_ALL)).isFalse();
         assertThat(RolePermissionRegistry.permits(Role.PATIENT, Permission.DRUG_MANAGE_ALL)).isFalse();
+        // 本项目口径：药品目录维护对药师和管理员同时开放（UC-03）。
+        assertThat(RolePermissionRegistry.permits(Role.ADMIN, Permission.DRUG_MANAGE_ALL)).isTrue();
+        assertThat(RolePermissionRegistry.permits(Role.PATIENT, Permission.ORDER_REFUND_ALL)).isFalse();
+        assertThat(RolePermissionRegistry.permits(Role.DOCTOR, Permission.ORDER_CANCEL_OWN)).isFalse();
         assertThat(RolePermissionRegistry.permits(Role.ADMIN, Permission.PRESCRIPTION_DISPENSE_ALL)).isFalse();
         assertThat(RolePermissionRegistry.permits(Role.DOCTOR, Permission.ORDER_ACCEPT_ASSIGNED)).isTrue();
         assertThat(RolePermissionRegistry.permits(Role.PHARMACIST, Permission.PRESCRIPTION_DISPENSE_ALL)).isTrue();
