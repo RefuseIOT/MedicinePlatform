@@ -95,6 +95,8 @@ npm run dev
 
 将显示前端地址
 
+> 前端组件与视觉遵循 Ant Design 5 设计规范（ant-design-vue 4），主题令牌与交互约定见 `docs/02-design/前端设计规范.md`。
+
 # S2 准备
 
 ## 后端准备
