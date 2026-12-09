@@ -1,8 +1,11 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { message } from 'ant-design-vue'
 import { adminApi } from '@/services/api'
 
-const filters = reactive({ from: '', to: '', action: '', actorRole: '' })
+const SIZE = 20
+
+const filters = reactive({ from: null, to: null, action: '', actorRole: '' })
 const stats = ref(null)
 const logs = ref([])
 const page = ref(1)
@@ -11,7 +14,7 @@ const busy = ref(false)
 const exporting = ref(false)
 const error = ref('')
 const selected = ref(null)
-const SIZE = 20
+const detailOpen = ref(false)
 
 const ORDER_LABEL = {
   PENDING_PAYMENT: '待支付', PENDING_ACCEPT: '待接诊', IN_CONSULTATION: '问诊中',
@@ -21,30 +24,51 @@ const RX_LABEL = {
   DRAFT: '草稿', PENDING_REVIEW: '待审核', REJECTED: '已驳回',
   PENDING_DISPENSING: '待核销', DISPENSED: '已核销', CANCELLED: '已作废',
 }
-const ORDER_COLOR = {
-  PENDING_PAYMENT: '#f59e0b', PENDING_ACCEPT: '#f59e0b', IN_CONSULTATION: '#4652dc',
-  COMPLETED: '#00a99f', CANCELLED: '#e5484d',
-}
-const RX_COLOR = {
-  DRAFT: '#8c93ad', PENDING_REVIEW: '#f59e0b', REJECTED: '#e5484d',
-  PENDING_DISPENSING: '#4652dc', DISPENSED: '#00a99f', CANCELLED: '#8c93ad',
-}
+/** 进度条只用 AntD 状态色（success / exception / normal），不写裸色值。 */
+const ORDER_STATUS = { COMPLETED: 'success', CANCELLED: 'exception' }
+const RX_STATUS = { DISPENSED: 'success', REJECTED: 'exception', CANCELLED: 'exception' }
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / SIZE)))
-const orderBars = computed(() => toBars(stats.value?.orderStatusCounts, ORDER_LABEL, ORDER_COLOR))
-const rxBars = computed(() => toBars(stats.value?.prescriptionStatusCounts, RX_LABEL, RX_COLOR))
+const ROLE_OPTIONS = [
+  { value: '', label: '全部角色' },
+  { value: 'PATIENT', label: 'PATIENT' },
+  { value: 'DOCTOR', label: 'DOCTOR' },
+  { value: 'PHARMACIST', label: 'PHARMACIST' },
+  { value: 'ADMIN', label: 'ADMIN' },
+]
+
+const columns = [
+  { title: '时间', dataIndex: 'createdAt', key: 'createdAt', width: 160 },
+  { title: '动作', dataIndex: 'action', key: 'action', width: 200 },
+  { title: '角色', dataIndex: 'actorRole', key: 'actorRole', width: 120 },
+  { title: '目标', key: 'target', width: 220 },
+  { title: '结果', dataIndex: 'result', key: 'result', width: 120 },
+  { title: '操作人', dataIndex: 'operatorId', key: 'operator', width: 150, align: 'right' },
+  { title: '操作', key: 'actions', width: 80 },
+]
+
+const orderBars = computed(() => toBars(stats.value?.orderStatusCounts, ORDER_LABEL, ORDER_STATUS))
+const rxBars = computed(() => toBars(stats.value?.prescriptionStatusCounts, RX_LABEL, RX_STATUS))
 const rejection = computed(() => Math.round(Number(stats.value?.rejectionRate ?? 0) * 100))
 const dispense = computed(() => Math.round(Number(stats.value?.dispenseRate ?? 0) * 100))
+const pagination = computed(() => ({
+  current: page.value,
+  pageSize: SIZE,
+  total: total.value,
+  showSizeChanger: false,
+  showTotal: (count) => `共 ${count} 条`,
+}))
+const detailText = computed(() => JSON.stringify(selected.value?.detail ?? {}, null, 2))
 
-function toBars(counts, labels, colors) {
+/** 状态计数 → 进度条数据；percent 为该状态占本维度的比例。 */
+function toBars(counts, labels, statuses) {
   const entries = Object.entries(counts || {})
-  const max = Math.max(1, ...entries.map(([, v]) => Number(v)))
+  const sum = entries.reduce((acc, [, value]) => acc + Number(value), 0)
   return entries.map(([key, value]) => ({
     key,
     label: labels[key] || key,
     value: Number(value),
-    percent: Math.round((Number(value) / max) * 100),
-    color: colors[key] || '#4652dc',
+    percent: sum ? Math.round((Number(value) / sum) * 100) : 0,
+    status: statuses[key] || 'normal',
   }))
 }
 
@@ -57,6 +81,7 @@ async function load(next = 1) {
   busy.value = true
   error.value = ''
   selected.value = null
+  detailOpen.value = false
   try {
     const [overview, data] = await Promise.all([
       adminApi.stats({ from: filters.from || undefined, to: filters.to || undefined }),
@@ -66,7 +91,28 @@ async function load(next = 1) {
     logs.value = data.items || []
     total.value = data.total || 0
     page.value = data.page || next
-  } catch (e) { error.value = e.message } finally { busy.value = false }
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+function onTableChange(nextPagination) {
+  if (nextPagination.current !== page.value) load(nextPagination.current)
+}
+
+function resetFilters() {
+  filters.from = null
+  filters.to = null
+  filters.action = ''
+  filters.actorRole = ''
+  load(1)
+}
+
+function openDetail(entry) {
+  selected.value = entry
+  detailOpen.value = true
 }
 
 function csvCell(value) {
@@ -102,156 +148,303 @@ async function exportCsv() {
     link.download = `操作日志-${new Date().toISOString().slice(0, 10)}.csv`
     link.click()
     URL.revokeObjectURL(url)
-  } catch (e) { error.value = `导出失败：${e.message}` } finally { exporting.value = false }
+    message.success(`已导出 ${rows.length} 条日志`)
+  } catch (e) {
+    error.value = `导出失败：${e.message}`
+  } finally {
+    exporting.value = false
+  }
 }
 
 function short(value) { return value ? String(value).replace('T', ' ').slice(0, 16) : '—' }
+
 onMounted(() => load())
 </script>
 
 <template>
-  <div>
-    <div class="page-header">
+  <div class="page">
+    <div class="page-head">
       <div>
-        <p class="eyebrow">OPERATIONS</p>
-        <h1>统计与审计</h1>
-        <p>指标来自后端聚合，日志覆盖所有写操作；筛选条件对导出同样生效。</p>
+        <h1 class="page-title">统计与审计</h1>
+        <p class="page-sub">指标来自后端聚合，日志覆盖所有写操作；筛选条件对导出同样生效。</p>
       </div>
-      <div class="actions">
-        <button class="btn btn-outline" :disabled="busy" @click="load(page)">刷新</button>
-        <button class="btn btn-primary" :disabled="exporting || !logs.length" @click="exportCsv">
-          {{ exporting ? '导出中…' : '导出 CSV' }}
-        </button>
+      <div class="page-actions">
+        <a-button :loading="busy" @click="load(page)">刷新</a-button>
+        <a-button type="primary" :loading="exporting" :disabled="!logs.length" @click="exportCsv">
+          导出 CSV
+        </a-button>
       </div>
     </div>
 
-    <form class="toolbar" @submit.prevent="load(1)">
-      <label class="field">开始日期<input v-model="filters.from" :disabled="busy" type="date" /></label>
-      <label class="field">结束日期<input v-model="filters.to" :disabled="busy" type="date" /></label>
-      <label class="field">动作<input v-model="filters.action" :disabled="busy" placeholder="如 ORDER_PAY" /></label>
-      <label class="field">角色
-        <select v-model="filters.actorRole" :disabled="busy">
-          <option value="">全部</option><option>PATIENT</option><option>DOCTOR</option>
-          <option>PHARMACIST</option><option>ADMIN</option>
-        </select>
-      </label>
-      <span class="grow"></span>
-      <button class="btn btn-primary" :disabled="busy">查询</button>
-    </form>
+    <a-card>
+      <a-form layout="inline" :model="filters" @finish="load(1)">
+        <a-form-item label="开始日期">
+          <a-date-picker
+            v-model:value="filters.from"
+            value-format="YYYY-MM-DD"
+            placeholder="开始日期"
+            :disabled="busy"
+            class="date-picker"
+          />
+        </a-form-item>
+        <a-form-item label="结束日期">
+          <a-date-picker
+            v-model:value="filters.to"
+            value-format="YYYY-MM-DD"
+            placeholder="结束日期"
+            :disabled="busy"
+            class="date-picker"
+          />
+        </a-form-item>
+        <a-form-item label="动作">
+          <a-input
+            v-model:value="filters.action"
+            placeholder="如 ORDER_PAY"
+            allow-clear
+            :disabled="busy"
+            class="action-input"
+            @press-enter="load(1)"
+          />
+        </a-form-item>
+        <a-form-item label="角色">
+          <a-select
+            v-model:value="filters.actorRole"
+            :options="ROLE_OPTIONS"
+            :disabled="busy"
+            class="role-select"
+          />
+        </a-form-item>
+        <a-form-item>
+          <a-space>
+            <a-button type="primary" html-type="submit" :loading="busy">查询</a-button>
+            <a-button :disabled="busy" @click="resetFilters">重置</a-button>
+          </a-space>
+        </a-form-item>
+      </a-form>
+    </a-card>
 
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <a-alert v-if="error" type="error" show-icon :message="error">
+      <template #action>
+        <a-button size="small" :loading="busy" @click="load(page)">重试</a-button>
+      </template>
+    </a-alert>
+
+    <a-card v-if="busy && !stats">
+      <a-skeleton active :paragraph="{ rows: 2 }" />
+    </a-card>
 
     <template v-if="stats">
-      <section class="grid grid-4" style="margin-bottom:1rem">
-        <article class="card stat-card">
-          <span class="label">订单总量</span>
-          <b class="value">{{ stats.orderTotal }}</b>
-          <span class="hint">含全部状态</span>
-        </article>
-        <article class="card stat-card">
-          <span class="label">处方总量</span>
-          <b class="value">{{ stats.prescriptionTotal }}</b>
-          <span class="hint">含草稿与被驳回</span>
-        </article>
-        <article class="card stat-card gauge-card">
-          <span class="label">驳回率</span>
-          <div class="gauge">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#eef2f9" stroke-width="12" />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#e5484d" stroke-width="12"
-                      stroke-linecap="round" :stroke-dasharray="`${rejection * 3.016} 302`"
-                      transform="rotate(-90 60 60)" />
-            </svg>
-            <b>{{ rejection }}<small>%</small></b>
-          </div>
-          <span class="hint">驳回次数 / 审方总次数</span>
-        </article>
-        <article class="card stat-card gauge-card">
-          <span class="label">核销率</span>
-          <div class="gauge">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#eef2f9" stroke-width="12" />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#00a99f" stroke-width="12"
-                      stroke-linecap="round" :stroke-dasharray="`${dispense * 3.016} 302`"
-                      transform="rotate(-90 60 60)" />
-            </svg>
-            <b>{{ dispense }}<small>%</small></b>
-          </div>
-          <span class="hint">已核销 / 审核通过</span>
-        </article>
-      </section>
+      <a-row :gutter="[16, 16]">
+        <a-col :xs="24" :sm="12" :xl="6">
+          <a-card>
+            <a-statistic title="订单总量" :value="stats.orderTotal" />
+            <div class="muted stat-hint">含全部状态</div>
+          </a-card>
+        </a-col>
+        <a-col :xs="24" :sm="12" :xl="6">
+          <a-card>
+            <a-statistic title="处方总量" :value="stats.prescriptionTotal" />
+            <div class="muted stat-hint">含草稿与被驳回</div>
+          </a-card>
+        </a-col>
+        <a-col :xs="24" :sm="12" :xl="6">
+          <a-card>
+            <a-statistic title="驳回率" :value="rejection" suffix="%" />
+            <a-progress :percent="rejection" status="exception" :show-info="false" size="small" />
+            <div class="muted stat-hint">已驳回 / 已审方（驳回、待核销、已核销）</div>
+          </a-card>
+        </a-col>
+        <a-col :xs="24" :sm="12" :xl="6">
+          <a-card>
+            <a-statistic title="核销率" :value="dispense" suffix="%" />
+            <a-progress :percent="dispense" status="success" :show-info="false" size="small" />
+            <div class="muted stat-hint">已核销 / 审核通过（待核销、已核销）</div>
+          </a-card>
+        </a-col>
+      </a-row>
 
-      <section class="grid grid-2" style="margin-bottom:1rem">
-        <article class="card">
-          <div class="card-head"><div><h2>订单状态分布</h2><p>按当前筛选区间统计</p></div></div>
-          <div class="card-body bars">
-            <div v-for="bar in orderBars" :key="bar.key" class="bar-row">
-              <span class="bar-label">{{ bar.label }}</span>
-              <div class="bar-track"><i :style="{ width: `${bar.percent}%`, background: bar.color }"></i></div>
-              <b class="bar-value">{{ bar.value }}</b>
+      <a-row :gutter="[16, 16]">
+        <a-col :xs="24" :lg="12">
+          <a-card title="订单状态分布">
+            <template #extra><span class="muted">按当前筛选区间统计</span></template>
+            <div class="dist">
+              <div v-for="bar in orderBars" :key="bar.key" class="dist-row">
+                <span class="dist-label">{{ bar.label }}</span>
+                <a-progress
+                  class="dist-bar"
+                  :percent="bar.percent"
+                  :status="bar.status"
+                  :show-info="false"
+                  size="small"
+                />
+                <b class="dist-value">{{ bar.value }}</b>
+                <span class="dist-percent muted">{{ bar.percent }}%</span>
+              </div>
             </div>
-            <p v-if="!orderBars.length" class="rv-empty">暂无数据</p>
-          </div>
-        </article>
-        <article class="card">
-          <div class="card-head"><div><h2>处方状态分布</h2><p>草稿、待审核、驳回、核销各占多少</p></div></div>
-          <div class="card-body bars">
-            <div v-for="bar in rxBars" :key="bar.key" class="bar-row">
-              <span class="bar-label">{{ bar.label }}</span>
-              <div class="bar-track"><i :style="{ width: `${bar.percent}%`, background: bar.color }"></i></div>
-              <b class="bar-value">{{ bar.value }}</b>
+            <a-empty v-if="!orderBars.length" description="暂无数据" />
+          </a-card>
+        </a-col>
+        <a-col :xs="24" :lg="12">
+          <a-card title="处方状态分布">
+            <template #extra><span class="muted">草稿、待审核、驳回、核销各占多少</span></template>
+            <div class="dist">
+              <div v-for="bar in rxBars" :key="bar.key" class="dist-row">
+                <span class="dist-label">{{ bar.label }}</span>
+                <a-progress
+                  class="dist-bar"
+                  :percent="bar.percent"
+                  :status="bar.status"
+                  :show-info="false"
+                  size="small"
+                />
+                <b class="dist-value">{{ bar.value }}</b>
+                <span class="dist-percent muted">{{ bar.percent }}%</span>
+              </div>
             </div>
-            <p v-if="!rxBars.length" class="rv-empty">暂无数据</p>
-          </div>
-        </article>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div><h2>审计日志</h2><p>共 {{ total }} 条，点击一行看 detail</p></div>
-          <span class="badge badge-info">{{ page }} / {{ totalPages }}</span>
-        </div>
-        <table class="data-table">
-          <thead>
-            <tr><th>时间</th><th>动作</th><th>角色</th><th>目标</th><th>结果</th><th class="right">操作人</th></tr>
-          </thead>
-          <tbody>
-            <tr v-if="busy"><td colspan="6" class="mono">正在加载…</td></tr>
-            <tr v-else-if="!logs.length"><td colspan="6" class="mono">没有符合条件的日志</td></tr>
-            <tr v-for="entry in logs" :key="String(entry.id)" @click="selected = entry">
-              <td class="mono">{{ short(entry.createdAt) }}</td>
-              <td><b>{{ entry.action }}</b></td>
-              <td>{{ entry.actorRole }}</td>
-              <td class="mono">{{ entry.targetType }}#{{ entry.targetId }}</td>
-              <td>
-                <span class="badge badge-plain" :class="entry.result === 'SUCCESS' ? 'badge-ok' : 'badge-danger'">{{ entry.result }}</span>
-              </td>
-              <td class="right mono">{{ entry.operatorId }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="card-foot rv-pager">
-          <button class="btn btn-outline btn-sm" :disabled="busy || page <= 1" @click="load(page - 1)">上一页</button>
-          <span>{{ page }} / {{ totalPages }}</span>
-          <button class="btn btn-outline btn-sm" :disabled="busy || page >= totalPages" @click="load(page + 1)">下一页</button>
-        </div>
-      </section>
+            <a-empty v-if="!rxBars.length" description="暂无数据" />
+          </a-card>
+        </a-col>
+      </a-row>
     </template>
 
-    <div v-if="selected" class="modal-mask" @click.self="selected = null">
-      <div class="modal-card" style="width:min(720px,94vw)">
-        <header class="slip-head">
-          <div><h2>{{ selected.action }}</h2><p>{{ short(selected.createdAt) }} · {{ selected.actorRole }} · 操作人 {{ selected.operatorId }}</p></div>
-          <button class="drawer-close" style="position:static" @click="selected = null">×</button>
-        </header>
-        <dl class="kv" style="margin-top:1rem">
-          <dt>目标</dt><dd class="mono">{{ selected.targetType }}#{{ selected.targetId }}</dd>
-          <dt>结果</dt><dd>{{ selected.result }}</dd>
-          <dt>客户端 IP</dt><dd class="mono">{{ selected.clientIp || '未记录' }}</dd>
-        </dl>
-        <h3 class="wb-sub">detail</h3>
-        <pre class="log-json">{{ JSON.stringify(selected.detail ?? {}, null, 2) }}</pre>
-      </div>
-    </div>
+    <a-card title="审计日志" :body-style="{ padding: 0 }">
+      <template #extra>
+        <span class="muted">共 {{ total }} 条 · 点击行查看 detail</span>
+      </template>
+      <a-table
+        :columns="columns"
+        :data-source="logs"
+        :loading="busy"
+        :pagination="pagination"
+        :scroll="{ x: 900 }"
+        :custom-row="(record) => ({ onClick: () => openDetail(record), class: 'log-row' })"
+        :locale="{ emptyText: '没有符合条件的日志' }"
+        row-key="id"
+        @change="onTableChange"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'createdAt'">
+            <span class="mono">{{ short(record.createdAt) }}</span>
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <span class="mono">{{ record.action }}</span>
+          </template>
+          <template v-else-if="column.key === 'target'">
+            <span class="mono">{{ record.targetType }}#{{ record.targetId }}</span>
+          </template>
+          <template v-else-if="column.key === 'result'">
+            <a-tag :color="record.result === 'SUCCESS' ? 'success' : 'error'">{{ record.result }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'operator'">
+            <span class="mono">{{ record.operatorId }}</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <a-button type="link" size="small" @click.stop="openDetail(record)">详情</a-button>
+          </template>
+        </template>
+      </a-table>
+    </a-card>
+
+    <a-drawer v-model:open="detailOpen" title="审计日志详情" placement="right" :width="640">
+      <template v-if="selected">
+        <a-descriptions bordered size="small" :column="1">
+          <a-descriptions-item label="时间">{{ short(selected.createdAt) }}</a-descriptions-item>
+          <a-descriptions-item label="动作">
+            <span class="mono">{{ selected.action }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="目标">
+            <span class="mono">{{ selected.targetType }}#{{ selected.targetId }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="结果">
+            <a-tag :color="selected.result === 'SUCCESS' ? 'success' : 'error'">{{ selected.result }}</a-tag>
+          </a-descriptions-item>
+          <a-descriptions-item label="操作角色">{{ selected.actorRole }}</a-descriptions-item>
+          <a-descriptions-item label="操作人">
+            <span class="mono">{{ selected.operatorId }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="客户端 IP">
+            <span class="mono">{{ selected.clientIp || '未记录' }}</span>
+          </a-descriptions-item>
+        </a-descriptions>
+
+        <a-divider orientation="left">detail</a-divider>
+        <pre class="mono log-json">{{ detailText }}</pre>
+      </template>
+      <a-empty v-else description="请选择一条日志" />
+    </a-drawer>
   </div>
 </template>
+
+<style scoped>
+.date-picker {
+  width: 150px;
+}
+
+.action-input {
+  width: 180px;
+}
+
+.role-select {
+  width: 150px;
+}
+
+.stat-hint {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.dist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dist-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 72px 44px;
+  gap: 12px;
+  align-items: center;
+}
+
+.dist-label {
+  font-size: 13px;
+}
+
+.dist-bar {
+  margin: 0;
+}
+
+.dist-value,
+.dist-percent {
+  text-align: right;
+}
+
+.dist-percent {
+  font-size: 12px;
+}
+
+.log-json {
+  max-height: 360px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+:deep(.log-row) {
+  cursor: pointer;
+}
+
+@media (max-width: 576px) {
+  .dist-row {
+    grid-template-columns: 76px minmax(0, 1fr) 56px;
+  }
+
+  .dist-percent {
+    display: none;
+  }
+}
+</style>
