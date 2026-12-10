@@ -81,8 +81,6 @@ function onMenuClick({ key }) {
   if (window.innerWidth < 992) collapsed.value = true
 }
 
-const userMenuItems = [{ key: 'logout', icon: LogoutOutlined, label: '退出登录' }]
-
 async function onUserMenu({ key }) {
   if (key !== 'logout') return
   await auth.logout()
@@ -146,16 +144,21 @@ async function onUserMenu({ key }) {
           </div>
         </div>
 
-        <a-dropdown placement="bottomRight">
-          <a class="account" @click.prevent>
+        <a-dropdown placement="bottomRight" :trigger="['click']">
+          <a-button type="text" class="account" aria-label="账号菜单">
             <a-avatar class="avatar">{{ auth.user.name?.slice(0, 1) }}</a-avatar>
             <span class="account-name">
               {{ auth.user.name }}
               <small>{{ roleLabel[auth.user.role] }}</small>
             </span>
-          </a>
+          </a-button>
           <template #overlay>
-            <a-menu :items="userMenuItems" @click="onUserMenu" />
+            <a-menu @click="onUserMenu">
+              <a-menu-item key="logout">
+                <template #icon><LogoutOutlined /></template>
+                退出登录
+              </a-menu-item>
+            </a-menu>
           </template>
         </a-dropdown>
       </a-layout-header>
@@ -269,6 +272,8 @@ async function onUserMenu({ key }) {
 
 .account {
   display: flex;
+  height: auto;
+  padding: 4px 8px;
   align-items: center;
   gap: 8px;
   color: inherit;
