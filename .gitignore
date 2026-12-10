@@ -56,3 +56,6 @@ CLAUDE.md
 
 # message images (local storage)
 storage/
+
+# 设计图导出物（PlantUML 生成，不入库）
+docs/02-design/diagrams/*.png
