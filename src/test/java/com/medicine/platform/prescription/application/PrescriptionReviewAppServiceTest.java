@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,7 +34,9 @@ import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
 import com.medicine.platform.prescription.domain.PrescriptionItem;
 import com.medicine.platform.prescription.domain.PrescriptionRepository;
+import com.medicine.platform.prescription.domain.PrescriptionRisk;
 import com.medicine.platform.prescription.domain.PrescriptionStatus;
+import com.medicine.platform.prescription.domain.RiskLevel;
 
 /**
  * 药师审方应用服务测试（Mockito，不起 Spring）。
@@ -54,6 +57,8 @@ class PrescriptionReviewAppServiceTest {
     private DrugRepository drugRepository;
     @Mock
     private AuditPort auditPort;
+    @Mock
+    private PrescriptionRiskService prescriptionRiskService;
 
     private PrescriptionAppService appService;
 
@@ -61,7 +66,23 @@ class PrescriptionReviewAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort);
+                auditPort, prescriptionRiskService);
+        lenient().when(prescriptionRiskService.analyze(any())).thenReturn(java.util.List.of());
+    }
+
+    @Test
+    void approveRequiresReasonWhenRedRiskPresent() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(pending));
+        when(prescriptionRiskService.analyze(pending)).thenReturn(List.of(
+                new PrescriptionRisk("DOSE_DAILY_EXCEEDED", RiskLevel.RED, "每日剂量超限")));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.approve(pharmacist(), 1L, 1, null), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        assertThat(exception.getMessage()).contains("放行依据");
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
     @Test
@@ -71,7 +92,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1))
                 .thenReturn(true);
 
-        Prescription result = appService.approve(pharmacist(), 1L, 1);
+        Prescription result = appService.approve(pharmacist(), 1L, 1, null);
 
         assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.PENDING_DISPENSING);
         assertThat(result.getVersion()).isEqualTo(2);
@@ -87,7 +108,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1))
                 .thenReturn(true);
 
-        appService.approve(pharmacist(), 1L, 1);
+        appService.approve(pharmacist(), 1L, 1, null);
 
         ArgumentCaptor<OperationLog> captor = ArgumentCaptor.forClass(OperationLog.class);
         verify(auditPort).record(captor.capture());
@@ -103,7 +124,7 @@ class PrescriptionReviewAppServiceTest {
     @Test
     void approveThrowsForbiddenForNonPharmacist() {
         BizException exception = catchThrowableOfType(
-                () -> appService.approve(doctor(), 1L, 1), BizException.class);
+                () -> appService.approve(doctor(), 1L, 1, null), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40301);
         verify(prescriptionRepository, never()).findAggregateById(anyLong());
@@ -115,7 +136,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(draft));
 
         BizException exception = catchThrowableOfType(
-                () -> appService.approve(pharmacist(), 1L, 0), BizException.class);
+                () -> appService.approve(pharmacist(), 1L, 0, null), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40901);
         verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
@@ -130,7 +151,7 @@ class PrescriptionReviewAppServiceTest {
                 .thenReturn(false);
 
         BizException exception = catchThrowableOfType(
-                () -> appService.approve(pharmacist(), 1L, 1), BizException.class);
+                () -> appService.approve(pharmacist(), 1L, 1, null), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40902);
         verify(flowRecordRepository, never()).append(any());
@@ -141,7 +162,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.findAggregateById(99L)).thenReturn(Optional.empty());
 
         BizException exception = catchThrowableOfType(
-                () -> appService.approve(pharmacist(), 99L, 0), BizException.class);
+                () -> appService.approve(pharmacist(), 99L, 0, null), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40401);
     }
@@ -224,7 +245,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_DISPENSING, 1))
                 .thenReturn(true);
 
-        Prescription result = appService.dispense(pharmacist(), 1L, 1);
+        Prescription result = appService.dispense(pharmacist(), 1L, 1, "PH-2026-0001");
 
         assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
         assertThat(result.getDispensedAt()).isNotNull();
@@ -234,14 +255,13 @@ class PrescriptionReviewAppServiceTest {
     }
 
     @Test
-    void dispenseThrowsConflictWhenAlreadyDispensed() {
+    void dispenseIsIdempotentWhenAlreadyDispensed() {
         Prescription dispensed = dispensedPrescription();
         when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(dispensed));
 
-        BizException exception = catchThrowableOfType(
-                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+        Prescription result = appService.dispense(pharmacist(), 1L, 1, "PH-2026-0001");
 
-        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
         verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
         verify(flowRecordRepository, never()).append(any());
     }
@@ -252,7 +272,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(expired));
 
         BizException exception = catchThrowableOfType(
-                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+                () -> appService.dispense(pharmacist(), 1L, 1, "PH-2026-0001"), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40901);
         verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
@@ -262,7 +282,7 @@ class PrescriptionReviewAppServiceTest {
     @Test
     void dispenseThrowsForbiddenForAdmin() {
         BizException exception = catchThrowableOfType(
-                () -> appService.dispense(admin(), 1L, 1), BizException.class);
+                () -> appService.dispense(admin(), 1L, 1, "PH-2026-0001"), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40301);
         verify(prescriptionRepository, never()).findAggregateById(anyLong());
@@ -273,7 +293,7 @@ class PrescriptionReviewAppServiceTest {
         when(prescriptionRepository.findAggregateById(99L)).thenReturn(Optional.empty());
 
         BizException exception = catchThrowableOfType(
-                () -> appService.dispense(pharmacist(), 99L, 0), BizException.class);
+                () -> appService.dispense(pharmacist(), 99L, 0, null), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40401);
     }
@@ -286,7 +306,7 @@ class PrescriptionReviewAppServiceTest {
                 .thenReturn(false);
 
         BizException exception = catchThrowableOfType(
-                () -> appService.dispense(pharmacist(), 1L, 1), BizException.class);
+                () -> appService.dispense(pharmacist(), 1L, 1, "PH-2026-0001"), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40902);
         verify(flowRecordRepository, never()).append(any());

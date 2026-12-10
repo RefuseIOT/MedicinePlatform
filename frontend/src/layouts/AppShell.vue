@@ -1,47 +1,311 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import {
+  AppstoreOutlined,
+  BarChartOutlined,
+  CheckCircleOutlined,
+  CompassOutlined,
+  FileTextOutlined,
+  LogoutOutlined,
+  MedicineBoxOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  MessageOutlined,
+  TeamOutlined,
+} from '@ant-design/icons-vue'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const open = ref(false)
+const collapsed = ref(false)
+
 const roleLabel = { PATIENT: '患者', DOCTOR: '医生', PHARMACIST: '药师', ADMIN: '管理员' }
-const menu = computed(() => ({
-  PATIENT: [['overview', '工作台'], ['doctors', '找医生'], ['orders', '我的问诊'], ['consultations', '图文问诊'], ['prescriptions', '我的处方']],
-  DOCTOR: [['overview', '工作台'], ['orders', '接诊管理'], ['consultations', '进行中问诊'], ['prescriptions', '处方管理']],
-  PHARMACIST: [['overview', '工作台'], ['review', '审方队列'], ['dispense', '处方核销'], ['drugs', '药品目录']],
-  ADMIN: [['overview', '工作台'], ['users', '账号管理'], ['drugs', '药品目录'], ['prescriptions', '处方查询'], ['statistics', '统计与日志']],
-})[auth.user?.role] || [])
-const prefix = computed(() => auth.user?.role?.toLowerCase() || '')
-async function signOut() { await auth.logout(); await router.replace('/login') }
+
+/** 角色导航：只挂真实可用页面，与路由表一一对应。 */
+const NAV = {
+  PATIENT: [
+    { title: '问诊', items: [
+      { to: '/patient/doctors', label: '找医生', icon: CompassOutlined },
+      { to: '/patient/orders', label: '我的问诊', icon: FileTextOutlined },
+      { to: '/patient/consultations', label: '图文问诊', icon: MessageOutlined },
+    ] },
+  ],
+  DOCTOR: [
+    { title: '接诊', items: [
+      { to: '/doctor/orders', label: '接诊工作台', icon: AppstoreOutlined },
+      { to: '/doctor/consultations', label: '进行中问诊', icon: MessageOutlined },
+    ] },
+    { title: '处方', items: [
+      { to: '/doctor/prescriptions', label: '处方管理', icon: MedicineBoxOutlined },
+    ] },
+  ],
+  PHARMACIST: [
+    { title: '审方', items: [
+      { to: '/pharmacist/review', label: '审方队列', icon: CheckCircleOutlined },
+      { to: '/pharmacist/dispense', label: '处方核销', icon: MedicineBoxOutlined },
+    ] },
+    { title: '基础数据', items: [
+      { to: '/pharmacist/drugs', label: '药品目录', icon: FileTextOutlined },
+    ] },
+  ],
+  ADMIN: [
+    { title: '运营', items: [
+      { to: '/admin/statistics', label: '统计与审计', icon: BarChartOutlined },
+      { to: '/admin/prescriptions', label: '处方监管', icon: MedicineBoxOutlined },
+      { to: '/admin/users', label: '账号管理', icon: TeamOutlined },
+    ] },
+    { title: '基础数据', items: [
+      { to: '/admin/drugs', label: '药品目录', icon: FileTextOutlined },
+    ] },
+  ],
+}
+
+const nav = computed(() => NAV[auth.user?.role] || [])
+const home = computed(() => nav.value[0]?.items[0]?.to || '/login')
+const title = computed(() => route.meta.title || roleLabel[auth.user?.role] || '')
+const subtitle = computed(() => route.meta.subtitle || '')
+
+/** 菜单高亮：取匹配最长的路径，兼容 /patient/consultations/1 这类子路径。 */
+const selectedKeys = computed(() => {
+  const all = nav.value.flatMap((group) => group.items)
+  const hit = all
+    .filter((item) => route.path === item.to || route.path.startsWith(item.to + '/'))
+    .sort((a, b) => b.to.length - a.to.length)[0]
+  return hit ? [hit.to] : []
+})
+
+function onMenuClick({ key }) {
+  router.push(String(key))
+  if (window.innerWidth < 992) collapsed.value = true
+}
+
+async function onUserMenu({ key }) {
+  if (key !== 'logout') return
+  await auth.logout()
+  await router.replace('/login')
+}
 </script>
 
 <template>
-  <div v-if="auth.user" class="app-shell">
-    <aside class="sidebar" :class="{ open }">
-      <div class="brand"><span class="brand-icon">医</span><div><b>云诊方</b><small>MEDICINE PLATFORM</small></div></div>
-      <div class="role-badge">{{ roleLabel[auth.user.role] }}工作区</div>
-      <nav>
-        <RouterLink v-for="item in menu" :key="item[0]" :to="`/${prefix}/${item[0]}`" @click="open = false">
-          <span class="nav-dot"></span>{{ item[1] }}
-        </RouterLink>
-      </nav>
-      <div class="sidebar-foot"><span>系统状态</span><b><i></i>服务联调中</b></div>
-    </aside>
-    <div v-if="open" class="scrim" @click="open = false"></div>
-    <main class="main-area">
-      <header class="topbar">
-        <button class="menu-button" aria-label="打开菜单" @click="open = !open">☰</button>
-        <div class="breadcrumb">{{ route.meta.title || roleLabel[auth.user.role] + '工作台' }}</div>
-        <div class="account">
-          <div class="avatar">{{ auth.user.name?.slice(0, 1) }}</div>
-          <div><b>{{ auth.user.name }}</b><small>{{ auth.user.phoneMasked || roleLabel[auth.user.role] }}</small></div>
-          <button class="ghost-button" @click="signOut">退出</button>
+  <a-layout v-if="auth.user" class="shell">
+    <a-layout-sider
+      v-model:collapsed="collapsed"
+      class="sider"
+      theme="dark"
+      collapsible
+      :trigger="null"
+      breakpoint="lg"
+      :collapsed-width="0"
+      :width="228"
+    >
+      <div class="brand" @click="router.push(home)">
+        <span class="brand-logo">医</span>
+        <div v-show="!collapsed" class="brand-text">
+          <strong>云诊方</strong>
+          <small>MEDICINE PLATFORM</small>
         </div>
-      </header>
-      <div class="page-content"><RouterView /></div>
-    </main>
-  </div>
+      </div>
+
+      <a-menu
+        theme="dark"
+        mode="inline"
+        :selected-keys="selectedKeys"
+        class="menu"
+        @click="onMenuClick"
+      >
+        <a-menu-item-group v-for="group in nav" :key="group.title" :title="group.title">
+          <a-menu-item v-for="item in group.items" :key="item.to">
+            <template #icon><component :is="item.icon" /></template>
+            {{ item.label }}
+          </a-menu-item>
+        </a-menu-item-group>
+      </a-menu>
+
+      <div v-show="!collapsed" class="sider-foot">
+        <a-badge status="processing" />
+        <span>已连接后端</span>
+      </div>
+    </a-layout-sider>
+
+    <a-layout>
+      <a-layout-header class="header">
+        <div class="header-left">
+          <a-button type="text" aria-label="展开或收起菜单" @click="collapsed = !collapsed">
+            <template #icon>
+              <MenuUnfoldOutlined v-if="collapsed" />
+              <MenuFoldOutlined v-else />
+            </template>
+          </a-button>
+          <div class="header-title">
+            <b>{{ title }}</b>
+            <span v-if="subtitle">{{ subtitle }}</span>
+          </div>
+        </div>
+
+        <a-dropdown placement="bottomRight" :trigger="['click']">
+          <a-button type="text" class="account" aria-label="账号菜单">
+            <a-avatar class="avatar">{{ auth.user.name?.slice(0, 1) }}</a-avatar>
+            <span class="account-name">
+              {{ auth.user.name }}
+              <small>{{ roleLabel[auth.user.role] }}</small>
+            </span>
+          </a-button>
+          <template #overlay>
+            <a-menu @click="onUserMenu">
+              <a-menu-item key="logout">
+                <template #icon><LogoutOutlined /></template>
+                退出登录
+              </a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
+      </a-layout-header>
+
+      <a-layout-content class="content">
+        <RouterView />
+      </a-layout-content>
+    </a-layout>
+  </a-layout>
+  <RouterView v-else />
 </template>
+
+<style scoped>
+.shell {
+  min-height: 100vh;
+}
+
+.sider {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 20px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.brand-logo {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.brand-text strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.brand-text small {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.menu {
+  border-inline-end: 0;
+}
+
+.sider-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid #f0f0f0;
+  background: var(--surface);
+  color: rgba(0, 0, 0, 0.88);
+  line-height: normal;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.header-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.header-title b {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.header-title span {
+  overflow: hidden;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account {
+  display: flex;
+  height: auto;
+  padding: 4px 8px;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+}
+
+.avatar {
+  background: var(--brand);
+}
+
+.account-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.account-name :deep(small) {
+  line-height: 1.2;
+}
+
+.account-name small {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+}
+
+.content {
+  padding: 24px;
+}
+
+@media (max-width: 768px) {
+  .header,
+  .content {
+    padding-inline: 12px;
+  }
+}
+</style>

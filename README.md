@@ -95,6 +95,8 @@ npm run dev
 
 将显示前端地址
 
+> 前端组件与视觉遵循 Ant Design 5 设计规范（ant-design-vue 4），主题令牌与交互约定见 `docs/02-design/前端设计规范.md`。
+
 # S2 准备
 
 ## 后端准备
@@ -147,3 +149,23 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 - `V4` 建 `operation_log` 审计日志表，登录、订单、处方与账号维护动作会追加记录；
 - 该表只追加，管理端仅通过 `/api/v1/admin/audit-logs` 只读查询，不提供修改与删除。
 
+机器预审还需要药品安全字段（V7）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V7__s4_drug_safety.sql"
+```
+
+- `V7` 给 `drug` 加剂量、疗程、成分标记与抗菌药分级字段，并按常见成人说明书给演示药品补真实上限；
+- 脚本与 V1 一样用「列不存在才新增」的存储过程，可重复执行，补跑不会报 `Duplicate column`。
+
+结构化剂量（V8）：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
+```
+
+- `V8` 给 `prescription_item` 加单次剂量、剂量单位与每日次数；三列可空，历史处方仍按 `dosage` 文本展示，机器预审自动回退到「总量 ÷ 天数」估算；同样可重复执行。
+
+> 排障：处方相关接口若返回 `50000 服务器内部错误`，绝大多数是漏执行 `V7`/`V8`——缺列时 MySQL 会报 `Unknown column`。补跑上面两个脚本即可，无需重启后端或重新登录。
+
+问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。

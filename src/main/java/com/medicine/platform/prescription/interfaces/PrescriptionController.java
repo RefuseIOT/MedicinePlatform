@@ -18,8 +18,11 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.prescription.application.PrescriptionAppService;
 import com.medicine.platform.prescription.application.PrescriptionItemCommand;
 import com.medicine.platform.prescription.application.PrescriptionQueryService;
+import com.medicine.platform.prescription.application.PrescriptionRiskService;
 import com.medicine.platform.prescription.domain.Prescription;
+import com.medicine.platform.prescription.domain.PrescriptionRisk;
 import com.medicine.platform.prescription.interfaces.dto.ApprovePrescriptionRequest;
+import com.medicine.platform.prescription.interfaces.dto.CancelPrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.CreatePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.DispensePrescriptionRequest;
 import com.medicine.platform.prescription.interfaces.dto.PrescriptionFlowRecordVO;
@@ -38,11 +41,14 @@ public class PrescriptionController {
 
     private final PrescriptionAppService prescriptionAppService;
     private final PrescriptionQueryService prescriptionQueryService;
+    private final PrescriptionRiskService prescriptionRiskService;
 
     public PrescriptionController(PrescriptionAppService prescriptionAppService,
-                                  PrescriptionQueryService prescriptionQueryService) {
+                                  PrescriptionQueryService prescriptionQueryService,
+                                  PrescriptionRiskService prescriptionRiskService) {
         this.prescriptionAppService = prescriptionAppService;
         this.prescriptionQueryService = prescriptionQueryService;
+        this.prescriptionRiskService = prescriptionRiskService;
     }
 
     /**
@@ -91,14 +97,48 @@ public class PrescriptionController {
     }
 
     /**
+     * 撤回已提交的处方（T2，药师处理前开方医生可撤回）。
+     */
+    @PostMapping("/prescriptions/{id}/withdraw")
+    public ApiResponse<PrescriptionVO> withdraw(@PathVariable Long id,
+                                                @Valid @RequestBody SubmitPrescriptionRequest request,
+                                                @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.withdraw(currentUser, id, request.version());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 作废处方：草稿走 T7，已驳回走 T6，需填理由。
+     */
+    @PostMapping("/prescriptions/{id}/cancel")
+    public ApiResponse<PrescriptionVO> cancel(@PathVariable Long id,
+                                              @Valid @RequestBody CancelPrescriptionRequest request,
+                                              @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionAppService.cancel(currentUser, id, request.version(),
+                request.reason());
+        return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
      * 药师审核通过。
      */
     @PostMapping("/prescriptions/{id}/approve")
     public ApiResponse<PrescriptionVO> approve(@PathVariable Long id,
                                                @Valid @RequestBody ApprovePrescriptionRequest request,
                                                @AuthenticationPrincipal CurrentUser currentUser) {
-        Prescription prescription = prescriptionAppService.approve(currentUser, id, request.version());
+        Prescription prescription = prescriptionAppService.approve(currentUser, id, request.version(),
+                request.comment());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 机器预审：返回该处方的全部风险项（供审方页展示，与审核时的拦截规则同源）。
+     */
+    @GetMapping("/prescriptions/{id}/risks")
+    public ApiResponse<List<PrescriptionRisk>> risks(@PathVariable Long id,
+                                                     @AuthenticationPrincipal CurrentUser currentUser) {
+        Prescription prescription = prescriptionQueryService.getPrescription(currentUser, id);
+        return ApiResponse.ok(prescriptionRiskService.analyze(prescription));
     }
 
     /**
@@ -120,8 +160,19 @@ public class PrescriptionController {
     public ApiResponse<PrescriptionVO> dispense(@PathVariable Long id,
                                                 @Valid @RequestBody DispensePrescriptionRequest request,
                                                 @AuthenticationPrincipal CurrentUser currentUser) {
-        Prescription prescription = prescriptionAppService.dispense(currentUser, id, request.version());
+        Prescription prescription = prescriptionAppService.dispense(currentUser, id, request.version(),
+                request.voucherNo());
         return ApiResponse.ok(PrescriptionVO.from(prescription));
+    }
+
+    /**
+     * 按订单查询最近一张处方（患者/医生用，用于电子处方与工作台展示）。
+     */
+    @GetMapping("/consultation-orders/{orderId}/prescriptions")
+    public ApiResponse<PrescriptionVO> byOrder(@PathVariable Long orderId,
+                                               @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(PrescriptionVO.from(
+                prescriptionQueryService.getByOrderId(currentUser, orderId)));
     }
 
     /**
@@ -138,7 +189,8 @@ public class PrescriptionController {
     private List<PrescriptionItemCommand> toCommands(List<PrescriptionItemRequest> items) {
         return items.stream()
                 .map(item -> new PrescriptionItemCommand(item.drugId(), item.quantity(),
-                        item.dosage(), item.days()))
+                        item.dosage(), item.days(), item.singleDose(), item.doseUnit(),
+                        item.frequencyPerDay()))
                 .toList();
     }
 }

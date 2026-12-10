@@ -56,6 +56,8 @@ class PrescriptionAppServiceTest {
     private DrugRepository drugRepository;
     @Mock
     private AuditPort auditPort;
+    @Mock
+    private PrescriptionRiskService prescriptionRiskService;
 
     private PrescriptionAppService appService;
 
@@ -63,7 +65,7 @@ class PrescriptionAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort);
+                auditPort, prescriptionRiskService);
     }
 
     @Test
@@ -94,7 +96,7 @@ class PrescriptionAppServiceTest {
         BizException exception = catchThrowableOfType(() -> appService.createDraft(
                 doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(prescriptionRepository, never()).insert(any());
     }
 
@@ -236,6 +238,70 @@ class PrescriptionAppServiceTest {
                 () -> appService.submit(doctor(), 1L, 0), BizException.class);
 
         assertThat(exception.getCode()).isEqualTo(40902);
+        verify(flowRecordRepository, never()).append(any());
+    }
+
+    @Test
+    void withdrawSucceedsFromPendingReview() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+        when(prescriptionRepository.updateWithVersion(pending, PrescriptionStatus.PENDING_REVIEW, 1))
+                .thenReturn(true);
+
+        Prescription result = appService.withdraw(doctor(), 1L, 1);
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DRAFT);
+        verify(flowRecordRepository).append(any());
+    }
+
+    @Test
+    void cancelDiscardsDraftPrescription() {
+        Prescription draft = draftPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(draft));
+        when(prescriptionRepository.updateWithVersion(draft, PrescriptionStatus.DRAFT, 0)).thenReturn(true);
+
+        Prescription result = appService.cancel(doctor(), 1L, 0, "患者改为线下就诊");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.CANCELLED);
+        verify(flowRecordRepository).append(any());
+    }
+
+    @Test
+    void cancelAbandonsRejectedPrescription() {
+        Prescription rejected = rejectedPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(rejected));
+        when(prescriptionRepository.updateWithVersion(rejected, PrescriptionStatus.REJECTED, 1))
+                .thenReturn(true);
+
+        Prescription result = appService.cancel(doctor(), 1L, 1, "改用其他治疗方案");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelRejectsPendingReviewPrescription() {
+        Prescription pending = pendingReviewPrescription();
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(1L, 2L)).thenReturn(Optional.of(pending));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.cancel(doctor(), 1L, 1, "不想要了"), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(flowRecordRepository, never()).append(any());
+    }
+
+    @Test
+    void dispenseReturnsFirstResultWhenAlreadyDispensed() {
+        Prescription dispensed = Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L,
+                "上呼吸道感染", PrescriptionStatus.DISPENSED, null, null, NOW, NOW.plusDays(3), NOW,
+                4, NOW, NOW, List.of(item()));
+        when(prescriptionRepository.findAggregateById(1L)).thenReturn(Optional.of(dispensed));
+
+        Prescription result = appService.dispense(
+                new CurrentUser(5L, Role.PHARMACIST, "药师"), 1L, 4, "PH-2026-0001");
+
+        assertThat(result.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+        verify(prescriptionRepository, never()).updateWithVersion(any(), any(), anyInt());
         verify(flowRecordRepository, never()).append(any());
     }
 

@@ -19,6 +19,14 @@ public interface PrescriptionRepository {
     Optional<Prescription> findAggregateByIdAndPatientId(Long id, Long patientId);
 
     /**
+     * 按订单查最近一张处方：患者按 patient_id、医生按 doctor_id 过滤，归属条件进 SQL。
+     * 用于「问诊结束后查看电子处方」与医生工作台展示本次处方。
+     */
+    Optional<Prescription> findAggregateByOrderIdAndPatientId(Long orderId, Long patientId);
+
+    Optional<Prescription> findAggregateByOrderIdAndDoctorId(Long orderId, Long doctorId);
+
+    /**
      * 插入处方与明细，返回数据库生成的主键。
      */
     Long insert(Prescription prescription);

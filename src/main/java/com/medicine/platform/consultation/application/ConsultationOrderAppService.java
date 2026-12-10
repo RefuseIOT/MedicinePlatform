@@ -28,6 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 问诊订单应用服务：编排下单与支付用例，状态迁移仍由领域聚合负责。
+ *
+ * <p>订单不属于当前用户时统一抛 403/40301（ADR-012）：查询一律带归属条件
+ * （{@code findByIdAndPatientId} / {@code findByIdAndDoctorId}），查不到即视为越权，
+ * 不区分「别人的订单」与「订单不存在」，避免用订单号探测资源。</p>
  */
 @Service
 public class ConsultationOrderAppService {
@@ -87,9 +91,9 @@ public class ConsultationOrderAppService {
         }
         Long patientId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         User user = userRepository.findById(patientId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "当前登录用户不存在"));
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new BizException(ErrorCode.WRONG_PASSWORD);
         }
@@ -112,7 +116,7 @@ public class ConsultationOrderAppService {
         }
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         order.accept(doctorId, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
@@ -135,7 +139,7 @@ public class ConsultationOrderAppService {
         }
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         order.reject(doctorId, reason, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
@@ -156,7 +160,7 @@ public class ConsultationOrderAppService {
         }
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         boolean hasPrescriptionForFinish = prescriptionLookupPort.hasPrescriptionForFinish(orderId);
         order.finish(doctorId, noPrescription, hasPrescriptionForFinish, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
@@ -178,13 +182,36 @@ public class ConsultationOrderAppService {
         }
         Long patientId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndPatientId(orderId, patientId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         OrderStatus beforeStatus = order.getStatus();
         order.cancelByPatient(patientId, reason, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, beforeStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         auditOrder("ORDER_CANCEL", currentUser, orderId, null);
+        return order;
+    }
+
+    /**
+     * 管理员退款登记：拒诊或超时取消后，把「待退款」订单置为「已退款」。
+     *
+     * <p>本期不接真实支付通道，退钱在线下完成，管理员用本接口把账目收口；
+     * 因此用 {@code findById} 全量查（管理员本身有全量可见性），查不到返回 404。</p>
+     */
+    @Transactional
+    public ConsultationOrder refundOrder(CurrentUser currentUser, Long orderId, int version) {
+        if (currentUser.role() != Role.ADMIN) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅管理员可确认退款");
+        }
+        ConsultationOrder order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "订单不存在"));
+        order.markRefunded(version, LocalDateTime.now());
+        if (!orderRepository.updateWithVersion(order, OrderStatus.CANCELLED, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("refundStatus", order.getRefundStatus().name());
+        auditOrder("ORDER_REFUND", currentUser, orderId, detail);
         return order;
     }
 

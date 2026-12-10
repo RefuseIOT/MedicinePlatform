@@ -12,11 +12,13 @@
 | 4 | `V4__s4_operation_log.sql` | S4 | `operation_log` |
 | 5 | `V5__s2_message_pagination.sql` | S2 增补 | 把消息索引替换为 `(order_id, sent_at, id)`，保证同毫秒消息稳定排序/翻页 |
 | 6 | `V6__s3_review_guards.sql` | S3 增补 | 驳回理由 10～500 字、待核销/已核销必须有 `valid_until`；禁止 UPDATE 流转记录 |
+| 7 | `V7__s4_drug_safety.sql` | S4 增补 | `drug` 补 `strength/dose_unit/max_daily_dose/max_days/allergen/antibiotic_level`，并补演示药品上限 |
+| 8 | `V8__s4_item_dose.sql` | S4 增补 | `prescription_item` 补 `single_dose/dose_unit/frequency_per_day`（机器预审用） |
 | — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
 | — | `seed/S3__review_seed.sql` | S3 联调（可选） | 待审核、已驳回、重提后待审核、审核通过待核销处方各 1 张 |
 
 > V3 不新增主表；S3 的约束/触发器在 `V6__s3_review_guards.sql`，联调种子在 `seed/S3__review_seed.sql`，因此没有 `V3__*.sql`。
-> V5 只改 `consultation_message` 的索引；V6 只加 CHECK 与触发器，不新增表/列。两个 seed 都是开发联调数据，**不要在生产执行**。
+> V5 只改 `consultation_message` 的索引；V6 只加 CHECK 与触发器；V7/V8 只给 `drug`、`prescription_item` 补可空的安全/剂量列，不新增表。两个 seed 都是开发联调数据，**不要在生产执行**。
 
 ## 执行方式
 
@@ -35,6 +37,8 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V4__s4_operation_log.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V5__s2_message_pagination.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V6__s3_review_guards.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V7__s4_drug_safety.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
 ```
 
 联调种子（可选，仅开发/演示库，可重复执行）：
@@ -46,7 +50,7 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 
 上述 `-e "source <脚本>"` 形式在 cmd 与 PowerShell 中均可直接执行；不要使用 `<` 重定向（PowerShell 会报保留运算符错误），也不要用 `Get-Content | mysql`，避免编码变化。命令中的 `--default-character-set=utf8mb4` 用于保证中文种子不乱码。
 
-> V1、V5、V6 使用 `DELIMITER` 与存储过程/触发器做幂等 DDL，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行这些脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
+> V1、V5、V6、V7、V8 使用 `DELIMITER` 与存储过程/触发器做幂等 DDL，这是 mysql 命令行客户端语法；JDBC/Flyway 不能直接执行这些脚本。本项目未接 Flyway，请按上面的 mysql CLI 方式执行。
 
 ### 3. 验证
 
@@ -78,6 +82,16 @@ FROM information_schema.CHECK_CONSTRAINTS
 WHERE CONSTRAINT_SCHEMA = 'medicine'
   AND CONSTRAINT_NAME IN ('chk_prescription_reject_reason', 'chk_prescription_valid_until');
 SHOW TRIGGERS LIKE 'prescription_flow_record';
+
+-- V7/V8：处方安全与结构化剂量列（缺列时处方接口会返回 50000）
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'medicine'
+  AND ((TABLE_NAME = 'drug'
+        AND COLUMN_NAME IN ('strength', 'max_daily_dose', 'max_days', 'allergen', 'antibiotic_level'))
+    OR (TABLE_NAME = 'prescription_item'
+        AND COLUMN_NAME IN ('single_dose', 'dose_unit', 'frequency_per_day')));
+-- 应为 8 行
 ```
 
 ## S2 联调种子数据（可选）

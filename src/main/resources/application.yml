@@ -1,6 +1,11 @@
 spring:
   application:
     name: medicine-platform
+  servlet:
+    multipart:
+      # 问诊图片上限：单文件 5 MB，整体请求略大一点留给表单字段
+      max-file-size: 5MB
+      max-request-size: 6MB
   config:
     # 本机数据库配置；若不存在时静默跳过，回退到下面的默认值
     import: optional:file:./application-local.yml
@@ -28,3 +33,7 @@ consultation:
     initial-delay-ms: 30000
     unpaid-interval-ms: 60000
     unaccepted-interval-ms: 600000
+
+# 问诊图片存储目录（相对启动目录）；该目录已在 .gitignore 中忽略
+storage:
+  messages-dir: ./storage/messages

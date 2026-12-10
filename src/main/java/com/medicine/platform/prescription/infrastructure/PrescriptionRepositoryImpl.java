@@ -41,6 +41,18 @@ public class PrescriptionRepositoryImpl implements PrescriptionRepository {
     }
 
     @Override
+    public Optional<Prescription> findAggregateByOrderIdAndPatientId(Long orderId, Long patientId) {
+        return Optional.ofNullable(prescriptionMapper.findByOrderIdAndPatientId(orderId, patientId))
+                .map(this::assemble);
+    }
+
+    @Override
+    public Optional<Prescription> findAggregateByOrderIdAndDoctorId(Long orderId, Long doctorId) {
+        return Optional.ofNullable(prescriptionMapper.findByOrderIdAndDoctorId(orderId, doctorId))
+                .map(this::assemble);
+    }
+
+    @Override
     public Long insert(Prescription prescription) {
         prescriptionMapper.insert(prescription);
         for (PrescriptionItem item : prescription.getItems()) {

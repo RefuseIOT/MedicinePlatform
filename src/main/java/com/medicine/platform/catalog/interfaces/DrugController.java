@@ -1,13 +1,18 @@
 package com.medicine.platform.catalog.interfaces;
 
+import java.util.Map;
+
 import com.medicine.platform.catalog.application.DrugAppService;
 import com.medicine.platform.catalog.application.DrugQueryService;
+import com.medicine.platform.catalog.application.DrugSafetyAdminService;
+import com.medicine.platform.catalog.application.DrugSafetyCommand;
 import com.medicine.platform.catalog.domain.Drug;
 import com.medicine.platform.catalog.interfaces.dto.ChangeDrugPriceRequest;
 import com.medicine.platform.catalog.interfaces.dto.ChangeDrugStatusRequest;
 import com.medicine.platform.catalog.interfaces.dto.CreateDrugRequest;
 import com.medicine.platform.catalog.interfaces.dto.DrugVO;
 import com.medicine.platform.catalog.interfaces.dto.UpdateDrugRequest;
+import com.medicine.platform.catalog.interfaces.dto.UpdateDrugSafetyRequest;
 import com.medicine.platform.common.api.ApiResponse;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.security.CurrentUser;
@@ -38,10 +43,13 @@ public class DrugController {
 
     private final DrugQueryService drugQueryService;
     private final DrugAppService drugAppService;
+    private final DrugSafetyAdminService drugSafetyAdminService;
 
-    public DrugController(DrugQueryService drugQueryService, DrugAppService drugAppService) {
+    public DrugController(DrugQueryService drugQueryService, DrugAppService drugAppService,
+                          DrugSafetyAdminService drugSafetyAdminService) {
         this.drugQueryService = drugQueryService;
         this.drugAppService = drugAppService;
+        this.drugSafetyAdminService = drugSafetyAdminService;
     }
 
     /**
@@ -106,5 +114,27 @@ public class DrugController {
                                            @AuthenticationPrincipal CurrentUser currentUser) {
         Drug drug = drugAppService.changePrice(currentUser, id, request.unitPrice(), request.version());
         return ApiResponse.ok(DrugVO.from(drug));
+    }
+
+    /**
+     * 读取药品安全参数（机器预审用）。
+     */
+    @GetMapping("/{id}/safety")
+    public ApiResponse<Map<String, Object>> safety(@PathVariable Long id,
+                                                   @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(drugSafetyAdminService.get(currentUser, id));
+    }
+
+    /**
+     * 维护药品安全参数：单次含量、每日上限、疗程、成分标记、抗菌药分级。
+     */
+    @PatchMapping("/{id}/safety")
+    public ApiResponse<Map<String, Object>> updateSafety(@PathVariable Long id,
+                                                         @Valid @RequestBody UpdateDrugSafetyRequest request,
+                                                         @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(drugSafetyAdminService.update(currentUser, id,
+                new DrugSafetyCommand(request.version(), request.strength(), request.doseUnit(),
+                        request.maxDailyDose(), request.maxDays(), request.allergen(),
+                        request.antibioticLevel())));
     }
 }

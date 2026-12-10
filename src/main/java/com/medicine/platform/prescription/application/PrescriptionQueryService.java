@@ -16,7 +16,10 @@ import com.medicine.platform.prescription.domain.PrescriptionRepository;
 import com.medicine.platform.prescription.domain.PrescriptionStatus;
 
 /**
- * 处方查询应用服务：按角色决定可见性，越权或不存在统一返回 40401。
+ * 处方查询应用服务：按角色决定可见性。
+ *
+ * <p>医生/患者按归属条件查询，查不到即 403/40301，不泄露处方是否存在；
+ * 药师与管理员本来就有队列/全量可见性，查不到才是真的不存在，返回 404/40401。见 ADR-012。</p>
  */
 @Service
 public class PrescriptionQueryService {
@@ -34,28 +37,47 @@ public class PrescriptionQueryService {
     }
 
     /**
-     * 查询处方详情：开方医生、订单患者、药师、管理员可见，其他返回 40401。
+     * 查询处方详情：开方医生、订单患者按归属条件查询，查不到即 403/40301；
+     * 药师、管理员可看全量，查不到返回 404/40401。
      */
     public Prescription getPrescription(CurrentUser currentUser, Long id) {
         return switch (currentUser.role()) {
             case DOCTOR -> prescriptionRepository.findAggregateByIdAndDoctorId(id, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                    .orElseThrow(BizException::accessDenied);
             case PATIENT -> prescriptionRepository.findAggregateByIdAndPatientId(id, currentUser.userId())
-                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                    .orElseThrow(BizException::accessDenied);
             case PHARMACIST, ADMIN -> prescriptionRepository.findAggregateById(id)
                     .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
         };
     }
 
     /**
+     * 按订单查最近一张处方：医生按 doctor_id、患者按 patient_id 过滤，查不到即 403。
+     * 用于问诊结束后查看电子处方。
+     */
+    public Prescription getByOrderId(CurrentUser currentUser, Long orderId) {
+        return switch (currentUser.role()) {
+            case DOCTOR -> prescriptionRepository.findAggregateByOrderIdAndDoctorId(orderId, currentUser.userId())
+                    .orElseThrow(BizException::accessDenied);
+            case PATIENT -> prescriptionRepository.findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
+                    .orElseThrow(BizException::accessDenied);
+            default -> throw BizException.accessDenied();
+        };
+    }
+
+    /**
      * 药师审方队列：仅药师与管理员可看，状态缺省为待审核，按提交时间升序。
+     *
+     * <p>药师只能在「待审核 / 待核销 / 已驳回」三个工作队列里看；管理员做处方监管，
+     * 可以按任意状态检索。</p>
      */
     public PageResponse<Prescription> listReviewQueue(CurrentUser currentUser, String status,
                                                       int page, int size) {
         if (currentUser.role() != Role.PHARMACIST && currentUser.role() != Role.ADMIN) {
             throw new BizException(ErrorCode.FORBIDDEN);
         }
-        return prescriptionQueuePort.listQueue(parseQueueStatus(status), page, size);
+        boolean regulator = currentUser.role() == Role.ADMIN;
+        return prescriptionQueuePort.listQueue(parseQueueStatus(status, regulator), page, size);
     }
 
     /**
@@ -66,7 +88,7 @@ public class PrescriptionQueryService {
         return flowRecordRepository.listByPrescriptionId(id);
     }
 
-    private PrescriptionStatus parseQueueStatus(String status) {
+    private PrescriptionStatus parseQueueStatus(String status, boolean regulator) {
         if (status == null || status.isBlank()) {
             return PrescriptionStatus.PENDING_REVIEW;
         }
@@ -76,7 +98,8 @@ public class PrescriptionQueryService {
         } catch (IllegalArgumentException ex) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");
         }
-        if (parsed != PrescriptionStatus.PENDING_REVIEW
+        if (!regulator
+                && parsed != PrescriptionStatus.PENDING_REVIEW
                 && parsed != PrescriptionStatus.PENDING_DISPENSING
                 && parsed != PrescriptionStatus.REJECTED) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");

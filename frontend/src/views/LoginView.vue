@@ -1,67 +1,277 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { LockOutlined, MobileOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { roleHome } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 
-const auth = useAuthStore(), router = useRouter(), route = useRoute()
+const auth = useAuthStore()
+const router = useRouter()
+const route = useRoute()
+
 const mode = ref('login')
+const loading = ref(false)
+const error = ref('')
+const formRef = ref()
 const form = reactive({ phone: '', password: '', name: '', confirmPassword: '' })
-const error = ref(''), loading = ref(false), showPassword = ref(false)
+const isDev = import.meta.env.DEV
+
 const accounts = [
-  ['患者', '13800138001'], ['医生', '13800138002'], ['药师', '13800138003'], ['管理员', '13800138004'],
+  ['患者', '13800138001'],
+  ['医生', '13800138002'],
+  ['药师', '13800138003'],
+  ['管理员', '13800138004'],
 ]
-function fill(phone) { form.phone = phone; form.password = '123456'; error.value = '' }
-function switchMode(nextMode) {
-  mode.value = nextMode
+
+const rules = {
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1\d{10}$/, message: '请输入 11 位手机号', trigger: 'blur' },
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, message: '密码至少需要 6 位', trigger: 'blur' },
+  ],
+  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  confirmPassword: [
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
+    {
+      validator: (_rule, value) =>
+        value === form.password ? Promise.resolve() : Promise.reject(new Error('两次输入的密码不一致')),
+      trigger: 'blur',
+    },
+  ],
+}
+
+function fill(phone) {
+  form.phone = phone
+  form.password = '123456'
+  error.value = ''
+  formRef.value?.clearValidate()
+}
+
+function switchMode(next) {
+  mode.value = next
   error.value = ''
   form.confirmPassword = ''
+  formRef.value?.clearValidate()
 }
+
 async function submit() {
   error.value = ''
-  if (!/^1\d{10}$/.test(form.phone)) return (error.value = '请输入 11 位手机号')
-  if (form.password.length < 6) return (error.value = '密码至少需要 6 位')
-  if (mode.value === 'register' && !form.name.trim()) return (error.value = '请输入姓名')
-  if (mode.value === 'register' && form.password !== form.confirmPassword) return (error.value = '两次输入的密码不一致')
+  try {
+    await formRef.value.validate()
+  } catch {
+    return
+  }
   loading.value = true
   try {
-    if (mode.value === 'register') await auth.register({ phone: form.phone, password: form.password, name: form.name.trim() })
-    else await auth.login(form.phone, form.password)
+    if (mode.value === 'register') {
+      await auth.register({ phone: form.phone, password: form.password, name: form.name.trim() })
+    } else {
+      await auth.login(form.phone, form.password)
+    }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : roleHome[auth.user.role]
     await router.replace(redirect || '/login')
   } catch (e) {
-    if (mode.value === 'login' && e.status === 401) error.value = '手机号或密码错误；还没有账号可点击“患者注册”'
+    if (mode.value === 'login' && e.status === 401) error.value = '手机号或密码错误；还没有账号可点击「患者注册」'
     else if (mode.value === 'register' && e.status === 409) error.value = '该手机号已经注册，请直接登录'
     else error.value = e.message
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
 <template>
-  <main class="login-page">
-    <section class="login-story">
-      <div class="story-inner">
-        <div class="brand light"><span class="brand-icon">医</span><div><b>云诊方</b><small>MEDICINE PLATFORM</small></div></div>
-        <div class="story-copy"><p class="kicker">智慧医疗在线服务</p><h1>让每一次问诊，<br />都有迹可循。</h1><p>从在线问诊到电子处方审核，连接患者、医生与药师，形成清晰、安全、可追溯的服务闭环。</p></div>
-        <div class="flow"><span>在线问诊</span><i></i><span>电子处方</span><i></i><span>药师审核</span></div>
+  <div class="login">
+    <section class="brand-hero">
+      <div class="brand-row">
+        <span class="brand-logo">医</span>
+        <div>
+          <b>云诊方</b>
+          <small>MEDICINE PLATFORM</small>
+        </div>
+      </div>
+
+      <div class="story">
+        <a-typography-title :level="2" class="story-title">
+          问诊、开方、审方<br />一条链路走完
+        </a-typography-title>
+        <a-typography-paragraph class="story-text">
+          患者选医生发起问诊，医生在线开具处方，药师审核核销。每一步都有状态、有人、有时间，出了问题能追溯。
+        </a-typography-paragraph>
+        <a-space :size="12" wrap>
+          <a-tag color="cyan">在线问诊</a-tag>
+          <a-tag color="cyan">电子处方</a-tag>
+          <a-tag color="cyan">药师审核</a-tag>
+          <a-tag color="cyan">核销发药</a-tag>
+        </a-space>
       </div>
     </section>
-    <section class="login-form-side">
-      <div class="login-card">
-        <div class="auth-tabs" role="tablist"><button type="button" :class="{ active: mode === 'login' }" @click="switchMode('login')">账号登录</button><button type="button" :class="{ active: mode === 'register' }" @click="switchMode('register')">患者注册</button></div>
-        <p class="kicker green">{{ mode === 'login' ? '账号登录' : '新用户注册' }}</p><h2>{{ mode === 'login' ? '欢迎回来' : '创建患者账号' }}</h2><p class="subtle">{{ mode === 'login' ? '请输入系统手机号和密码' : '注册成功后将自动登录患者工作台' }}</p>
-        <form @submit.prevent="submit">
-          <label v-if="mode === 'register'">姓名<input v-model.trim="form.name" maxlength="50" autocomplete="name" placeholder="请输入真实姓名" /></label>
-          <label>手机号<input v-model.trim="form.phone" inputmode="numeric" maxlength="11" autocomplete="username" placeholder="请输入 11 位手机号" /></label>
-          <label>密码<div class="password-field"><input v-model="form.password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="请输入密码" /><button type="button" @click="showPassword = !showPassword">{{ showPassword ? '隐藏' : '显示' }}</button></div></label>
-          <label v-if="mode === 'register'">确认密码<input v-model="form.confirmPassword" type="password" autocomplete="new-password" placeholder="请再次输入密码" /></label>
-          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="primary-button wide" :disabled="loading">{{ loading ? '正在处理…' : mode === 'login' ? '登录' : '注册并登录' }}</button>
-        </form>
-        <p v-if="mode === 'register'" class="role-explain"><b>为什么只能注册患者？</b><span>患者可以自助注册；医生、药师由管理员审核创建，管理员账号只能由系统初始化，防止用户自行获取高权限。</span></p>
-        <div v-if="mode === 'login'" class="demo-accounts"><p>开发环境账号 · 密码均为 123456</p><div><button v-for="item in accounts" :key="item[1]" @click="fill(item[1])"><b>{{ item[0] }}</b><span>{{ item[1] }}</span></button></div></div>
-        <p class="security-note">登录信息仅保存在当前浏览器会话，关闭页面后自动清除。</p>
-      </div>
+
+    <section class="form-side">
+      <a-card class="card" :bordered="false">
+        <a-tabs :active-key="mode" centered @change="switchMode">
+          <a-tab-pane key="login" tab="账号登录">
+            <a-typography-title :level="3" class="card-title">欢迎回来</a-typography-title>
+            <a-typography-paragraph type="secondary" class="card-sub">
+              使用系统手机号和密码登录
+            </a-typography-paragraph>
+          </a-tab-pane>
+          <a-tab-pane key="register" tab="患者注册">
+            <a-typography-title :level="3" class="card-title">创建患者账号</a-typography-title>
+            <a-typography-paragraph type="secondary" class="card-sub">
+              注册成功后自动登录；医生、药师账号由管理员创建
+            </a-typography-paragraph>
+          </a-tab-pane>
+        </a-tabs>
+
+        <a-alert v-if="error" :message="error" type="error" show-icon class="alert" />
+
+        <a-form ref="formRef" :model="form" :rules="rules" layout="vertical" @finish="submit">
+          <a-form-item v-if="mode === 'register'" label="姓名" name="name">
+            <a-input v-model:value="form.name" size="large" placeholder="请输入真实姓名" allow-clear>
+              <template #prefix><UserOutlined /></template>
+            </a-input>
+          </a-form-item>
+          <a-form-item label="手机号" name="phone">
+            <a-input v-model:value="form.phone" size="large" placeholder="11 位手机号" :maxlength="11" allow-clear>
+              <template #prefix><MobileOutlined /></template>
+            </a-input>
+          </a-form-item>
+          <a-form-item label="密码" name="password">
+            <a-input-password v-model:value="form.password" size="large" placeholder="请输入密码">
+              <template #prefix><LockOutlined /></template>
+            </a-input-password>
+          </a-form-item>
+          <a-form-item v-if="mode === 'register'" label="确认密码" name="confirmPassword">
+            <a-input-password v-model:value="form.confirmPassword" size="large" placeholder="请再次输入密码">
+              <template #prefix><LockOutlined /></template>
+            </a-input-password>
+          </a-form-item>
+          <a-button type="primary" html-type="submit" size="large" block :loading="loading">
+            {{ mode === 'login' ? '登录' : '注册并登录' }}
+          </a-button>
+        </a-form>
+
+        <div v-if="mode === 'login' && isDev" class="demo">
+          <a-divider plain class="demo-divider">开发账号 · 密码均为 123456</a-divider>
+          <a-space wrap>
+            <a-button v-for="item in accounts" :key="item[1]" size="small" @click="fill(item[1])">
+              {{ item[0] }} {{ item[1] }}
+            </a-button>
+          </a-space>
+        </div>
+
+        <a-typography-paragraph type="secondary" class="note">
+          登录态仅保存在当前标签页，关闭页面即失效。
+        </a-typography-paragraph>
+      </a-card>
     </section>
-  </main>
+  </div>
 </template>
+
+<style scoped>
+.login {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+}
+
+.brand-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding: 48px 6vw;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+}
+
+.brand-logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.brand-row small {
+  display: block;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.story {
+  margin: auto 0;
+  color: #fff;
+}
+
+.story-title {
+  color: #fff !important;
+}
+
+.story-text {
+  max-width: 520px;
+  color: rgba(255, 255, 255, 0.85) !important;
+  line-height: 1.9;
+}
+
+.form-side {
+  display: grid;
+  padding: 32px 6vw;
+  place-items: center;
+  background: var(--surface-muted);
+}
+
+.card {
+  width: min(100%, 440px);
+  box-shadow: 0 12px 40px rgba(20, 30, 80, 0.08);
+}
+
+.card-title {
+  margin-bottom: 4px !important;
+}
+
+.card-sub {
+  margin-bottom: 20px !important;
+}
+
+.alert {
+  margin-bottom: 16px;
+}
+
+.demo {
+  margin-top: 20px;
+}
+
+.demo-divider {
+  margin: 12px 0;
+  font-size: 12px;
+}
+
+.note {
+  margin: 16px 0 0 !important;
+  text-align: center;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+
+  .brand-hero {
+    display: none;
+  }
+}
+</style>

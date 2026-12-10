@@ -30,6 +30,8 @@ import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
 import com.medicine.platform.prescription.domain.PrescriptionItem;
 import com.medicine.platform.prescription.domain.PrescriptionRepository;
+import com.medicine.platform.prescription.domain.PrescriptionRisk;
+import com.medicine.platform.prescription.domain.PrescriptionRiskChecker;
 import com.medicine.platform.prescription.domain.PrescriptionStatus;
 
 /**
@@ -46,17 +48,20 @@ public class PrescriptionAppService {
     private final OrderRepository orderRepository;
     private final DrugRepository drugRepository;
     private final AuditPort auditPort;
+    private final PrescriptionRiskService prescriptionRiskService;
 
     public PrescriptionAppService(PrescriptionRepository prescriptionRepository,
                                   PrescriptionFlowRecordRepository flowRecordRepository,
                                   OrderRepository orderRepository,
                                   DrugRepository drugRepository,
-                                  AuditPort auditPort) {
+                                  AuditPort auditPort,
+                                  PrescriptionRiskService prescriptionRiskService) {
         this.prescriptionRepository = prescriptionRepository;
         this.flowRecordRepository = flowRecordRepository;
         this.orderRepository = orderRepository;
         this.drugRepository = drugRepository;
         this.auditPort = auditPort;
+        this.prescriptionRiskService = prescriptionRiskService;
     }
 
     /**
@@ -67,7 +72,7 @@ public class PrescriptionAppService {
                                     List<PrescriptionItemCommand> items) {
         Long doctorId = requireDoctor(currentUser);
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
             throw new BizException(ErrorCode.CONFLICT);
         }
@@ -87,7 +92,7 @@ public class PrescriptionAppService {
                                     List<PrescriptionItemCommand> items, int version) {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         requireEditable(prescription);
         PrescriptionStatus oldStatus = prescription.getStatus();
         List<PrescriptionItem> newItems = buildItems(items);
@@ -105,7 +110,7 @@ public class PrescriptionAppService {
     public Prescription submit(CurrentUser currentUser, Long id, int version) {
         Long doctorId = requireDoctor(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
-                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+                .orElseThrow(BizException::accessDenied);
         requireEditable(prescription);
         Set<Long> enabledDrugIds = resolveEnabledDrugIds(prescription);
         PrescriptionStatus expectedStatus = prescription.getStatus();
@@ -121,21 +126,82 @@ public class PrescriptionAppService {
     }
 
     /**
-     * 药师审核通过：PENDING_REVIEW 迁移到 PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
+     * 撤回已提交处方（T2）：PENDING_REVIEW 迁移回 DRAFT，药师处理前开方医生可撤回。
      */
     @Transactional
-    public Prescription approve(CurrentUser currentUser, Long id, int version) {
+    public Prescription withdraw(CurrentUser currentUser, Long id, int version) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(BizException::accessDenied);
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = prescription.withdraw(doctorId, version, LocalDateTime.now());
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        recordPrescriptionAudit("PRESCRIPTION_WITHDRAW", currentUser, id, expectedStatus,
+                prescription.getStatus());
+        return prescription;
+    }
+
+    /**
+     * 作废处方：DRAFT 走 T7 作废草稿，REJECTED 走 T6 废弃处方；其它状态返回 409。
+     */
+    @Transactional
+    public Prescription cancel(CurrentUser currentUser, Long id, int version, String reason) {
+        Long doctorId = requireDoctor(currentUser);
+        Prescription prescription = prescriptionRepository.findAggregateByIdAndDoctorId(id, doctorId)
+                .orElseThrow(BizException::accessDenied);
+        PrescriptionStatus expectedStatus = prescription.getStatus();
+        PrescriptionFlowRecord record = switch (expectedStatus) {
+            case DRAFT -> prescription.discard(doctorId, reason, version, LocalDateTime.now());
+            case REJECTED -> prescription.abandon(doctorId, reason, version, LocalDateTime.now());
+            default -> throw new BizException(ErrorCode.CONFLICT.getCode(),
+                    "处方当前状态「" + expectedStatus.getLabel() + "」不能作废");
+        };
+        if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
+            throw new BizException(ErrorCode.VERSION_CONFLICT);
+        }
+        flowRecordRepository.append(record);
+        recordPrescriptionAudit("PRESCRIPTION_CANCEL", currentUser, id, expectedStatus,
+                prescription.getStatus());
+        return prescription;
+    }
+
+    /**
+     * 药师审核通过：PENDING_REVIEW 迁移到 PENDING_DISPENSING，有效期 = 审核时间 + 3 天。
+     *
+     * <p>审核前先跑机器预审：命中 RED 项时必须填写放行理由（≥5 字），
+     * 规则码与理由一起写进审计，做到「提示可查、放行留痕」。</p>
+     */
+    @Transactional
+    public Prescription approve(CurrentUser currentUser, Long id, int version, String comment) {
         Long pharmacistId = requirePharmacist(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateById(id)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        // 先判状态再跑风险规则：草稿/已通过的处方被误调审核时，应提示状态不允许，而不是提示补放行理由
+        if (prescription.getStatus() != PrescriptionStatus.PENDING_REVIEW) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(),
+                    "处方当前状态为「" + prescription.getStatus().getLabel() + "」，不能审核");
+        }
+        List<PrescriptionRisk> risks = prescriptionRiskService.analyze(prescription);
+        boolean hasRedRisk = PrescriptionRiskChecker.hasRed(risks);
+        if (hasRedRisk && (comment == null || comment.trim().length() < 5)) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
+                    "机器预审命中高风险项，请在审核意见中说明放行依据（不少于 5 字）");
+        }
         PrescriptionStatus expectedStatus = prescription.getStatus();
         PrescriptionFlowRecord record = prescription.approve(pharmacistId, version, LocalDateTime.now());
         if (!prescriptionRepository.updateWithVersion(prescription, expectedStatus, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         flowRecordRepository.append(record);
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("riskCount", risks.size());
+        extra.put("riskCodes", risks.stream().map(PrescriptionRisk::code).toList());
+        extra.put("comment", comment == null ? "" : comment.trim());
         recordPrescriptionAudit("PRESCRIPTION_APPROVE", currentUser, id, expectedStatus,
-                prescription.getStatus());
+                prescription.getStatus(), extra);
         return prescription;
     }
 
@@ -162,12 +228,19 @@ public class PrescriptionAppService {
 
     /**
      * 药师核销：PENDING_DISPENSING 迁移到 DISPENSED，未过期校验由领域方法负责。
+     *
+     * <p>幂等：处方已经是 DISPENSED 时直接返回首次结果，不重复写库也不报错
+     * （见核心不变量「核销只能成功一次，重复请求返回同一结果」）。
+     * 核销凭证号写入审计日志的 detail，便于对账。</p>
      */
     @Transactional
-    public Prescription dispense(CurrentUser currentUser, Long id, int version) {
+    public Prescription dispense(CurrentUser currentUser, Long id, int version, String voucherNo) {
         Long pharmacistId = requirePharmacist(currentUser);
         Prescription prescription = prescriptionRepository.findAggregateById(id)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
+        if (prescription.getStatus() == PrescriptionStatus.DISPENSED) {
+            return prescription;
+        }
         PrescriptionStatus expectedStatus = prescription.getStatus();
         PrescriptionFlowRecord record = prescription.dispense(pharmacistId, version,
                 LocalDateTime.now());
@@ -175,8 +248,11 @@ public class PrescriptionAppService {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         flowRecordRepository.append(record);
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("voucherNo", voucherNo == null ? "" : voucherNo.trim());
+        extra.put("pharmacistId", pharmacistId);
         recordPrescriptionAudit("PRESCRIPTION_DISPENSE", currentUser, id, expectedStatus,
-                prescription.getStatus());
+                prescription.getStatus(), extra);
         return prescription;
     }
 
@@ -213,9 +289,16 @@ public class PrescriptionAppService {
 
     private void recordPrescriptionAudit(String action, CurrentUser currentUser, Long prescriptionId,
                                          PrescriptionStatus from, PrescriptionStatus to) {
+        recordPrescriptionAudit(action, currentUser, prescriptionId, from, to, Map.of());
+    }
+
+    private void recordPrescriptionAudit(String action, CurrentUser currentUser, Long prescriptionId,
+                                         PrescriptionStatus from, PrescriptionStatus to,
+                                         Map<String, Object> extra) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("from", from.name());
         detail.put("to", to.name());
+        detail.putAll(extra);
         auditPort.record(new OperationLog(null, null, currentUser.userId(), currentUser.role().name(),
                 action, "PRESCRIPTION", prescriptionId, OperationResult.SUCCESS, null, null, detail,
                 LocalDateTime.now()));
@@ -236,7 +319,8 @@ public class PrescriptionAppService {
                         "药品「" + drug.getName() + "」已停用，不能开入新处方");
             }
             items.add(PrescriptionItem.create(drug.getId(), drug.getName(), drug.getSpecification(),
-                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo));
+                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo,
+                    command.singleDose(), command.doseUnit(), command.frequencyPerDay()));
             sortNo++;
         }
         return items;

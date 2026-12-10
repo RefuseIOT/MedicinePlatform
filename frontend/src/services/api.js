@@ -16,6 +16,8 @@ export const drugApi = {
   update: (id, body) => request(`/drugs/${id}`, { method: 'PUT', body }),
   changeStatus: (id, body) => request(`/drugs/${id}/status`, { method: 'PATCH', body }),
   changePrice: (id, body) => request(`/drugs/${id}/price`, { method: 'PATCH', body }),
+  safety: (id) => request(`/drugs/${id}/safety`),
+  updateSafety: (id, body) => request(`/drugs/${id}/safety`, { method: 'PATCH', body }),
 }
 export const orderApi = {
   listMine: (query) => request('/consultation-orders', { query }),
@@ -33,6 +35,14 @@ export const messageApi = {
   sendText: (orderId, content) => request(`/consultation-orders/${orderId}/messages`, {
     method: 'POST', body: { messageType: 'TEXT', content, imagePath: null },
   }),
+  sendImage: (orderId, imagePath) => request(`/consultation-orders/${orderId}/messages`, {
+    method: 'POST', body: { messageType: 'IMAGE', content: null, imagePath },
+  }),
+  uploadImage: (orderId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request(`/consultation-orders/${orderId}/messages/images`, { method: 'POST', body: form })
+  },
 }
 export const adminApi = {
   stats: (query) => request('/admin/stats/overview', { query }),
@@ -43,13 +53,15 @@ export const adminApi = {
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
 }
 export const prescriptionApi = {
-  dispense: (id, version) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version } }),
-  approve: (id, version) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version } }),
+  dispense: (id, version, voucherNo) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version, voucherNo } }),
+  approve: (id, version, comment) => request(`/prescriptions/${id}/approve`, { method: 'POST', body: { version, comment } }),
+  risks: (id) => request(`/prescriptions/${id}/risks`),
   reject: (id, version, reason) => request(`/prescriptions/${id}/reject`, { method: 'POST', body: { version, reason } }),
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
   updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),
   submit: (id, version) => request(`/prescriptions/${id}/submit`, { method: 'POST', body: { version } }),
   detail: (id) => request(`/prescriptions/${id}`),
+  byOrder: (orderId) => request(`/consultation-orders/${orderId}/prescriptions`),
   timeline: (id) => request(`/prescriptions/${id}/timeline`),
   pharmacyQueue: (query) => request('/pharmacy/prescriptions', { query }),
 }

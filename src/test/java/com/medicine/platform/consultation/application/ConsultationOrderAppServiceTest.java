@@ -94,6 +94,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.createOrder(patient, 99L, DESCRIPTION), BizException.class);
 
+        // 医生不存在属于目录查询失败，不是归属越权，仍返回 40401。
         assertThat(exception.getCode()).isEqualTo(40401);
         verify(orderRepository, never()).insert(any());
     }
@@ -228,7 +229,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.payOrder(patient, 10L, "123456", 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
@@ -290,7 +291,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.acceptOrder(doctor, 10L, 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
         verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
     }
 
@@ -416,7 +417,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.endOrder(doctor, 10L, true, 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
     }
 
     @Test
@@ -509,7 +510,7 @@ class ConsultationOrderAppServiceTest {
         BizException exception = catchThrowableOfType(
                 () -> appService.cancelOrder(patient, 10L, "不想看了", 0), BizException.class);
 
-        assertThat(exception.getCode()).isEqualTo(40401);
+        assertThat(exception.getCode()).isEqualTo(40301);
     }
 
     @Test
@@ -526,6 +527,31 @@ class ConsultationOrderAppServiceTest {
     }
 
     // ---------------- 辅助 ----------------
+
+    @Test
+    void refundOrderMarksPendingRefundAsRefunded() {
+        CurrentUser admin = new CurrentUser(9L, Role.ADMIN, "管理员");
+        ConsultationOrder order = pendingAcceptOrder();
+        order.reject(2L, "病情需要线下检查，线上无法判断", 1, NOW.plusMinutes(5));
+        when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
+        when(orderRepository.updateWithVersion(order, OrderStatus.CANCELLED, 2)).thenReturn(true);
+
+        ConsultationOrder result = appService.refundOrder(admin, 10L, 2);
+
+        assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.REFUNDED);
+        verify(orderRepository).updateWithVersion(order, OrderStatus.CANCELLED, 2);
+    }
+
+    @Test
+    void refundOrderRejectsNonAdmin() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.refundOrder(doctor, 10L, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(orderRepository, never()).findById(10L);
+    }
 
     private ConsultationOrder pendingOrder() {
         return ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
