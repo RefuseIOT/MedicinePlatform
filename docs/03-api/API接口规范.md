@@ -83,9 +83,15 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 ### 5.2 医生
 
-`GET /doctors?departmentId=&page=&size=`：返回医生姓名、科室、职称、擅长、问诊价、在线状态与评分汇总字段。问诊价为字符串。
+`GET /doctors?departmentId=&keyword=&title=&online=&hospitalLevel=&sort=&page=&size=`：返回医生姓名、科室、职称、擅长、医院、医院等级、问诊价、在线状态与评分汇总字段。问诊价为字符串。
 
-`GET /doctors/{id}`：医生详情，返回姓名、科室、职称、擅长、简介、问诊价、在线状态、平均分与评价数；停用医生返回 40401。
+- `keyword`：姓名/擅长/科室/医院模糊搜索；
+- `title`：职称精确筛选（主任医师/副主任医师/主治医师）；
+- `online`：`true/false`；
+- `hospitalLevel`：医院等级（三甲/三乙/互联网医院）；
+- `sort`：`comprehensive`（默认）/`ratingDesc`/`priceAsc`/`priceDesc`。
+
+`GET /doctors/{id}`：医生详情，返回姓名、科室、职称、擅长、简介、医院、医院等级、问诊价、在线状态、平均分与评价数；停用医生返回 40401。
 
 ### 5.3 药品
 

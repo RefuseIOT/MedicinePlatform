@@ -45,23 +45,23 @@ class CatalogQueryServiceTest {
 
     @Test
     void listDoctorsClampsNonPositivePageAndOversizedSize() {
-        when(doctorProfileRepository.countDoctors(1L)).thenReturn(0L);
-        when(doctorProfileRepository.findDoctors(1L, 0, PageQuery.MAX_SIZE)).thenReturn(List.of());
+        when(doctorProfileRepository.countDoctors(1L, null, null, null, null)).thenReturn(0L);
+        when(doctorProfileRepository.findDoctors(1L, null, null, null, null, "comprehensive", 0, PageQuery.MAX_SIZE)).thenReturn(List.of());
         when(doctorRatingPort.summarize(List.of())).thenReturn(Map.of());
 
         PageResponse<Doctor> result = service.listDoctors(1L, 0, 1000);
 
         assertThat(result.page()).isEqualTo(1);
         assertThat(result.size()).isEqualTo(PageQuery.MAX_SIZE);
-        verify(doctorProfileRepository).findDoctors(1L, 0, PageQuery.MAX_SIZE);
+        verify(doctorProfileRepository).findDoctors(1L, null, null, null, null, "comprehensive", 0, PageQuery.MAX_SIZE);
     }
 
     @Test
     void listDoctorsEnrichesRatingFromPort() {
         Doctor raw = new Doctor(2L, "李医生", 1L, "内科", "主任医师",
-                "慢性咳嗽", new BigDecimal("49.00"), true, null, 0);
-        when(doctorProfileRepository.countDoctors(1L)).thenReturn(1L);
-        when(doctorProfileRepository.findDoctors(1L, 0, 20)).thenReturn(List.of(raw));
+                "慢性咳嗽", "河北省人民医院", "三甲", new BigDecimal("49.00"), true, null, 0);
+        when(doctorProfileRepository.countDoctors(1L, null, null, null, null)).thenReturn(1L);
+        when(doctorProfileRepository.findDoctors(1L, null, null, null, null, "comprehensive", 0, 20)).thenReturn(List.of(raw));
         when(doctorRatingPort.summarize(List.of(2L))).thenReturn(Map.of(
                 2L, new DoctorRatingPort.DoctorRating(new BigDecimal("4.50"), 3)));
 
@@ -74,7 +74,7 @@ class CatalogQueryServiceTest {
     @Test
     void getDoctorDetailEnrichesRating() {
         DoctorDetail raw = new DoctorDetail(2L, "李医生", 1L, "内科", "主任医师",
-                "慢性咳嗽", "呼吸科简介", new BigDecimal("49.00"), true, null, 0);
+                "慢性咳嗽", "呼吸科简介", "河北省人民医院", "三甲", new BigDecimal("49.00"), true, null, 0);
         when(doctorProfileRepository.findDoctorDetail(2L)).thenReturn(Optional.of(raw));
         when(doctorRatingPort.summarize(List.of(2L))).thenReturn(Map.of(
                 2L, new DoctorRatingPort.DoctorRating(new BigDecimal("4.50"), 3)));

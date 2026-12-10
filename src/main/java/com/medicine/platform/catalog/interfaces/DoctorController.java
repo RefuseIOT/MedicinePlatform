@@ -29,10 +29,16 @@ public class DoctorController {
     @GetMapping
     public ApiResponse<PageResponse<Doctor>> list(
             @RequestParam(required = false) Long departmentId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) Boolean online,
+            @RequestParam(required = false) String hospitalLevel,
+            @RequestParam(defaultValue = "comprehensive") String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         PageQuery paging = PageQuery.of(page, size);
-        return ApiResponse.ok(catalogQueryService.listDoctors(departmentId, paging.page(), paging.size()));
+        return ApiResponse.ok(catalogQueryService.listDoctors(departmentId, keyword, title, online,
+                hospitalLevel, sort, paging.page(), paging.size()));
     }
 
     /**

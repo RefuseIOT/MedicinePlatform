@@ -22,20 +22,23 @@ public interface DoctorProfileRepository {
     boolean updateWithVersion(DoctorProfile profile, int expectedVersion);
 
     /**
-     * 分页查询医生目录（含姓名、科室名、问诊价等浏览字段）。
+     * 分页查询医生目录（含姓名、科室、医院、职称、问诊价、评分；仅 ACTIVE 医生）。
      *
-     * @param departmentId 科室 ID；为 null 时查询全部
+     * @param departmentId 科室 ID；null 不限
+     * @param keyword      姓名/擅长/科室/医院模糊搜索；null 不限
+     * @param title        职称精确筛选；null 不限
+     * @param online       在线状态；null 不限
+     * @param hospitalLevel 医院等级；null 不限
+     * @param sort         排序：comprehensive/ratingDesc/priceAsc/priceDesc
      * @param offset       偏移量，从 0 开始
      * @param limit        每页条数
-     * @return 医生目录列表（只读查询模型）
      */
-    List<Doctor> findDoctors(Long departmentId, int offset, int limit);
+    List<Doctor> findDoctors(Long departmentId, String keyword, String title, Boolean online,
+                             String hospitalLevel, String sort, int offset, int limit);
 
     /**
-     * 统计医生总数。
-     *
-     * @param departmentId 科室 ID；为 null 时统计全部
-     * @return 医生总数
+     * 统计满足目录筛选条件的医生总数。
      */
-    long countDoctors(Long departmentId);
+    long countDoctors(Long departmentId, String keyword, String title, Boolean online,
+                      String hospitalLevel);
 }

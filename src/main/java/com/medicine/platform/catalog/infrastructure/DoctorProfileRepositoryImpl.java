@@ -49,12 +49,15 @@ public class DoctorProfileRepositoryImpl implements DoctorProfileRepository {
     }
 
     @Override
-    public List<Doctor> findDoctors(Long departmentId, int offset, int limit) {
-        return doctorProfileMapper.findDoctors(departmentId, offset, limit);
+    public List<Doctor> findDoctors(Long departmentId, String keyword, String title, Boolean online,
+                                    String hospitalLevel, String sort, int offset, int limit) {
+        return doctorProfileMapper.findDoctors(departmentId, keyword, title, online,
+                hospitalLevel, sort, offset, limit);
     }
 
     @Override
-    public long countDoctors(Long departmentId) {
-        return doctorProfileMapper.countDoctors(departmentId);
+    public long countDoctors(Long departmentId, String keyword, String title, Boolean online,
+                             String hospitalLevel) {
+        return doctorProfileMapper.countDoctors(departmentId, keyword, title, online, hospitalLevel);
     }
 }

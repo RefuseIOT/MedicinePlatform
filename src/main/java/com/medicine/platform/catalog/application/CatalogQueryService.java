@@ -38,9 +38,25 @@ public class CatalogQueryService {
     }
 
     public PageResponse<Doctor> listDoctors(Long departmentId, int page, int size) {
+        return listDoctors(departmentId, null, null, null, null, "comprehensive", page, size);
+    }
+
+    /**
+     * 医生目录搜索/筛选/排序。关键字、职称、在线状态、医院等级都下推到 SQL，
+     * 避免前端只过滤当前页造成“翻页后搜不到”的假象。
+     */
+    public PageResponse<Doctor> listDoctors(Long departmentId, String keyword, String title,
+                                            Boolean online, String hospitalLevel, String sort,
+                                            int page, int size) {
         PageQuery paging = PageQuery.of(page, size);
-        long total = doctorProfileRepository.countDoctors(departmentId);
-        List<Doctor> raw = doctorProfileRepository.findDoctors(departmentId,
+        String normalizedKeyword = normalize(keyword);
+        String normalizedTitle = normalize(title);
+        String normalizedHospitalLevel = normalize(hospitalLevel);
+        String normalizedSort = normalizeSort(sort);
+        long total = doctorProfileRepository.countDoctors(departmentId, normalizedKeyword,
+                normalizedTitle, online, normalizedHospitalLevel);
+        List<Doctor> raw = doctorProfileRepository.findDoctors(departmentId, normalizedKeyword,
+                normalizedTitle, online, normalizedHospitalLevel, normalizedSort,
                 (int) paging.offset(), paging.size());
         Map<Long, DoctorRatingPort.DoctorRating> ratings = doctorRatingPort.summarize(
                 raw.stream().map(Doctor::id).toList());
@@ -52,6 +68,19 @@ public class CatalogQueryService {
                 })
                 .toList();
         return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
+    }
+
+    private String normalize(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String normalizeSort(String sort) {
+        return switch (sort == null ? "" : sort.trim()) {
+            case "ratingDesc" -> "ratingDesc";
+            case "priceAsc" -> "priceAsc";
+            case "priceDesc" -> "priceDesc";
+            default -> "comprehensive";
+        };
     }
 
     /**

@@ -15,6 +15,7 @@
 | 7 | `V7__s4_drug_safety.sql` | S4 增补 | `drug` 补 `strength/dose_unit/max_daily_dose/max_days/allergen/antibiotic_level`，并补演示药品上限 |
 | 8 | `V8__s4_item_dose.sql` | S4 增补 | `prescription_item` 补 `single_dose/dose_unit/frequency_per_day`（机器预审用） |
 | 9 | `V9__s5_doctor_review.sql` | S5 增补 | `doctor_review` 医生五星评价表（一单一评，分类星级/标签/匿名/隐藏） |
+| 10 | `V10__s5_doctor_search.sql` | S5 增补 | `doctor_profile` 补医院/医院等级，追加 5 名演示医生（共 8 名） |
 | — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
 | — | `seed/S3__review_seed.sql` | S3 联调（可选） | 待审核、已驳回、重提后待审核、审核通过待核销处方各 1 张 |
 
@@ -41,6 +42,7 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V7__s4_drug_safety.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V9__s5_doctor_review.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V10__s5_doctor_search.sql"
 ```
 
 联调种子（可选，仅开发/演示库，可重复执行）：

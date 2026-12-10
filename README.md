@@ -171,10 +171,11 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。
 # S5 医生评价
 
-患者对已完成问诊提交五星评价（含 7 个可选分类星级、标签、文字、匿名），医生目录展示平均分：
+患者对已完成问诊提交五星评价（含 7 个可选分类星级、标签、文字、匿名），医生目录展示平均分，并支持按姓名/擅长/科室/医院搜索、职称/在线/医院等级筛选与价格/评分排序：
 
 ```
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V9__s5_doctor_review.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V10__s5_doctor_search.sql"
 ```
 
 - 一单一评，由 `doctor_review.order_id` 唯一键兜底；

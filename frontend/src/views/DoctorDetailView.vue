@@ -107,7 +107,8 @@ function shortDate(value) {
               </a-tag>
             </div>
             <p class="hero-dept">
-              云诊方互联网医院 · {{ doctor.departmentName || '未分科' }} · {{ doctor.title || '医师' }}
+              <a-tag v-if="doctor.hospitalLevel" color="blue">{{ doctor.hospitalLevel }}</a-tag>
+              {{ doctor.hospital || '云诊方互联网医院' }} · {{ doctor.departmentName || '未分科' }} · {{ doctor.title || '医师' }}
             </p>
             <div class="hero-rating">
               <a-rate :value="ratingAverage" disabled allow-half />

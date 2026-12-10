@@ -25,22 +25,22 @@ class DoctorProfileRepositoryImplTest {
     void findDoctorsDelegatesToMapper() {
         DoctorProfileMapper mapper = mock(DoctorProfileMapper.class);
         Doctor doctor = new Doctor(2L, "李医生", 1L, "内科", "主任医师",
-                "慢性咳嗽、哮喘", new BigDecimal("49.00"), true, null, 0);
-        when(mapper.findDoctors(1L, 0, 20)).thenReturn(List.of(doctor));
+                "慢性咳嗽、哮喘", "河北省人民医院", "三甲", new BigDecimal("49.00"), true, null, 0);
+        when(mapper.findDoctors(1L, null, null, null, null, "comprehensive", 0, 20)).thenReturn(List.of(doctor));
 
         DoctorProfileRepositoryImpl repository = new DoctorProfileRepositoryImpl(mapper);
 
-        assertThat(repository.findDoctors(1L, 0, 20)).containsExactly(doctor);
+        assertThat(repository.findDoctors(1L, null, null, null, null, "comprehensive", 0, 20)).containsExactly(doctor);
     }
 
     @Test
     void countDoctorsDelegatesToMapper() {
         DoctorProfileMapper mapper = mock(DoctorProfileMapper.class);
-        when(mapper.countDoctors(null)).thenReturn(3L);
+        when(mapper.countDoctors(null, null, null, null, null)).thenReturn(3L);
 
         DoctorProfileRepositoryImpl repository = new DoctorProfileRepositoryImpl(mapper);
 
-        assertThat(repository.countDoctors(null)).isEqualTo(3L);
+        assertThat(repository.countDoctors(null, null, null, null, null)).isEqualTo(3L);
     }
 
     @Test

@@ -13,6 +13,8 @@ public record DoctorDetail(
         String title,
         String specialty,
         String introduction,
+        String hospital,
+        String hospitalLevel,
         BigDecimal consultationFee,
         boolean online,
         BigDecimal ratingAverage,
@@ -20,6 +22,6 @@ public record DoctorDetail(
 
     public DoctorDetail withRating(BigDecimal average, long count) {
         return new DoctorDetail(id, name, departmentId, departmentName, title, specialty,
-                introduction, consultationFee, online, average, count);
+                introduction, hospital, hospitalLevel, consultationFee, online, average, count);
     }
 }

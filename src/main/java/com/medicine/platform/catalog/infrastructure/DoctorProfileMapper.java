@@ -45,6 +45,8 @@ public interface DoctorProfileMapper {
                    dp.title            AS title,
                    dp.specialty        AS specialty,
                    dp.introduction     AS introduction,
+                   dp.hospital         AS hospital,
+                   dp.hospital_level   AS hospitalLevel,
                    dp.consultation_fee AS consultationFee,
                    dp.online_status    AS online,
                    CAST(NULL AS DECIMAL(3,2)) AS ratingAverage,
@@ -86,31 +88,94 @@ public interface DoctorProfileMapper {
                           @Param("expectedVersion") int expectedVersion);
 
     @Select("""
+            <script>
             SELECT u.id                AS id,
                    u.name              AS name,
                    dp.department_id    AS departmentId,
                    d.name              AS departmentName,
                    dp.title            AS title,
                    dp.specialty        AS specialty,
+                   dp.hospital         AS hospital,
+                   dp.hospital_level   AS hospitalLevel,
                    dp.consultation_fee AS consultationFee,
                    dp.online_status    AS online,
-                   CAST(NULL AS DECIMAL(3,2)) AS ratingAverage,
-                   0 AS ratingCount
+                   COALESCE(rv.avg_rating, 0) AS ratingAverage,
+                   COALESCE(rv.review_count, 0) AS ratingCount
             FROM doctor_profile dp
             JOIN sys_user u ON u.id = dp.user_id
             JOIN department d ON d.id = dp.department_id
-            WHERE (#{departmentId} IS NULL OR dp.department_id = #{departmentId})
-            ORDER BY dp.user_id
+            LEFT JOIN (
+                SELECT doctor_id, AVG(rating) AS avg_rating, COUNT(*) AS review_count
+                FROM doctor_review
+                WHERE status = 'VISIBLE'
+                GROUP BY doctor_id
+            ) rv ON rv.doctor_id = u.id
+            WHERE u.role = 'DOCTOR'
+              AND u.status = 'ACTIVE'
+              AND (#{departmentId} IS NULL OR dp.department_id = #{departmentId})
+              <if test="keyword != null and keyword != ''">
+                AND (u.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR dp.specialty LIKE CONCAT('%', #{keyword}, '%')
+                     OR d.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR dp.hospital LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+              <if test="title != null and title != ''">
+                AND dp.title = #{title}
+              </if>
+              <if test="online != null">
+                AND dp.online_status = #{online}
+              </if>
+              <if test="hospitalLevel != null and hospitalLevel != ''">
+                AND dp.hospital_level = #{hospitalLevel}
+              </if>
+            ORDER BY
+            <choose>
+              <when test="sort == 'priceAsc'">dp.consultation_fee ASC, dp.user_id ASC</when>
+              <when test="sort == 'priceDesc'">dp.consultation_fee DESC, dp.user_id ASC</when>
+              <when test="sort == 'ratingDesc'">ratingAverage DESC, dp.user_id ASC</when>
+              <otherwise>dp.online_status DESC, ratingAverage DESC, dp.user_id ASC</otherwise>
+            </choose>
             LIMIT #{limit} OFFSET #{offset}
+            </script>
             """)
     List<Doctor> findDoctors(@Param("departmentId") Long departmentId,
+                             @Param("keyword") String keyword,
+                             @Param("title") String title,
+                             @Param("online") Boolean online,
+                             @Param("hospitalLevel") String hospitalLevel,
+                             @Param("sort") String sort,
                              @Param("offset") int offset,
                              @Param("limit") int limit);
 
     @Select("""
+            <script>
             SELECT COUNT(*)
             FROM doctor_profile dp
-            WHERE (#{departmentId} IS NULL OR dp.department_id = #{departmentId})
+            JOIN sys_user u ON u.id = dp.user_id
+            JOIN department d ON d.id = dp.department_id
+            WHERE u.role = 'DOCTOR'
+              AND u.status = 'ACTIVE'
+              AND (#{departmentId} IS NULL OR dp.department_id = #{departmentId})
+              <if test="keyword != null and keyword != ''">
+                AND (u.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR dp.specialty LIKE CONCAT('%', #{keyword}, '%')
+                     OR d.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR dp.hospital LIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+              <if test="title != null and title != ''">
+                AND dp.title = #{title}
+              </if>
+              <if test="online != null">
+                AND dp.online_status = #{online}
+              </if>
+              <if test="hospitalLevel != null and hospitalLevel != ''">
+                AND dp.hospital_level = #{hospitalLevel}
+              </if>
+            </script>
             """)
-    long countDoctors(@Param("departmentId") Long departmentId);
+    long countDoctors(@Param("departmentId") Long departmentId,
+                      @Param("keyword") String keyword,
+                      @Param("title") String title,
+                      @Param("online") Boolean online,
+                      @Param("hospitalLevel") String hospitalLevel);
 }
