@@ -166,6 +166,8 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 
 - `V8` 给 `prescription_item` 加单次剂量、剂量单位与每日次数；三列可空，历史处方仍按 `dosage` 文本展示，机器预审自动回退到「总量 ÷ 天数」估算；同样可重复执行。
 
+> 排障：处方相关接口若返回 `50000 服务器内部错误`，绝大多数是漏执行 `V7`/`V8`——缺列时 MySQL 会报 `Unknown column`。补跑上面两个脚本即可，无需重启后端或重新登录。
+
 问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。
 
 

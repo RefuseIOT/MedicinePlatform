@@ -82,6 +82,16 @@ FROM information_schema.CHECK_CONSTRAINTS
 WHERE CONSTRAINT_SCHEMA = 'medicine'
   AND CONSTRAINT_NAME IN ('chk_prescription_reject_reason', 'chk_prescription_valid_until');
 SHOW TRIGGERS LIKE 'prescription_flow_record';
+
+-- V7/V8：处方安全与结构化剂量列（缺列时处方接口会返回 50000）
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'medicine'
+  AND ((TABLE_NAME = 'drug'
+        AND COLUMN_NAME IN ('strength', 'max_daily_dose', 'max_days', 'allergen', 'antibiotic_level'))
+    OR (TABLE_NAME = 'prescription_item'
+        AND COLUMN_NAME IN ('single_dose', 'dose_unit', 'frequency_per_day')));
+-- 应为 8 行
 ```
 
 ## S2 联调种子数据（可选）
