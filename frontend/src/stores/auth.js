@@ -52,6 +52,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout() {
     try {
       if (token.value) await authApi.logout()
+    } catch {
+      // 服务端注销失败（网络/401）不能阻止本地退出：清掉会话后由调用方跳登录页。
     } finally {
       clear()
     }

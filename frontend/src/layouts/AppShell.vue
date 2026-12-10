@@ -7,6 +7,7 @@ import {
   BarChartOutlined,
   CheckCircleOutlined,
   CompassOutlined,
+  DownOutlined,
   FileTextOutlined,
   LogoutOutlined,
   MedicineBoxOutlined,
@@ -81,10 +82,17 @@ function onMenuClick({ key }) {
   if (window.innerWidth < 992) collapsed.value = true
 }
 
+/**
+ * 退出登录：无论 `/auth/logout` 是否成功，都必须清空本地会话并回到登录页。
+ * 不能把路由跳转放在 await 之后：网络失败时 store 会 reject，用户会卡在受保护页面。
+ */
 async function onUserMenu({ key }) {
   if (key !== 'logout') return
-  await auth.logout()
-  await router.replace('/login')
+  try {
+    await auth.logout()
+  } finally {
+    await router.replace({ name: 'login' })
+  }
 }
 </script>
 
@@ -145,12 +153,19 @@ async function onUserMenu({ key }) {
         </div>
 
         <a-dropdown placement="bottomRight" :trigger="['click']">
-          <a-button type="text" class="account" aria-label="账号菜单">
+          <a-button
+            type="text"
+            class="account"
+            title="点击展开用户菜单"
+            aria-haspopup="menu"
+            aria-label="用户菜单，包含退出登录"
+          >
             <a-avatar class="avatar">{{ auth.user.name?.slice(0, 1) }}</a-avatar>
             <span class="account-name">
               {{ auth.user.name }}
               <small>{{ roleLabel[auth.user.role] }}</small>
             </span>
+            <DownOutlined class="account-chevron" />
           </a-button>
           <template #overlay>
             <a-menu @click="onUserMenu">
@@ -168,7 +183,10 @@ async function onUserMenu({ key }) {
       </a-layout-content>
     </a-layout>
   </a-layout>
-  <RouterView v-else />
+  <div v-else class="session-ending">
+    <a-spin />
+    <span>正在返回登录…</span>
+  </div>
 </template>
 
 <style scoped>
@@ -276,7 +294,23 @@ async function onUserMenu({ key }) {
   padding: 4px 8px;
   align-items: center;
   gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.account:hover,
+.account:focus-visible {
+  background: rgba(0, 0, 0, 0.04);
+  outline: none;
+}
+
+.account-chevron {
+  color: rgba(0, 0, 0, 0.35);
+  font-size: 11px;
 }
 
 .avatar {
@@ -300,6 +334,15 @@ async function onUserMenu({ key }) {
 
 .content {
   padding: 24px;
+}
+
+.session-ending {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(0, 0, 0, 0.45);
 }
 
 @media (max-width: 768px) {
