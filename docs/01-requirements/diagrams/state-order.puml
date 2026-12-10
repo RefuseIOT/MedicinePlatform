@@ -1,0 +1,31 @@
+@startuml 问诊订单状态图
+hide empty description
+skinparam state {
+  BackgroundColor #F8F9FA
+  BorderColor #495057
+}
+
+state "待支付\nPENDING_PAYMENT" as PENDING_PAYMENT
+state "待接诊\nPENDING_ACCEPT" as PENDING_ACCEPT
+state "问诊中\nIN_CONSULTATION" as IN_CONSULTATION
+state "已完成\nCOMPLETED" as COMPLETED
+state "已取消\nCANCELLED" as CANCELLED
+
+[*] --> PENDING_PAYMENT : 患者提交订单
+PENDING_PAYMENT --> PENDING_ACCEPT : 支付成功\n[30 分钟内；密码正确]
+PENDING_PAYMENT --> CANCELLED : 患者取消\n[未支付，无需退款]
+PENDING_PAYMENT --> CANCELLED : 超时关闭\n[超过 30 分钟；系统定时任务]
+PENDING_ACCEPT --> IN_CONSULTATION : 医生接诊\n[24 小时内]
+PENDING_ACCEPT --> CANCELLED : 医生拒诊\n[理由 5–255 字；退款状态=待退款]
+PENDING_ACCEPT --> CANCELLED : 患者取消\n[退款状态=待退款]
+PENDING_ACCEPT --> CANCELLED : 超时关闭\n[超过 24 小时；退款状态=待退款]
+IN_CONSULTATION --> COMPLETED : 医生结束问诊\n[无待提交/待审核/已驳回处方；且有待核销/已核销处方或勾选无需处方]
+
+COMPLETED --> [*]
+CANCELLED --> [*]
+
+note right of CANCELLED
+  退款状态：NONE（无需退款）/ PENDING（待退款）/ REFUNDED（已退款）。
+  管理员通过 UC-20 退款登记把 PENDING 置为 REFUNDED。
+end note
+@enduml

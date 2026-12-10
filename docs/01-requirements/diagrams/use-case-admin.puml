@@ -1,18 +1,35 @@
 @startuml 管理模块用例图
 left to right direction
 skinparam packageStyle rectangle
+skinparam actorStyle awesome
 
+actor "用户" as U
 actor "管理员" as A
+actor "患者" as P
+actor "医生" as D
+actor "药师" as PH
+U <|-- A
+U <|-- P
+U <|-- D
+U <|-- PH
 
 rectangle "管理模块" {
   usecase "UC-01 注册与登录" as UC01
-  usecase "UC-02 账号维护" as UC02
-  usecase "UC-16 查看处方与状态" as UC16
+  usecase "UC-02 账号与基础数据维护" as UC02
+  usecase "UC-16 查看问诊与处方状态" as UC16
   usecase "UC-17 统计与操作日志" as UC17
+  usecase "UC-20 退款登记" as UC20
 }
 
-A --> UC01
+U --> UC01
 A --> UC02
-A --> UC17
 A --> UC16
+A --> UC17
+A --> UC20
+
+note right of UC02
+  含医生档案、科室字典、
+  重置密码与账号启停；
+  管理员不能停用自己
+end note
 @enduml

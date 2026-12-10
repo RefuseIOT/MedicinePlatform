@@ -1,78 +1,131 @@
 @startuml 领域模型
 hide circle
 skinparam linetype ortho
+skinparam classAttributeIconSize 0
 
 class 用户 {
-  - userId : Long
+  - 用户ID : Long
   - 手机号 : String
   - 密码摘要 : String
   - 姓名 : String
-  - 角色 : Enum
-  - 状态 : Enum
+  - 角色 : 枚举
+  - 状态 : 枚举
 }
 
 class 医生 {
+  - 用户ID : Long
+  - 科室ID : Long
   - 职称 : String
   - 擅长 : String
   - 问诊价 : Decimal
+  - 简介 : String
   - 在线状态 : Boolean
 }
 
 class 科室 {
+  - 科室ID : Long
   - 科室名 : String
   - 排序号 : Integer
+  - 状态 : 枚举
 }
 
 class 问诊订单 {
+  - 订单ID : Long
   - 订单号 : String
   - 病情描述 : Text
-  - 状态 : Enum
+  - 状态 : 枚举
   - 问诊费 : Decimal
   - 支付时间 : DateTime
+  - 接诊时间 : DateTime
+  - 完成时间 : DateTime
+  - 取消原因 : String
+  - 退款状态 : 枚举
+  - 无需处方 : Boolean
 }
 
 class 会话消息 {
-  - 消息类型 : Enum
+  - 消息ID : Long
+  - 消息类型 : 枚举
   - 内容 : Text
+  - 图片路径 : String
   - 发送时间 : DateTime
 }
 
 class 处方 {
+  - 处方ID : Long
   - 处方号 : String
   - 诊断 : String
-  - 状态 : Enum
+  - 状态 : 枚举
   - 驳回理由 : String
+  - 作废原因 : String
+  - 提交时间 : DateTime
   - 有效期至 : DateTime
+  - 核销时间 : DateTime
 }
 
 class 处方明细 {
+  - 明细ID : Long
+  - 药品ID : Long
   - 药品名称快照 : String
+  - 规格快照 : String
   - 单价快照 : Decimal
   - 数量 : Integer
   - 用法用量 : String
   - 天数 : Integer
+  - 单次剂量 : Decimal
+  - 剂量单位 : String
+  - 每日次数 : Integer
+  - 小计 : Decimal
 }
 
 class 药品 {
+  - 药品ID : Long
+  - 药品编码 : String
   - 药品名 : String
   - 规格 : String
   - 单价 : Decimal
   - 是否处方药 : Boolean
+  - 状态 : 枚举
+  - 单次含量 : Decimal
+  - 剂量单位 : String
+  - 每日上限 : Decimal
+  - 最大疗程天数 : Integer
+  - 成分标记 : String
+  - 抗菌药分级 : 枚举
 }
 
-class 审方记录 {
-  - 审核结果 : Enum
-  - 理由 : String
-  - 审核时间 : DateTime
+class 处方流转记录 {
+  - 记录ID : Long
+  - 动作 : 枚举
+  - 源状态 : 枚举
+  - 目标状态 : 枚举
+  - 操作时间 : DateTime
+  - 原因/意见 : String
 }
 
-用户 "1" -- "0..1" 医生
-科室 "1" -- "0..*" 医生
+用户 "1" -- "0..1" 医生 : 医生档案
+科室 "1" -- "0..*" 医生 : 归属
 用户 "1" -- "0..*" 问诊订单 : 患者下单
 医生 "1" -- "0..*" 问诊订单 : 接诊
-问诊订单 "1" -- "0..*" 会话消息
-问诊订单 "1" -- "0..*" 处方
-处方 "1" -- "1..*" 处方明细
-药品 "1" -- "0..*" 处方明细
-处方 "1" -- "0..*" 审方记录
+问诊订单 "1" *-- "0..*" 会话消息 : 包含
+用户 "1" -- "0..*" 会话消息 : 发送
+问诊订单 "1" -- "0..*" 处方 : 产生
+医生 "1" -- "0..*" 处方 : 开具
+用户 "1" -- "0..*" 处方 : 患者持有
+处方 "1" *-- "1..*" 处方明细 : 包含
+药品 "1" -- "0..*" 处方明细 : 被引用
+处方 "1" *-- "0..*" 处方流转记录 : 记录
+用户 "1" -- "0..*" 处方流转记录 : 操作
+
+note right of 处方明细
+  处方明细是处方与药品之间的关联类：
+  除引用药品外，还保存名称、规格、单价快照
+  以及数量、用法用量、天数等开方信息。
+  草稿允许 0 条明细，提交审核后必须 1..* 条。
+end note
+
+note bottom of 处方流转记录
+  审方记录是「动作=审核通过/驳回」的流转记录子集，
+  不再单独建类；系统动作（过期作废）的操作人为空。
+end note
 @enduml
