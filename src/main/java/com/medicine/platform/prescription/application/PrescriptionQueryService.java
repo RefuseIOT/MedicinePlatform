@@ -59,8 +59,16 @@ public class PrescriptionQueryService {
         return switch (currentUser.role()) {
             case DOCTOR -> prescriptionRepository.findAggregateByOrderIdAndDoctorId(orderId, currentUser.userId())
                     .orElseThrow(BizException::accessDenied);
-            case PATIENT -> prescriptionRepository.findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
+            case PATIENT -> {
+                Prescription prescription = prescriptionRepository
+                        .findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
+                        .orElseThrow(BizException::accessDenied);
+                // 患者只能看审核通过的电子处方；草稿/待审核/已驳回不得暴露。
+                if (!patientVisible(prescription)) {
+                    throw BizException.accessDenied();
+                }
+                yield prescription;
+            }
             default -> throw BizException.accessDenied();
         };
     }
@@ -86,6 +94,20 @@ public class PrescriptionQueryService {
     public List<PrescriptionFlowRecord> getTimeline(CurrentUser currentUser, Long id) {
         getPrescription(currentUser, id);
         return flowRecordRepository.listByPrescriptionId(id);
+    }
+
+    /**
+     * 患者可见处方：待核销、已核销；过期作废的终态处方也保留给患者查看原因。
+     * 草稿/待审核/已驳回属于医疗过程信息，只对医生、药师和管理员可见。
+     */
+    private boolean patientVisible(Prescription prescription) {
+        PrescriptionStatus status = prescription.getStatus();
+        if (status == PrescriptionStatus.PENDING_DISPENSING
+                || status == PrescriptionStatus.DISPENSED) {
+            return true;
+        }
+        return status == PrescriptionStatus.CANCELLED
+                && "EXPIRED".equals(prescription.getCancelReason());
     }
 
     private PrescriptionStatus parseQueueStatus(String status, boolean regulator) {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { messageApi, orderApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -25,6 +25,7 @@ const sending = ref(false)
 const sendError = ref('')
 const failedText = ref('')
 const uploading = ref(false)
+let pollTimer = null
 
 const STATUS_LABEL = {
   PENDING_PAYMENT: '待支付',
@@ -191,7 +192,35 @@ async function onPickImage(file) {
   return false
 }
 
-onMounted(loadOrders)
+/** 3 秒轮询最新消息：满足 NFR-04「消息发送后 3 秒内对方可见」。 */
+async function pollLatest() {
+  if (document.visibilityState === 'hidden' || !selectedId.value || loading.value) return
+  if (selected.value?.status !== 'IN_CONSULTATION') return
+  const version = conversationVersion
+  try {
+    const first = await messageApi.list(selectedId.value, { page: 1, size: PAGE_SIZE })
+    if (version !== conversationVersion) return
+    let latest = first
+    const total = Number(first.total || 0)
+    if (total > PAGE_SIZE) {
+      latest = await messageApi.list(selectedId.value, { page: Math.ceil(total / PAGE_SIZE), size: PAGE_SIZE })
+    }
+    if (version !== conversationVersion) return
+    const merged = new Map(messages.value.map((message) => [String(message.id), message]))
+    for (const message of latest.items || []) merged.set(String(message.id), message)
+    messages.value = [...merged.values()]
+  } catch {
+    // 轮询失败不打断当前会话，下一轮或手动刷新继续。
+  }
+}
+
+onMounted(async () => {
+  await loadOrders()
+  pollTimer = window.setInterval(pollLatest, 3000)
+})
+onUnmounted(() => {
+  if (pollTimer) window.clearInterval(pollTimer)
+})
 </script>
 
 <template>

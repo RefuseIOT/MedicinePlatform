@@ -182,3 +182,15 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 - 患者提交后默认 `VISIBLE`，管理员可隐藏违规评价，不物理删除；
 - 电子处方、评价均以真实订单/用户/医生归属为准，不信任前端传 ID。
 
+
+
+# 一键部署
+
+```bash
+cd deploy
+cp .env.example .env
+# 修改 MYSQL_ROOT_PASSWORD / JWT_SECRET
+docker compose up --build -d
+```
+
+打开 `http://localhost:8088`。详见 [deploy/README.md](deploy/README.md)。

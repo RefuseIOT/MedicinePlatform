@@ -1,0 +1,9 @@
+.git
+target
+frontend/node_modules
+frontend/dist
+docs
+deploy
+*.log
+application-local.yml
+.env

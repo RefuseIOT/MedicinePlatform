@@ -16,4 +16,12 @@ public interface PrescriptionLookupMapper {
               AND status IN ('PENDING_DISPENSING', 'DISPENSED')
             """)
     long countUsableByOrderId(Long orderId);
+
+    @Select("""
+            SELECT COUNT(*)
+            FROM prescription
+            WHERE order_id = #{orderId}
+              AND status IN ('DRAFT', 'PENDING_REVIEW', 'REJECTED')
+            """)
+    long countUnresolvedByOrderId(Long orderId);
 }

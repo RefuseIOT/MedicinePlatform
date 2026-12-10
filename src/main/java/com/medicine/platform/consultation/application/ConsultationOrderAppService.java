@@ -72,6 +72,13 @@ public class ConsultationOrderAppService {
         if (!doctor.isOnline()) {
             throw new BizException(ErrorCode.CONFLICT.getCode(), "医生当前不在线");
         }
+        // 目录会过滤停用医生，但直接传 doctorId 时仍必须校验账号状态，不能只信 online_status。
+        User doctorUser = userRepository.findById(doctorId)
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "医生不存在"));
+        if (doctorUser.getRole() != Role.DOCTOR
+                || doctorUser.getStatus() != com.medicine.platform.identity.domain.UserStatus.ACTIVE) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(), "医生当前不可接诊");
+        }
         BigDecimal fee = doctor.getConsultationFee();
         LocalDateTime now = LocalDateTime.now();
         ConsultationOrder order = ConsultationOrder.create(
@@ -161,6 +168,11 @@ public class ConsultationOrderAppService {
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
                 .orElseThrow(BizException::accessDenied);
+        if (order.getStatus() == OrderStatus.IN_CONSULTATION
+                && prescriptionLookupPort.hasUnresolvedPrescription(orderId)) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(),
+                    "存在待提交、待审核或已驳回的处方，请先处理处方后再结束问诊");
+        }
         boolean hasPrescriptionForFinish = prescriptionLookupPort.hasPrescriptionForFinish(orderId);
         order.finish(doctorId, noPrescription, hasPrescriptionForFinish, version, LocalDateTime.now());
         if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {

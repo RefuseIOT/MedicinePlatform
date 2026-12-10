@@ -26,6 +26,7 @@ const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
 let ticker = null
+let chatTimer = null
 
 const TABS = [
   { key: 'PENDING_ACCEPT', label: '待接诊' },
@@ -116,6 +117,18 @@ async function loadMessages() {
   } catch { messages.value = [] } finally { chatLoading.value = false }
 }
 
+/** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
+async function pollChat() {
+  if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
+  if (selected.value.status !== 'IN_CONSULTATION') return
+  try {
+    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
+    messages.value = data?.items || []
+  } catch {
+    // 轮询失败不打断当前会话。
+  }
+}
+
 async function send() {
   const text = chatInput.value.trim()
   if (!text || !selected.value) return
@@ -204,8 +217,12 @@ watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages()
 onMounted(() => {
   load()
   ticker = setInterval(() => { now.value = Date.now() }, 1000)
+  chatTimer = setInterval(pollChat, 3000)
 })
-onUnmounted(() => clearInterval(ticker))
+onUnmounted(() => {
+  clearInterval(ticker)
+  clearInterval(chatTimer)
+})
 </script>
 
 <template>

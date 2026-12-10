@@ -183,6 +183,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     // 匿名接口：登录、注册、接口文档
                     auth.requestMatchers("/api/v1/auth/login", "/api/v1/auth/register").permitAll();
+                    auth.requestMatchers("/api/v1/health").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     // 第 2 道闸门：URL 规则 → 权限点
                     RULES.forEach(rule -> auth.requestMatchers(rule.method(), rule.pattern())

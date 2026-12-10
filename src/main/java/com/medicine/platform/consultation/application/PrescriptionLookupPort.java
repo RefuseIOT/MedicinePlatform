@@ -14,4 +14,10 @@ public interface PrescriptionLookupPort {
      * @return 该订单是否已有待核销（PENDING_DISPENSING）或已核销（DISPENSED）处方
      */
     boolean hasPrescriptionForFinish(Long orderId);
+
+    /**
+     * 是否存在仍未处理的处方（DRAFT/PENDING_REVIEW/REJECTED）。
+     * 结束问诊前如果有这类处方，不能勾“无需处方”，也不能直接结束，必须先提交/审核/驳回处理/作废。
+     */
+    boolean hasUnresolvedPrescription(Long orderId);
 }

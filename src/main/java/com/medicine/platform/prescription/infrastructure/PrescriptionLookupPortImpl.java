@@ -20,4 +20,9 @@ public class PrescriptionLookupPortImpl implements PrescriptionLookupPort {
     public boolean hasPrescriptionForFinish(Long orderId) {
         return prescriptionLookupMapper.countUsableByOrderId(orderId) > 0;
     }
+
+    @Override
+    public boolean hasUnresolvedPrescription(Long orderId) {
+        return prescriptionLookupMapper.countUnresolvedByOrderId(orderId) > 0;
+    }
 }

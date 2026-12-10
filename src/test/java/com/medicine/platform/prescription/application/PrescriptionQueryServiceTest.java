@@ -117,6 +117,26 @@ class PrescriptionQueryServiceTest {
     }
 
     @Test
+    void patientCannotReadDraftPrescriptionByOrder() {
+        when(prescriptionRepository.findAggregateByOrderIdAndPatientId(10L, 3L))
+                .thenReturn(Optional.of(prescriptionWithStatus(PrescriptionStatus.DRAFT)));
+
+        BizException exception = catchThrowableOfType(
+                () -> queryService.getByOrderId(patient(), 10L), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+    }
+
+    @Test
+    void patientCanReadApprovedPrescriptionByOrder() {
+        Prescription approved = prescriptionWithStatus(PrescriptionStatus.PENDING_DISPENSING);
+        when(prescriptionRepository.findAggregateByOrderIdAndPatientId(10L, 3L))
+                .thenReturn(Optional.of(approved));
+
+        assertThat(queryService.getByOrderId(patient(), 10L)).isSameAs(approved);
+    }
+
+    @Test
     void adminCanQueryAnyStatusInRegulatorQueue() {
         when(prescriptionQueuePort.listQueue(PrescriptionStatus.DISPENSED, 1, 20))
                 .thenReturn(PageResponse.of(List.of(), 1, 20, 0));
@@ -160,5 +180,10 @@ class PrescriptionQueryServiceTest {
         return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
                 PrescriptionStatus.PENDING_REVIEW, null, null, NOW, null, null, 1, NOW, NOW,
                 List.of(item()));
+    }
+
+    private Prescription prescriptionWithStatus(PrescriptionStatus status) {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                status, null, null, NOW, null, null, 1, NOW, NOW, List.of(item()));
     }
 }

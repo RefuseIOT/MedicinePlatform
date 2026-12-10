@@ -72,6 +72,7 @@ class ConsultationOrderAppServiceTest {
     void createOrderBuildsPendingPaymentOrderWithDoctorFee() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(doctorProfileRepository.findByUserId(2L)).thenReturn(Optional.of(onlineDoctor()));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(doctorUser()));
 
         ConsultationOrder order = appService.createOrder(patient, 2L, DESCRIPTION);
 
@@ -100,6 +101,21 @@ class ConsultationOrderAppServiceTest {
     }
 
     @Test
+    void createOrderRejectsDisabledDoctorEvenIfProfileOnline() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(doctorProfileRepository.findByUserId(2L)).thenReturn(Optional.of(onlineDoctor()));
+        User disabled = doctorUser();
+        disabled.setStatus(com.medicine.platform.identity.domain.UserStatus.DISABLED);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(disabled));
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.createOrder(patient, 2L, DESCRIPTION), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(orderRepository, never()).insert(any());
+    }
+
+    @Test
     void createOrderRejectsOfflineDoctor() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         DoctorProfile offline = DoctorProfile.create(2L, 1L, "主任医师", "呼吸系统常见病",
@@ -117,6 +133,7 @@ class ConsultationOrderAppServiceTest {
     void createOrderRejectsTooShortDescription() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(doctorProfileRepository.findByUserId(2L)).thenReturn(Optional.of(onlineDoctor()));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(doctorUser()));
 
         BizException exception = catchThrowableOfType(
                 () -> appService.createOrder(patient, 2L, "太短了"), BizException.class);
@@ -344,6 +361,21 @@ class ConsultationOrderAppServiceTest {
     }
 
     // ---------------- 结束问诊 ----------------
+
+    @Test
+    void endOrderRejectsWhenUnresolvedPrescriptionExists() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        ConsultationOrder order = inConsultationOrder();
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(order));
+        when(prescriptionLookupPort.hasUnresolvedPrescription(10L)).thenReturn(true);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.endOrder(doctor, 10L, true, 2), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40901);
+        assertThat(exception.getMessage()).contains("待提交、待审核或已驳回");
+        verify(orderRepository, never()).updateWithVersion(any(), any(), anyInt());
+    }
 
     @Test
     void endOrderRejectsWhenHasPrescriptionAndNoPrescriptionTrue() {
@@ -582,6 +614,14 @@ class ConsultationOrderAppServiceTest {
         User user = new User();
         user.setId(1L);
         user.setPassword("hash");
+        return user;
+    }
+
+    private User doctorUser() {
+        User user = new User();
+        user.setId(2L);
+        user.setRole(Role.DOCTOR);
+        user.setStatus(com.medicine.platform.identity.domain.UserStatus.ACTIVE);
         return user;
     }
 
