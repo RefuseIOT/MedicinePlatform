@@ -1,9 +1,13 @@
 @startuml 问诊模块用例图
 left to right direction
 skinparam packageStyle rectangle
+skinparam actorStyle awesome
 
+actor "用户" as U
 actor "患者" as P
 actor "医生" as D
+U <|-- P
+U <|-- D
 
 rectangle "问诊模块" {
   usecase "UC-01 注册与登录" as UC01
@@ -13,16 +17,34 @@ rectangle "问诊模块" {
   usecase "UC-07 接诊与拒诊" as UC07
   usecase "UC-08 图文问诊" as UC08
   usecase "UC-15 结束问诊" as UC15
+  usecase "UC-18 设置接诊状态" as UC18
+  usecase "UC-19 取消问诊订单" as UC19
 }
 
-P --> UC01
+U --> UC01
 P --> UC04
 P --> UC05
 P --> UC06
 P --> UC08
-
-D --> UC01
+P --> UC19
 D --> UC07
 D --> UC08
 D --> UC15
+D --> UC18
+
+note right of UC05
+  前置：医生在线；
+  同一患者对同一医生
+  同一时间只能有一个未完成订单
+end note
+
+note right of UC06
+  30 分钟内输入登录密码确认；
+  超时由定时任务取消
+end note
+
+note bottom of UC19
+  仅待支付、待接诊可取消；
+  已支付订单取消后进入「待退款」
+end note
 @enduml

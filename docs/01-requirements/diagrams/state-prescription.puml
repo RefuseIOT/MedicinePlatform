@@ -1,17 +1,35 @@
 @startuml 处方状态图
 hide empty description
+skinparam state {
+  BackgroundColor #F8F9FA
+  BorderColor #495057
+}
 
-[*] --> 待提交 : 医生创建草稿
-待提交 --> 待审核 : T1 提交 / 医生
-待审核 --> 待提交 : T2 撤回 / 医生
-待审核 --> 待核销 : T3 审核通过 / 药师
-待审核 --> 已驳回 : T4 审核驳回 / 药师
-已驳回 --> 待审核 : T5 修改后重提 / 医生
-已驳回 --> 已作废 : T6 废弃处方 / 医生
-待提交 --> 已作废 : T7 作废草稿 / 医生
-待核销 --> 已核销 : T8 核销 / 药师
-待核销 --> 已作废 : T9 过期未核销 / 系统
+state "待提交\nDRAFT" as DRAFT
+state "待审核\nPENDING_REVIEW" as PENDING_REVIEW
+state "已驳回\nREJECTED" as REJECTED
+state "待核销\nPENDING_DISPENSING" as PENDING_DISPENSING
+state "已核销\nDISPENSED" as DISPENSED
+state "已作废\nCANCELLED" as CANCELLED
 
-已核销 --> [*]
-已作废 --> [*]
+[*] --> DRAFT : 医生创建草稿
+DRAFT --> PENDING_REVIEW : T1 提交审核\n[诊断非空；明细 1–5 条；药品启用]
+PENDING_REVIEW --> DRAFT : T2 撤回\n[药师尚未处理]
+PENDING_REVIEW --> PENDING_DISPENSING : T3 审核通过\n[红线项需填写放行依据 ≥5 字]\n/ 有效期 = 审核时间 + 3 天
+PENDING_REVIEW --> REJECTED : T4 审核驳回\n[理由 10–500 字]
+REJECTED --> PENDING_REVIEW : T5 修改后重提\n[重新校验 T1 条件]
+REJECTED --> CANCELLED : T6 废弃处方\n[原因 2–255 字]
+DRAFT --> CANCELLED : T7 作废草稿\n[原因 2–255 字]
+PENDING_DISPENSING --> DISPENSED : T8 核销\n[未超过有效期]
+PENDING_DISPENSING --> CANCELLED : T9 过期作废\n[超过有效期；系统定时任务]
+
+DISPENSED --> [*]
+CANCELLED --> [*]
+
+note right of CANCELLED
+  作废原因 cancel_reason 区分三种来源：
+  T7 DRAFT_DISCARD（草稿作废）
+  T6 REJECTED_ABANDON（驳回后废弃）
+  T9 EXPIRED（过期作废）
+end note
 @enduml

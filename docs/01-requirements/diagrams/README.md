@@ -1,253 +1,47 @@
 # 需求基线 UML 图
 
-本页使用 GitHub 原生支持的 Mermaid 渲染，不依赖图片 CDN。PlantUML 源文件仍保留在同一目录，便于继续维护。
+需求阶段的 UML 图以 PlantUML 为**单一图源**，全部图使用 `.puml` 维护，`需求规格说明书` 中嵌入的是同一份源码；不再维护第二份 Mermaid 副本，避免两套图源不一致（参见 ADR-011）。
 
-## 1. 问诊模块用例图
+## 1 工具
 
-源文件：[`use-case-consultation.puml`](use-case-consultation.puml)
+需求 UML 图使用 PlantUML 维护，源文件为 `.puml`。使用任意支持 PlantUML 的工具查看或导出即可。
 
-```mermaid
-flowchart LR
-    P((患者))
-    D((医生))
+GitHub 不原生渲染 PlantUML；如需在网页展示，可导出图片后提交。
 
-    subgraph 问诊模块
-        UC01([UC-01 注册与登录])
-        UC04([UC-04 浏览科室与医生])
-        UC05([UC-05 提交问诊订单])
-        UC06([UC-06 支付问诊费])
-        UC07([UC-07 接诊与拒诊])
-        UC08([UC-08 图文问诊])
-        UC15([UC-15 结束问诊])
-    end
+## 2 图目录
 
-    P --> UC01
-    P --> UC04
-    P --> UC05
-    P --> UC06
-    P --> UC08
-    D --> UC01
-    D --> UC07
-    D --> UC08
-    D --> UC15
-```
+| 文件 | 类型 | 用途 | 对应章节 |
+|---|---|---|---|
+| `use-case-consultation.puml` | 用例图 | 问诊模块：注册登录、浏览医生、下单、支付、接诊、图文、结束、在线状态、取消 | 图 2-1 |
+| `use-case-prescription.puml` | 用例图 | 处方模块：药品维护、开方、提交/撤回、审方、驳回、重提、核销、查看 | 图 2-2 |
+| `use-case-admin.puml` | 用例图 | 管理模块：登录、账号与基础数据、查看、统计日志、退款登记 | 图 2-3 |
+| `activity-consultation.puml` | 活动图 | 问诊主流程：支付、取消、接诊/拒诊、处方、结束 | 图 2-4 |
+| `activity-payment.puml` | 活动图 | 支付问诊费：密码、30 分钟时限、并发、审计 | 图 2-5 |
+| `activity-prescription.puml` | 活动图 | 处方流转：机器预审、驳回、重提、核销、过期 | 图 2-6 |
+| `domain-model.puml` | 类图 | 领域模型：9 个分析类、关联、多重性、关联类 | 图 2-7 |
+| `object-diagram-consultation.puml` | 对象图 | 域模型验证：一次已审核处方的对象快照 | 图 2-8 |
+| `state-prescription.puml` | 状态图 | 处方 6 状态、T1–T9 迁移、三类作废原因 | 图 A-1 |
+| `state-order.puml` | 状态图 | 问诊订单 5 状态、O1–O8 迁移、退款状态 | 图 B-1 |
+| `user-story-map.puml` | 思维导图 | 用户故事地图：6 个业务活动与 21 个故事 | §1.5.2 |
 
-## 2. 处方模块用例图
+## 3 维护规则
 
-源文件：[`use-case-prescription.puml`](use-case-prescription.puml)
+1. **单一图源**：只改 `.puml`，不要手工改导出的 SVG/PNG；导出物如提交，视为构建产物。
+2. **与文档同步**：图的编号、用例编号、状态名、类名必须与《需求规格说明书》《用例规约》一致；改图时同步改正文。
+3. **用例图语义**：`<<include>>` 只用于“每次执行主用例都必然执行”的公共行为；`<<extend>>` 只用于“满足条件才发生的可选行为”。先后顺序用前置条件表达，不要画成依赖。
+4. **领域模型**：只表达业务概念、职责与关系，不表达数据库表；字段的完整定义在实验二的数据库设计中给出。
+5. **状态图**：状态名用“等待某个动作”的范式；迁移标签写“动作 + 守卫条件”，副作用用 `/` 开头。
+6. **中文与可读性**：图内使用中文业务名；技术标识（DRAFT、PENDING_REVIEW 等）放在括号或第二行，便于与代码对照。
+7. **检查**：提交前检查图源语法；语法错误不得进入主线。
 
-```mermaid
-flowchart LR
-    D((医生))
-    PH((药师))
-    P((患者))
-    A((管理员))
+## 4 与代码的对照
 
-    subgraph 处方模块
-        UC03([UC-03 药品目录维护])
-        UC09([UC-09 开具处方])
-        UC10([UC-10 提交处方审核])
-        UC11([UC-11 审核处方通过])
-        UC12([UC-12 驳回处方])
-        UC13([UC-13 修改并重提处方])
-        UC14([UC-14 核销处方])
-        UC16([UC-16 查看处方与状态])
-    end
+| 图 | 代码中的权威实现 |
+|---|---|
+| 处方状态图 | `PrescriptionStateMachine`、`PrescriptionStatus`、`PrescriptionAction` |
+| 订单状态图 | `ConsultationOrder`、`OrderStatus`、`RefundStatus` |
+| 机器预审 | `PrescriptionRiskChecker`、`PrescriptionRiskService` |
+| 领域模型 | `identity`、`catalog`、`consultation`、`prescription` 四个业务模块的领域类 |
+| 权限边界 | `Role`、`Permission`、`RolePermissionRegistry`、各应用服务的归属校验 |
 
-    D --> UC09
-    D --> UC10
-    D --> UC13
-    D --> UC16
-    PH --> UC03
-    PH --> UC11
-    PH --> UC12
-    PH --> UC14
-    PH --> UC16
-    P --> UC16
-    A --> UC16
-    UC10 -. include .-> UC09
-    UC13 -. extend .-> UC12
-```
-
-## 3. 管理模块用例图
-
-源文件：[`use-case-admin.puml`](use-case-admin.puml)
-
-```mermaid
-flowchart LR
-    A((管理员))
-
-    subgraph 管理模块
-        UC01([UC-01 注册与登录])
-        UC02([UC-02 账号维护])
-        UC16([UC-16 查看处方与状态])
-        UC17([UC-17 统计与操作日志])
-    end
-
-    A --> UC01
-    A --> UC02
-    A --> UC17
-    A --> UC16
-```
-
-## 4. 活动图：问诊主流程
-
-源文件：[`activity-consultation.puml`](activity-consultation.puml)
-
-```mermaid
-flowchart TD
-    A([开始]) --> B[患者选择科室与医生]
-    B --> C[填写病情描述并提交订单]
-    C --> D[输入登录密码确认支付]
-    D --> E{密码正确?}
-    E -- 是 --> F[订单状态：待接诊]
-    E -- 否 --> G[提示密码错误，订单保持待支付]
-    G --> H([结束])
-    F --> I[医生查看待接诊列表]
-    I --> J{医生接诊?}
-    J -- 接诊 --> K[订单状态：问诊中]
-    J -- 拒诊 --> L[填写拒诊理由]
-    L --> M[订单取消并退款]
-    M --> N([结束])
-    K --> O[双方图文沟通]
-    O --> P[医生判断是否需要处方]
-    P --> Q{需要处方?}
-    Q -- 是 --> R[开具并提交处方]
-    R --> S[等待药师审核]
-    Q -- 否 --> T[勾选“无需处方”]
-    S --> U[医生结束问诊]
-    T --> U
-    U --> V[订单状态：已完成]
-    V --> W([结束])
-```
-
-## 5. 活动图：处方流转
-
-源文件：[`activity-prescription.puml`](activity-prescription.puml)
-
-```mermaid
-flowchart TD
-    A([开始]) --> B[医生创建处方草稿]
-    B --> C[状态：待提交]
-    C --> D[填写诊断与药品明细]
-    D --> E[提交审核]
-    E --> F[状态：待审核]
-    F --> G[药师审阅]
-    G --> H{审核驳回?}
-    H -- 是 --> I[填写驳回理由]
-    I --> J[状态：已驳回]
-    J --> K[医生查看理由并修改]
-    K --> L[重新提交]
-    L --> M[状态：待审核]
-    M --> N[药师再次审阅]
-    N --> H
-    H -- 否 --> O[状态：待核销]
-    O --> P[设置有效期 3 天]
-    P --> Q[患者到药房取药]
-    Q --> R{有效期内核销?}
-    R -- 是 --> S[状态：已核销]
-    R -- 否 --> T[系统定时任务置为作废]
-    S --> U([结束])
-    T --> U
-```
-
-## 6. 领域模型类图
-
-源文件：[`domain-model.puml`](domain-model.puml)
-
-```mermaid
-classDiagram
-    class 用户 {
-        +Long userId
-        +String 手机号
-        +String 密码摘要
-        +String 姓名
-        +Enum 角色
-        +Enum 状态
-    }
-
-    class 医生 {
-        +String 职称
-        +String 擅长
-        +Decimal 问诊价
-        +Boolean 在线状态
-    }
-
-    class 科室 {
-        +String 科室名
-        +Integer 排序号
-    }
-
-    class 问诊订单 {
-        +String 订单号
-        +Text 病情描述
-        +Enum 状态
-        +Decimal 问诊费
-        +DateTime 支付时间
-    }
-
-    class 会话消息 {
-        +Enum 消息类型
-        +Text 内容
-        +DateTime 发送时间
-    }
-
-    class 处方 {
-        +String 处方号
-        +String 诊断
-        +Enum 状态
-        +String 驳回理由
-        +DateTime 有效期至
-    }
-
-    class 处方明细 {
-        +String 药品名称快照
-        +Decimal 单价快照
-        +Integer 数量
-        +String 用法用量
-        +Integer 天数
-    }
-
-    class 药品 {
-        +String 药品名
-        +String 规格
-        +Decimal 单价
-        +Boolean 是否处方药
-    }
-
-    class 审方记录 {
-        +Enum 审核结果
-        +String 理由
-        +DateTime 审核时间
-    }
-
-    用户 "1" --> "0..1" 医生 : 扩展
-    科室 "1" --> "0..*" 医生 : 归属
-    用户 "1" --> "0..*" 问诊订单 : 患者下单
-    医生 "1" --> "0..*" 问诊订单 : 接诊
-    问诊订单 "1" --> "0..*" 会话消息
-    问诊订单 "1" --> "0..*" 处方
-    处方 "1" --> "1..*" 处方明细
-    药品 "1" --> "0..*" 处方明细
-    处方 "1" --> "0..*" 审方记录
-```
-
-## 7. 处方状态图
-
-源文件：[`state-prescription.puml`](state-prescription.puml)
-
-```mermaid
-stateDiagram-v2
-    [*] --> 待提交 : 医生创建草稿
-    待提交 --> 待审核 : T1 提交 / 医生
-    待审核 --> 待提交 : T2 撤回 / 医生
-    待审核 --> 待核销 : T3 审核通过 / 药师
-    待审核 --> 已驳回 : T4 审核驳回 / 药师
-    已驳回 --> 待审核 : T5 修改后重提 / 医生
-    已驳回 --> 已作废 : T6 废弃处方 / 医生
-    待提交 --> 已作废 : T7 作废草稿 / 医生
-    待核销 --> 已核销 : T8 核销 / 药师
-    待核销 --> 已作废 : T9 过期未核销 / 系统
-    已核销 --> [*]
-    已作废 --> [*]
-```
+> 图是需求/分析模型，代码是实现模型；二者出现差异时，先判断是“需求变更”还是“实现偏差”，再按《需求规格说明书》§4.4 的变更流程处理。
