@@ -1,15 +1,23 @@
 @startuml activity-dispense
+title 核销处方 活动图
+|药师|
 start
-:读取处方;
-if (状态为待核销?) then (是)
-  if (当前时间不超过有效期?) then (是)
-    :乐观锁更新为已核销;
-    :记录核销人和时间;
-  else (否)
-    :返回已过期冲突;
-  endif
-else (否)
-  :返回重复/非法状态冲突;
+:打开待核销处方;
+|系统|
+if (已是已核销?) then (是)
+  :返回首次核销结果（幂等）;
+  stop
 endif
+if (状态=待核销?) then (否)
+  :返回 40901;
+  stop
+endif
+if (当前时间≤有效期?) then (否)
+  :返回已过期，不能核销;
+  stop
+endif
+:按 version 更新为已核销;
+:记录核销人/时间/凭证号;
+:写 T8 流转记录与审计;
 stop
 @enduml

@@ -1,0 +1,18 @@
+@startuml robustness-uc05
+title UC-05 提交问诊订单 鲁棒图
+left to right direction
+actor "患者" as A
+boundary "医生详情/下单页" as B1
+boundary "订单接口\nConsultationOrderController" as B2
+control "订单应用服务\nConsultationOrderAppService" as C
+entity "问诊订单\nConsultationOrder" as E1
+entity "医生档案\nDoctorProfile" as E2
+entity "订单仓储\nOrderRepository" as E3
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> E3
+C --> B2 : 待支付订单
+@enduml

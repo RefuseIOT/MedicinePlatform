@@ -1,0 +1,22 @@
+@startuml activity-refund
+title 退款登记 活动图
+|管理员|
+start
+:查询待退款订单;
+:核对订单号、患者与退款金额;
+:确认已线下退款;
+|系统|
+:校验“已取消 + 待退款”与版本;
+if (可登记?) then (是)
+  :退款状态=已退款;
+  :记录操作人与时间;
+  :写审计 ORDER_REFUND;
+else (否)
+  :返回冲突或幂等结果;
+endif
+stop
+note right
+  本期退款为全额、线下完成；
+  系统只做状态登记，不发起真实转账。
+end note
+@enduml

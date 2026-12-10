@@ -1,0 +1,28 @@
+@startuml sequence-uc03
+title UC-03 药品目录与安全参数维护 序列图
+actor 药师
+participant "药品接口\nDrugController" as Ctl <<boundary>>
+participant "药品应用服务\nDrugAppService" as DrugSvc <<control>>
+participant "药品安全参数服务\nDrugSafetyAdminService" as SafetySvc <<control>>
+participant "药品仓储\nDrugRepository" as DrugRepo <<entity>>
+participant "安全参数 Mapper\nDrugSafetyAdminMapper" as SafetyMapper <<entity>>
+database "MySQL" as DB
+药师 -> Ctl : 新增/修改/调价/启停药品
+Ctl -> DrugSvc : 执行药品目录操作
+DrugSvc -> DrugRepo : 查询/按版本更新
+DrugRepo -> DB : SELECT/UPDATE drug
+DrugSvc --> Ctl : 药品结果
+药师 -> Ctl : 维护安全参数(版本号)
+Ctl -> SafetySvc : 更新安全参数
+SafetySvc -> SafetyMapper : 按版本更新
+SafetyMapper -> DB : UPDATE drug / 读安全参数
+alt 版本冲突
+  SafetySvc --> Ctl : 40902 版本冲突
+else 成功
+  SafetySvc --> Ctl : 安全参数结果
+end
+note over SafetySvc
+  安全参数只影响机器预审，不参与开方合法性；
+  停用药品不影响历史处方快照。
+end note
+@enduml

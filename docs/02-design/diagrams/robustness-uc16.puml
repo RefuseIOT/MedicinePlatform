@@ -1,0 +1,27 @@
+@startuml robustness-uc16
+title UC-16 查看问诊与处方状态 鲁棒图
+left to right direction
+actor "患者/医生/药师/管理员" as A
+boundary "订单/处方列表与详情页" as B1
+boundary "订单查询接口\nConsultationOrderController" as B2
+boundary "处方查询接口\nPrescriptionController" as B3
+control "订单查询服务\nConsultationOrderQueryService" as C1
+control "处方查询服务\nPrescriptionQueryService" as C2
+entity "问诊订单\nConsultationOrder" as E1
+entity "处方\nPrescription" as E2
+entity "处方流转记录\nPrescriptionFlowRecord" as E3
+entity "订单仓储\nOrderRepository" as E4
+entity "处方仓储\nPrescriptionRepository" as E5
+A --> B1
+B1 --> B2
+B1 --> B3
+B2 --> C1
+B3 --> C2
+C1 --> E1
+C1 --> E4
+C2 --> E2
+C2 --> E3
+C2 --> E5
+C1 --> B2 : 订单与状态
+C2 --> B3 : 处方/时间线/风险
+@enduml

@@ -1,0 +1,26 @@
+@startuml sequence-uc04
+title UC-04 浏览科室与医生 序列图
+actor 患者
+participant "找医生页" as Page <<boundary>>
+participant "科室接口\nDepartmentController" as DeptCtl <<boundary>>
+participant "医生接口\nDoctorController" as DocCtl <<boundary>>
+participant "目录查询服务\nCatalogQueryService" as Svc <<control>>
+participant "科室/医生读模型" as Repo <<entity>>
+database "MySQL" as DB
+患者 -> Page : 打开找医生页
+Page -> DeptCtl : GET /departments
+DeptCtl -> Svc : 查询科室
+Svc -> Repo : 查询科室
+Repo -> DB : SELECT department
+Svc --> DeptCtl : 科室列表
+Page -> DocCtl : GET /doctors?departmentId
+DocCtl -> Svc : 分页查询医生
+Svc -> Repo : 查询医生档案
+Repo -> DB : SELECT doctor_profile JOIN sys_user
+Svc --> DocCtl : 医生列表(含在线状态)
+DocCtl --> Page : 200 OK
+note over Svc
+  本期医生列表不返回简介，也没有医生详情接口；
+  UC-04 的“查看详情”为设计意图，见 Known Gaps D-03。
+end note
+@enduml

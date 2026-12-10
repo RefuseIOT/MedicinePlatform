@@ -1,6 +1,6 @@
 @startuml database-er
 !pragma layout smetana
-title 图 2-24 数据库 ER 图（10 张表）
+title 数据库 ER 图（10 张表）
 
 skinparam {
   DefaultFontName Microsoft YaHei
@@ -93,6 +93,12 @@ entity "drug\n药品表" as drug {
   * unit_price : DECIMAL(10,2)
   * prescription_required : TINYINT(1)
   * status : VARCHAR(20)
+  strength : DECIMAL(10,3)
+  dose_unit : VARCHAR(10)
+  max_daily_dose : DECIMAL(10,3)
+  max_days : INT
+  allergen : VARCHAR(32)
+  * antibiotic_level : VARCHAR(20)
   * version : INT
   * created_at : DATETIME(3)
   * updated_at : DATETIME(3)
@@ -128,6 +134,9 @@ entity "prescription_item\n处方明细表" as prescription_item {
   * quantity : INT
   * dosage : VARCHAR(255)
   * days : INT
+  single_dose : DECIMAL(10,3)
+  dose_unit : VARCHAR(10)
+  frequency_per_day : INT
   * sort_no : INT
 }
 
@@ -171,4 +180,8 @@ prescription ||--o{ prescription_flow_record : 1:0..* 状态时间线
 sys_user |o--o{ prescription_flow_record : 0..1:0..* 操作人（系统任务可空）
 sys_user |o--o{ operation_log : 0..1:0..* 操作审计（系统任务可空）
 
+note bottom
+  V7 为 drug 增加安全参数 6 列；V8 为 prescription_item 增加结构化剂量 3 列。
+  V7/V8 只加列，DB 层没有 CHECK，预审规则在应用/领域层校验。
+end note
 @enduml

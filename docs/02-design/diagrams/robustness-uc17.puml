@@ -1,0 +1,22 @@
+@startuml robustness-uc17
+title UC-17 统计与操作日志 鲁棒图
+left to right direction
+actor "管理员" as A
+boundary "统计/日志页" as B1
+boundary "管理统计接口\nAdminStatsController" as B2
+control "统计服务\nAdminStatsService" as C
+entity "操作日志\nOperationLog" as E1
+entity "订单业务表" as E2
+entity "处方业务表" as E3
+entity "统计查询端口\nStatQueryPort" as E4
+entity "审计查询端口\nAuditLogQueryPort" as E5
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E4
+C --> E5
+E4 --> E2
+E4 --> E3
+E5 --> E1
+C --> B2 : 统计概览/日志分页
+@enduml

@@ -1,0 +1,20 @@
+@startuml robustness-uc18
+title UC-18 设置接诊状态 鲁棒图（设计意图）
+left to right direction
+actor "医生" as A
+boundary "医生工作台" as B1
+boundary "医生状态接口\nDoctorStatusController\n（设计意图，代码待补）" as B2
+control "医生状态服务\nDoctorStatusService\n（设计意图，代码待补）" as C
+entity "医生档案\nDoctorProfile" as E1
+entity "医生档案仓储\nDoctorProfileRepository" as E2
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> B2 : 在线/离线状态
+note bottom of B2
+  当前代码只有 DoctorProfile.changeOnlineStatus，
+  没有对医生开放的切换接口；见 Known Gaps G-02。
+end note
+@enduml

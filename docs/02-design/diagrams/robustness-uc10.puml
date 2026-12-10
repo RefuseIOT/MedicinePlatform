@@ -1,5 +1,5 @@
 @startuml robustness-uc10
-title 图 3-6  UC-10 提交处方审核鲁棒图
+title UC-10 提交处方审核鲁棒图
 left to right direction
 actor "医生" as A
 boundary "处方编辑页" as B1

@@ -1,6 +1,5 @@
 @startuml domain-class-model
-!pragma layout smetana
-title 图 3-1 领域模型设计类图（聚合、状态机与端口）
+title 领域模型设计类图（模块、聚合、状态机与预审）
 
 skinparam {
   DefaultFontName Microsoft YaHei
@@ -16,12 +15,136 @@ skinparam {
 hide circle
 skinparam classAttributeIconSize 0
 
+package "identity 账号上下文" as identity {
+  class "用户\nUser" as User {
+    - id : Long
+    - phone : String
+    - password : String
+    - name : String
+    - role : Role
+    - status : UserStatus
+    - lastLoginAt : LocalDateTime
+    - version : int
+  }
+
+  enum "角色\nRole" as Role {
+    PATIENT 患者
+    DOCTOR 医生
+    PHARMACIST 药师
+    ADMIN 管理员
+  }
+
+  enum "账号状态\nUserStatus" as UserStatus {
+    ACTIVE 正常
+    DISABLED 停用
+  }
+
+  interface "用户仓储\nUserRepository" as UserRepository {
+    + findById(id) : Optional
+    + findByPhone(phone) : Optional
+    + save(user) : Long
+    + updateStatus(id, status)
+    + updatePassword(id, passwordHash)
+  }
+}
+
+package "catalog 基础数据上下文" as catalog {
+  class "科室\nDepartment" as Department {
+    - id : Long
+    - code / name : String
+    - sortNo : int
+    - status : String
+  }
+
+  class "医生读模型\nDoctor" as Doctor {
+    - id : Long
+    - name : String
+    - departmentId : Long
+    - departmentName : String
+    - title / specialty : String
+    - consultationFee : BigDecimal
+    - online : boolean
+  }
+
+  class "医生档案\nDoctorProfile" as DoctorProfile {
+    - userId : Long
+    - departmentId : Long
+    - title / specialty : String
+    - consultationFee : BigDecimal
+    - introduction : String
+    - online : boolean
+    - version : int
+    + create(...)$
+    + updateProfile(...)
+    + changeOnlineStatus(online, expectedVersion, now)
+  }
+
+  class "药品\nDrug" as Drug {
+    - id : Long
+    - code / name / specification : String
+    - unitPrice : BigDecimal
+    - prescriptionRequired : boolean
+    - status : DrugStatus
+    - strength : BigDecimal
+    - doseUnit : String
+    - maxDailyDose : BigDecimal
+    - maxDays : int
+    - allergen : String
+    - antibioticLevel : String
+    - version : int
+    + create(...)$
+    + assertEnabled()
+    + changePrice(price, expectedVersion, now)
+    + updateCatalog(...)
+    + changeStatus(status, expectedVersion, now)
+  }
+
+  class "药品安全参数\nDrugSafety" as DrugSafety <<read model>> {
+    + drugId : Long
+    + drugName : String
+    + strength : BigDecimal
+    + doseUnit : String
+    + maxDailyDose : BigDecimal
+    + maxDays : int
+    + allergen : String
+    + antibioticLevel : String
+  }
+
+  enum "药品状态\nDrugStatus" as DrugStatus {
+    ENABLED 启用
+    DISABLED 停用
+  }
+
+  interface "科室仓储\nDepartmentRepository" as DepartmentRepository {
+    + findByCode(code) : Optional
+    + insert(department) : Long
+    + updateWithVersion(department, expectedVersion) : boolean
+  }
+
+  interface "医生档案仓储\nDoctorProfileRepository" as DoctorProfileRepository {
+    + findByUserId(userId) : Optional
+    + findByDepartmentId(departmentId) : List
+    + insert(profile) : Long
+    + updateWithVersion(profile, expectedVersion) : boolean
+  }
+
+  interface "药品仓储\nDrugRepository" as DrugRepository {
+    + findById(id) : Optional
+    + findEnabledByIds(ids) : List
+    + insert(drug) : Long
+    + updateWithVersion(drug, expectedVersion) : boolean
+  }
+
+  interface "药品安全参数端口\nDrugSafetyPort" as DrugSafetyPort {
+    + find(drugId) : Optional
+  }
+}
+
 package "consultation 问诊上下文" as consultation {
   class "问诊订单\nConsultationOrder" as ConsultationOrder {
     - id : Long
     - orderNo : String
-    - patientId : Long
-    - doctorId : Long
+    - patientId / doctorId : Long
     - illnessDescription : String
     - consultationFee : BigDecimal
     - status : OrderStatus
@@ -30,14 +153,13 @@ package "consultation 问诊上下文" as consultation {
     - refundStatus : RefundStatus
     - noPrescription : boolean
     - version : int
-    --
     + create(orderNo, patientId, doctorId, desc, fee, now)$
     + pay(patientId, expectedVersion, now)
     + accept(doctorId, expectedVersion, now)
     + reject(doctorId, reason, expectedVersion, now)
-    + markRefunded(expectedVersion, now)
     + cancelByPatient(patientId, reason, expectedVersion, now)
     + cancelBySystem(reason, expectedVersion, now)
+    + markRefunded(expectedVersion, now)
     + finish(doctorId, noPrescription, hasPrescriptionForFinish, expectedVersion, now)
   }
 
@@ -62,7 +184,6 @@ package "consultation 问诊上下文" as consultation {
     - messageType : MessageType
     - content : String
     - sentAt : LocalDateTime
-    --
     + create(orderId, senderId, type, content, now)$
   }
 
@@ -76,7 +197,7 @@ package "consultation 问诊上下文" as consultation {
     + findByIdAndPatientId(id, patientId) : Optional
     + findByIdAndDoctorId(id, doctorId) : Optional
     + insert(order) : Long
-    + updateWithVersion(order, expectedVersion) : boolean
+    + updateWithVersion(order, expectedStatus, expectedVersion) : boolean
     + findForTimeout(status, before, limit) : List
   }
 
@@ -101,10 +222,9 @@ package "prescription 处方上下文" as prescription {
     - submittedAt / validUntil / dispensedAt : LocalDateTime
     - version : int
     - items : List~PrescriptionItem~
-    --
     + createDraft(no, orderId, doctorId, patientId, diagnosis, items, now)$
     + updateDraft(doctorId, diagnosis, items, expectedVersion, now)
-    + submit(doctorId, allDrugsEnabled, expectedVersion, now) : PrescriptionFlowRecord
+    + submit(doctorId, enabledDrugIds, expectedVersion, now) : PrescriptionFlowRecord
     + withdraw(doctorId, expectedVersion, now) : PrescriptionFlowRecord
     + approve(pharmacistId, expectedVersion, now) : PrescriptionFlowRecord
     + reject(pharmacistId, reason, expectedVersion, now) : PrescriptionFlowRecord
@@ -113,22 +233,20 @@ package "prescription 处方上下文" as prescription {
     + abandon(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
     + expire(expectedVersion, now) : PrescriptionFlowRecord
     + totalAmount() : BigDecimal
-    + getItems() : List
-    + isEditable() : boolean
   }
 
   class "处方明细\nPrescriptionItem" as PrescriptionItem {
     - id : Long
     - drugId : Long
-    - drugNameSnapshot : String
-    - specificationSnapshot : String
+    - drugNameSnapshot / specificationSnapshot : String
     - unitPriceSnapshot : BigDecimal
     - quantity : int
     - dosage : String
     - days : int
+    - singleDose : BigDecimal
+    - doseUnit : String
+    - frequencyPerDay : int
     - sortNo : int
-    --
-    + create(...)$
     + subtotal() : BigDecimal
   }
 
@@ -136,8 +254,7 @@ package "prescription 处方上下文" as prescription {
     + id : Long
     + prescriptionId : Long
     + action : PrescriptionAction
-    + fromStatus : PrescriptionStatus
-    + toStatus : PrescriptionStatus
+    + fromStatus / toStatus : PrescriptionStatus
     + operatorId : Long
     + reason : String
     + createdAt : LocalDateTime
@@ -171,12 +288,25 @@ package "prescription 处方上下文" as prescription {
     + assertTransition(from, action)$
   }
 
-  class "处方流转事件\nPrescriptionCirculatedEvent" as PrescriptionCirculatedEvent <<record>> {
-    + prescriptionId : Long
-    + orderId : Long
-    + patientId : Long
-    + doctorId : Long
-    + occurredAt : LocalDateTime
+  class "预审服务\nPrescriptionRiskService" as PrescriptionRiskService <<application service>> {
+    + analyze(prescription) : List~PrescriptionRisk~
+    + hasRedRisk(risks) : boolean
+  }
+
+  class "预审规则\nPrescriptionRiskChecker" as PrescriptionRiskChecker <<domain service>> {
+    + check(items, drugs)$ : List~PrescriptionRisk~
+    + hasRed(risks)$ : boolean
+  }
+
+  class "风险项\nPrescriptionRisk" as PrescriptionRisk <<value object>> {
+    + code : String
+    + level : RiskLevel
+    + message : String
+  }
+
+  enum "风险级别\nRiskLevel" as RiskLevel {
+    RED 红线
+    AMBER 提示
   }
 
   interface "处方仓储\nPrescriptionRepository" as PrescriptionRepository {
@@ -185,63 +315,12 @@ package "prescription 处方上下文" as prescription {
     + findAggregateByIdAndPatientId(id, patientId) : Optional
     + insert(prescription) : Long
     + updateWithVersion(prescription, expectedStatus, expectedVersion) : boolean
-    + findByStatus(status, limit) : List
     + findExpired(before, limit) : List
   }
 
   interface "流转记录仓储\nPrescriptionFlowRecordRepository" as PrescriptionFlowRecordRepository {
     + append(record) : Long
     + listByPrescriptionId(prescriptionId) : List
-  }
-}
-
-package "catalog 基础数据上下文" as catalog {
-  class "医生档案\nDoctorProfile" as DoctorProfile {
-    - userId : Long
-    - departmentId : Long
-    - title / specialty : String
-    - consultationFee : BigDecimal
-    - introduction : String
-    - online : boolean
-    - version : int
-    --
-    + create(...)$
-    + updateProfile(...)
-    + changeOnlineStatus(online, expectedVersion, now)
-  }
-
-  class "药品\nDrug" as Drug {
-    - id : Long
-    - code / name / specification : String
-    - unitPrice : BigDecimal
-    - prescriptionRequired : boolean
-    - status : DrugStatus
-    - version : int
-    --
-    + create(...)$
-    + assertEnabled()
-    + changePrice(price, expectedVersion, now)
-    + updateCatalog(...)
-    + changeStatus(status, expectedVersion, now)
-  }
-
-  enum "药品状态\nDrugStatus" as DrugStatus {
-    ENABLED 启用
-    DISABLED 停用
-  }
-
-  interface "医生档案仓储\nDoctorProfileRepository" as DoctorProfileRepository {
-    + findByUserId(userId) : Optional
-    + findByDepartmentId(departmentId) : List
-    + insert(profile) : Long
-    + updateWithVersion(profile, expectedVersion) : boolean
-  }
-
-  interface "药品仓储\nDrugRepository" as DrugRepository {
-    + findById(id) : Optional
-    + findEnabledByIds(ids) : List
-    + insert(drug) : Long
-    + updateWithVersion(drug, expectedVersion) : boolean
   }
 }
 
@@ -274,25 +353,55 @@ package "common.audit 审计内核" as audit {
   }
 }
 
-Prescription "1" *-- "0..5" PrescriptionItem : 明细（草稿可空，提交 1..5）
+User "1" -- "0..1" DoctorProfile : 医生档案
+Department "1" -- "0..*" DoctorProfile : 归属
+Department "1" -- "0..*" Doctor : 目录读模型
+User "1" -- "0..*" ConsultationOrder : 患者下单
+User "1" -- "0..*" ConsultationOrder : 医生接诊
+ConsultationOrder "1" -- "0..*" ConsultationMessage : 通过 orderId 关联
+User "1" -- "0..*" ConsultationMessage : 发送
+ConsultationOrder "1" -- "0..*" Prescription : 产生
+DoctorProfile "1" -- "0..*" Prescription : 开具
+User "1" -- "0..*" Prescription : 患者持有
+Prescription "1" *-- "0..5" PrescriptionItem : 草稿可空，提交 1..5
+Drug "1" -- "0..*" PrescriptionItem : 被引用
+Drug "1" -- "0..1" DrugSafety : 安全参数读模型
 Prescription "1" o-- "0..*" PrescriptionFlowRecord : 时间线
+User "1" -- "0..*" PrescriptionFlowRecord : 操作（系统可空）
 Prescription ..> PrescriptionStateMachine : 迁移白名单
 PrescriptionStateMachine ..> PrescriptionStatus
 PrescriptionStateMachine ..> PrescriptionAction
-Prescription ..> PrescriptionCirculatedEvent : 审核通过后发布
-ConsultationOrder "1" -- "0..*" ConsultationMessage : 订单消息
-ConsultationOrder ..> OrderStatus
-ConsultationOrder ..> RefundStatus
-ConsultationMessage ..> MessageType
+PrescriptionRiskService ..> PrescriptionRiskChecker : 装配安全参数
+PrescriptionRiskChecker ..> DrugSafety : 读取
+PrescriptionRiskChecker ..> PrescriptionRisk : 产出
+PrescriptionRisk ..> RiskLevel
 ConsultationOrder ..> PrescriptionLookupPort : 结束问诊前查询
-
 OrderRepository ..> ConsultationOrder
 MessageRepository ..> ConsultationMessage
 PrescriptionRepository ..> Prescription
 PrescriptionFlowRecordRepository ..> PrescriptionFlowRecord
 DrugRepository ..> Drug
 DoctorProfileRepository ..> DoctorProfile
+DepartmentRepository ..> Department
+UserRepository ..> User
 AuditPort ..> OperationLog
 OperationLogQueryPort ..> OperationLog
 
+note right of PrescriptionItem
+  处方明细是处方与药品之间的关联类：
+  保存名称/规格/单价快照、数量、用法用量、天数，
+  以及可选的单次剂量/剂量单位/每日次数。
+end note
+
+note bottom of PrescriptionRiskChecker
+  规则码：DOSE_DAILY_EXCEEDED / DAYS_EXCEEDED /
+  DUPLICATE_COMPONENT / ANTIBIOTIC_LEVEL /
+  ONLINE_FORBIDDEN / VARIETY_LIMIT。
+  RED 必须由药师填写放行依据后才能通过。
+end note
+
+note bottom of PrescriptionFlowRecord
+  审方记录是“动作=通过/驳回”的流转记录子集；
+  系统动作（过期作废）的 operatorId 为空。
+end note
 @enduml

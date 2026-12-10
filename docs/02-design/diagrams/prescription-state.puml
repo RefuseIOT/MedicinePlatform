@@ -1,6 +1,6 @@
 @startuml prescription-state
 !pragma layout smetana
-title 图 3-2 处方状态机（6 状态 / 9 迁移）
+title 处方状态机（6 状态 / 9 迁移）
 
 skinparam {
   DefaultFontName Microsoft YaHei
@@ -34,4 +34,12 @@ PENDING_DISPENSING --> CANCELLED : T9 过期作废 / 系统\nnow > 有效期
 DISPENSED --> [*]
 CANCELLED --> [*]
 
+note right of CANCELLED
+  作废来源：DRAFT_DISCARD（草稿作废）/
+  REJECTED_ABANDON（驳回后废弃）/ EXPIRED（过期作废）。
+end note
+note bottom of PENDING_DISPENSING
+  T9 过期作废的领域方法已存在，
+  但当前未接入定时任务，见 Known Gaps G-01。
+end note
 @enduml

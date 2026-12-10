@@ -1,0 +1,24 @@
+@startuml sequence-uc16
+title UC-16 查看问诊与处方状态 序列图
+actor 用户
+participant "订单/处方查询接口" as Ctl <<boundary>>
+participant "订单查询服务\nConsultationOrderQueryService" as OrderSvc <<control>>
+participant "处方查询服务\nPrescriptionQueryService" as PreSvc <<control>>
+participant "订单仓储\nOrderRepository" as OrderRepo <<entity>>
+participant "处方仓储\nPrescriptionRepository" as PreRepo <<entity>>
+participant "流转记录仓储\nPrescriptionFlowRecordRepository" as FlowRepo <<entity>>
+用户 -> Ctl : 查看订单/处方列表与详情
+Ctl -> OrderSvc : 按角色与归属查询订单
+OrderSvc -> OrderRepo : 带归属条件查询
+OrderSvc --> Ctl : 订单与状态
+Ctl -> PreSvc : 查询处方详情/时间线/风险
+PreSvc -> PreRepo : 带归属条件查询处方
+PreSvc -> FlowRepo : 查询流转记录
+PreSvc --> Ctl : 处方/时间线/风险
+Ctl --> 用户 : 200 OK
+note over Ctl
+  患者=本人；医生=本人接诊/开具；
+  药师=审方/核销范围；管理员=全量摘要。
+  药师/管理员访问会话内容返回 403。
+end note
+@enduml

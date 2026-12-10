@@ -1,14 +1,21 @@
 @startuml package-layers
+title 模块内四层与公共内核
 skinparam packageStyle rectangle
-package "接口层" as I
-package "应用层" as A
-package "领域层" as D
-package "基础设施层" as F
-I --> A : 调用用例/DTO转换
+package "interfaces 接口层" as I
+package "application 应用层" as A
+package "domain 领域层" as D
+package "infrastructure 基础设施层" as F
+package "common 顶层公共内核" as C
+I --> A : 调用用例/DTO 转换
 A --> D : 编排实体与仓储端口
-F ..> D : 实现仓储端口
+F ..> D : 实现仓储/查询端口
+I --> C
+A --> C
+F --> C
 note right of D
-不依赖 Spring Web/MyBatis
-保存实体、值对象、状态机、端口
+  不依赖 Spring Web/MyBatis；
+  保存实体、值对象、状态机、领域服务与端口。
+  admin 无 domain 层；pharmacy 为空包，
+  药师队列实际在 prescription.interfaces。
 end note
 @enduml

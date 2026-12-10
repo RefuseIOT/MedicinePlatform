@@ -1,17 +1,32 @@
 @startuml sequence-uc11
+title UC-11 审核处方通过 序列图
 actor 药师
-participant "审方接口" as ReviewController <<boundary>>
-participant "审方服务" as ReviewAppService <<control>>
-participant "处方状态机" as PrescriptionStateMachine <<control>>
-participant "处方仓储" as PrescriptionRepository <<entity>>
-participant "流转记录仓储" as FlowRecordRepository <<entity>>
-药师 -> ReviewController : 提交审核通过（版本号）
-ReviewController -> ReviewAppService : 审核通过(处方编号, 药师, 版本)
-ReviewAppService -> PrescriptionRepository : 查询处方
-ReviewAppService -> PrescriptionStateMachine : 执行通过迁移
-PrescriptionStateMachine --> ReviewAppService : 目标状态为待核销
-ReviewAppService -> ReviewAppService : 设置三天有效期
-ReviewAppService -> PrescriptionRepository : 按版本更新
-ReviewAppService -> FlowRecordRepository : 追加审核通过记录
-ReviewAppService --> ReviewController : 返回结果或冲突
+participant "处方接口\nPrescriptionController" as Ctl <<boundary>>
+participant "处方应用服务\nPrescriptionAppService" as Svc <<control>>
+participant "预审服务\nPrescriptionRiskService" as Risk <<control>>
+participant "处方状态机\nPrescriptionStateMachine" as SM <<control>>
+participant "处方仓储\nPrescriptionRepository" as Repo <<entity>>
+participant "流转记录仓储\nPrescriptionFlowRecordRepository" as Flow <<entity>>
+database "MySQL" as DB
+药师 -> Ctl : POST /prescriptions/{id}/approve(comment, version)
+Ctl -> Svc : 审核通过(药师, 处方, comment, version)
+Svc -> Repo : 查询处方
+Svc -> Svc : 校验状态=待审核
+Svc -> Risk : 运行机器预审
+Risk --> Svc : RED/AMBER 风险项
+alt 存在 RED 且 comment 少于 5 字
+  Svc --> Ctl : 40001 需放行依据
+else 版本冲突或状态不符
+  Svc --> Ctl : 40902/40901
+else 可放行
+  Svc -> SM : 执行 T3
+  Svc -> Repo : 按 version 更新为待核销
+  Repo -> DB : UPDATE prescription
+  Svc -> Flow : 追加 T3 记录
+  Svc -> Svc : 有效期=审核时间+3天；写审计
+  Svc --> Ctl : 待核销
+end
+note over Svc
+  AMBER 只提示，不阻断；RED 必须由药师说明放行依据。
+end note
 @enduml

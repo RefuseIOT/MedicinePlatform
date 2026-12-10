@@ -1,0 +1,19 @@
+@startuml robustness-uc04
+title UC-04 浏览科室与医生 鲁棒图
+left to right direction
+actor "患者" as A
+boundary "找医生页" as B1
+boundary "科室接口\nDepartmentController" as B2
+boundary "医生接口\nDoctorController" as B3
+control "目录查询服务\nCatalogQueryService" as C
+entity "科室\nDepartment" as E1
+entity "医生档案\nDoctorProfile" as E2
+A --> B1
+B1 --> B2
+B1 --> B3
+B2 --> C
+B3 --> C
+C --> E1
+C --> E2
+C --> B3 : 医生列表/详情
+@enduml

@@ -1,5 +1,5 @@
 @startuml architecture-deployment
-title 图 2-4  系统物理架构部署图（开发环境 / Docker Compose 演示环境）
+title 系统物理架构部署图（开发环境 / Docker Compose 演示环境）
 
 skinparam {
   DefaultFontName Microsoft YaHei
@@ -68,4 +68,8 @@ note bottom of DEV
   前后端同源，避免 CORS。
 end note
 
+note bottom of HOST
+  当前仓库只提供开发环境与单机运行；
+  Docker Compose / Nginx / health 为设计目标态，见 Known Gaps D-06。
+end note
 @enduml

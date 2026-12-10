@@ -1,0 +1,21 @@
+@startuml activity-online-status
+title 设置接诊状态 活动图（设计意图）
+|医生|
+start
+:打开医生工作台;
+:切换在线/离线;
+|系统|
+:校验账号状态与版本;
+if (版本一致且账号正常?) then (是)
+  :保存在线状态;
+  :写审计;
+  :患者端列表使用最新状态;
+else (否)
+  :提示刷新或联系管理员;
+endif
+stop
+note right
+  当前代码只有 DoctorProfile.changeOnlineStatus，
+  没有对医生开放的接口；见 Known Gaps D-02。
+end note
+@enduml

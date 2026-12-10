@@ -1,0 +1,27 @@
+@startuml sequence-uc19
+title UC-19 取消问诊订单 序列图
+actor 患者
+participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
+participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
+participant "订单仓储\nOrderRepository" as Repo <<entity>>
+database "MySQL" as DB
+患者 -> Ctl : POST /consultation-orders/{id}/cancel(原因, version)
+Ctl -> Svc : 取消订单(患者, 订单, 原因, version)
+Svc -> Repo : 按患者归属查询订单
+alt 订单不属于本人
+  Svc --> Ctl : 403/404
+else 问诊中/已完成
+  Svc --> Ctl : 40901 不能取消
+else 待支付/待接诊
+  Svc -> Svc : 校验版本，取消订单
+  Svc -> Repo : 按版本更新为已取消
+  Repo -> DB : UPDATE consultation_order
+  alt 已支付
+    Svc -> Svc : 退款状态置 PENDING
+  else 未支付
+    Svc -> Svc : 退款状态保持 NONE
+  end
+  Svc --> Ctl : 已取消
+  Ctl --> 患者 : 200 OK
+end
+@enduml

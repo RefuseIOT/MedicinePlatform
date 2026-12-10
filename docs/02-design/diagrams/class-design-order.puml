@@ -1,37 +1,71 @@
 @startuml class-design-order
+title 问诊订单设计类图
 hide empty members
 
-class "问诊订单" as ConsultationOrder {
-  - 编号 : 长整数
-  - 订单号 : 字符串
-  - 患者编号 : 长整数
-  - 医生编号 : 长整数
-  - 病情描述 : 字符串
-  - 问诊费 : 高精度小数
-  - 状态 : 订单状态
-  - 版本号 : 整数
-  + 支付()
-  + 接诊()
-  + 拒诊(理由)
-  + 取消(理由)
-  + 结束问诊(无需处方标志)
+class "问诊订单\nConsultationOrder" as ConsultationOrder {
+  - id : Long
+  - orderNo : String
+  - patientId / doctorId : Long
+  - illnessDescription : String
+  - consultationFee : BigDecimal
+  - status : OrderStatus
+  - paidAt / acceptedAt / completedAt : LocalDateTime
+  - cancelReason : String
+  - refundStatus : RefundStatus
+  - noPrescription : boolean
+  - version : int
+  + create(orderNo, patientId, doctorId, desc, fee, now)$
+  + pay(patientId, expectedVersion, now)
+  + accept(doctorId, expectedVersion, now)
+  + reject(doctorId, reason, expectedVersion, now)
+  + cancelByPatient(patientId, reason, expectedVersion, now)
+  + cancelBySystem(reason, expectedVersion, now)
+  + markRefunded(expectedVersion, now)
+  + finish(doctorId, noPrescription, hasPrescriptionForFinish, expectedVersion, now)
 }
 
-class "问诊消息" as ConsultationMessage {
-  - 编号 : 长整数
-  - 订单编号 : 长整数
-  - 发送人编号 : 长整数
-  - 消息类型 : 消息类型
-  - 内容 : 字符串
-  - 发送时间 : 日期时间
-  + 校验内容()
+class "问诊消息\nConsultationMessage" as ConsultationMessage {
+  - id : Long
+  - orderId : Long
+  - senderId : Long
+  - messageType : MessageType
+  - content : String
+  - sentAt : LocalDateTime
+  + create(orderId, senderId, type, content, now)$
 }
 
-interface "问诊订单仓储" as OrderRepository {
-  + 按归属查询(订单编号, 用户编号) : 问诊订单
-  + 按版本更新状态(订单) : 布尔值
+interface "订单仓储\nOrderRepository" as OrderRepository {
+  + findById(id) : Optional
+  + findByIdAndPatientId(id, patientId) : Optional
+  + findByIdAndDoctorId(id, doctorId) : Optional
+  + insert(order) : Long
+  + updateWithVersion(order, expectedStatus, expectedVersion) : boolean
+  + findForTimeout(status, before, limit) : List
 }
 
-ConsultationOrder "1" *-- "0..*" ConsultationMessage
+interface "消息仓储\nMessageRepository" as MessageRepository {
+  + append(message) : Long
+  + listByOrderId(orderId, limit, offset) : List
+}
+
+class "订单超时任务\nOrderTimeoutTask" as OrderTimeoutTask <<scheduler>> {
+  + cancelTimedOutUnpaidOrders()
+  + cancelTimedOutUnacceptedOrders()
+}
+
+ConsultationOrder "1" -- "0..*" ConsultationMessage : 通过 orderId 关联（非组合）
 OrderRepository ..> ConsultationOrder
+MessageRepository ..> ConsultationMessage
+OrderTimeoutTask ..> OrderRepository : 定时取消超时订单
+
+note right of ConsultationOrder
+  取消来源：患者取消、医生拒诊、系统超时；
+  已支付订单进入 PENDING 退款状态，
+  由管理员退款登记置为 REFUNDED。
+end note
+
+note bottom of ConsultationMessage
+  消息是独立聚合/独立表，只通过 orderId 关联，
+  不画成订单的组合部件。
+end note
 @enduml

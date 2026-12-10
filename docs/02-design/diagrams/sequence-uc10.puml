@@ -1,22 +1,28 @@
 @startuml sequence-uc10
+title UC-10 提交与撤回处方 序列图
 actor 医生
-participant "处方接口" as PrescriptionController <<boundary>>
-participant "处方应用服务" as PrescriptionAppService <<control>>
-participant "处方状态机" as PrescriptionStateMachine <<control>>
-participant "处方仓储" as PrescriptionRepository <<entity>>
-participant "药品查询端口" as DrugQueryPort <<entity>>
-participant "流转记录仓储" as FlowRecordRepository <<entity>>
-医生 -> PrescriptionController : 提交处方审核（版本号）
-PrescriptionController -> PrescriptionAppService : 提交审核(处方编号, 医生编号, 版本)
-PrescriptionAppService -> PrescriptionRepository : 查询处方聚合
-PrescriptionAppService -> DrugQueryPort : 查询启用药品
-PrescriptionAppService -> PrescriptionStateMachine : 执行提交迁移
-PrescriptionStateMachine --> PrescriptionAppService : 目标状态为待审核
-PrescriptionAppService -> PrescriptionRepository : 按版本更新
-alt 更新冲突
-  PrescriptionAppService --> PrescriptionController : 40902
+participant "处方接口\nPrescriptionController" as Ctl <<boundary>>
+participant "处方应用服务\nPrescriptionAppService" as Svc <<control>>
+participant "处方状态机\nPrescriptionStateMachine" as SM <<control>>
+participant "处方仓储\nPrescriptionRepository" as PreRepo <<entity>>
+participant "药品仓储\nDrugRepository" as DrugRepo <<entity>>
+participant "流转记录仓储\nPrescriptionFlowRecordRepository" as FlowRepo <<entity>>
+database "MySQL" as DB
+医生 -> Ctl : POST /prescriptions/{id}/submit 或 /withdraw(version)
+Ctl -> Svc : 提交/撤回(医生, 处方, version)
+Svc -> PreRepo : 查询处方聚合
+Svc -> DrugRepo : 查询启用药品
+Svc -> SM : 执行 T1/T5 或 T2
+Svc -> PreRepo : 按 status+version 更新
+alt 版本冲突
+  Svc --> Ctl : 40902
 else 成功
-  PrescriptionAppService -> FlowRecordRepository : 追加提交记录
-  PrescriptionAppService --> PrescriptionController : prescription summary
+  Svc -> FlowRepo : 追加流转记录
+  Svc -> Svc : 写审计
+  Svc --> Ctl : 处方摘要
 end
+note over Svc
+  提交要求诊断非空、明细 1–5 条、药品启用；
+  撤回仅限待审核且药师未处理，回到待提交。
+end note
 @enduml

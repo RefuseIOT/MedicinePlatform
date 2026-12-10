@@ -1,0 +1,21 @@
+@startuml sequence-uc01-register
+title UC-01 患者注册 序列图
+actor 患者
+participant "认证接口\nAuthController" as Ctl <<boundary>>
+participant "认证服务\nAuthAppService" as Svc <<control>>
+participant "用户仓储\nUserRepository" as Repo <<entity>>
+database "MySQL" as DB
+患者 -> Ctl : 注册(手机号, 密码, 姓名)
+Ctl -> Svc : 注册(手机号, 密码, 姓名)
+Svc -> Repo : 按手机号查询
+alt 手机号已存在
+  Repo --> Svc : 已存在
+  Svc --> Ctl : 40904 手机号重复
+else 可注册
+  Svc -> Svc : 校验手机号/密码强度/姓名
+  Svc -> Repo : 保存患者账号
+  Repo -> DB : INSERT sys_user
+  Svc --> Ctl : 注册成功
+  Ctl --> 患者 : 201 Created
+end
+@enduml

@@ -1,10 +1,10 @@
 @startuml robustness-uc09
-title 图 3-5  UC-09 开具处方鲁棒图
+title UC-09 开具处方鲁棒图
 left to right direction
 actor "医生" as A
 boundary "处方编辑页" as B1
 boundary "处方接口" as B2
-control "PrescriptionDraftService" as C
+control "处方应用服务\nPrescriptionAppService" as C
 entity "Prescription" as E1
 entity "PrescriptionItem" as E2
 entity "DrugRepository" as E3

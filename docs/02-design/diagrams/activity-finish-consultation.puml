@@ -1,18 +1,32 @@
 @startuml activity-finish-consultation
+title 结束问诊 活动图
+|医生|
 start
-:读取本人问诊中订单;
-:查询订单关联处方;
-if (存在处方?) then (是)
-  :校验处方不是无效草稿;
-else (否)
-  if (已明确确认无需处方?) then (是)
-    :记录无需处方确认;
+:打开问诊中订单;
+|系统|
+:查询订单下所有处方;
+if (存在待提交/待审核/已驳回处方?) then (是)
+  :拒绝结束，提示先处理处方;
+  stop
+endif
+if (存在待核销/已核销处方?) then (是)
+  if (noPrescription=true?) then (是)
+    :拒绝，提示二选一;
+    stop
   else (否)
-    :返回 40001;
+    :允许结束;
+  endif
+else (否)
+  if (noPrescription=true?) then (是)
+    :允许结束;
+  else (否)
+    :拒绝，提示勾选无需处方;
     stop
   endif
 endif
-:乐观锁更新订单为已完成;
-:记录完成时间;
+|系统|
+:按 version 更新为已完成;
+:记录完成时间与无需处方标记;
+:写审计;
 stop
 @enduml

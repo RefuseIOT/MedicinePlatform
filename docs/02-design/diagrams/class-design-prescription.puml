@@ -1,54 +1,108 @@
 @startuml class-design-prescription
+title 处方设计类图
 hide empty members
 
-class "处方" as Prescription {
-  - 编号 : 长整数
-  - 处方号 : 字符串
-  - 订单编号 : 长整数
-  - 医生编号 : 长整数
-  - 患者编号 : 长整数
-  - 诊断 : 字符串
-  - 状态 : 处方状态
-  - 版本号 : 整数
-  + 提交审核()
-  + 撤回()
-  + 审核通过()
-  + 驳回(理由)
-  + 重新提交()
-  + 核销()
-  + 作废(理由)
+class "处方\nPrescription" as Prescription {
+  - id : Long
+  - prescriptionNo : String
+  - orderId / doctorId / patientId : Long
+  - diagnosis : String
+  - status : PrescriptionStatus
+  - rejectReason / cancelReason : String
+  - submittedAt / validUntil / dispensedAt : LocalDateTime
+  - version : int
+  - items : List~PrescriptionItem~
+  + createDraft(no, orderId, doctorId, patientId, diagnosis, items, now)$
+  + updateDraft(doctorId, diagnosis, items, expectedVersion, now)
+  + submit(doctorId, enabledDrugIds, expectedVersion, now) : PrescriptionFlowRecord
+  + withdraw(doctorId, expectedVersion, now) : PrescriptionFlowRecord
+  + approve(pharmacistId, expectedVersion, now) : PrescriptionFlowRecord
+  + reject(pharmacistId, reason, expectedVersion, now) : PrescriptionFlowRecord
+  + dispense(pharmacistId, expectedVersion, now) : PrescriptionFlowRecord
+  + discard(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
+  + abandon(doctorId, reason, expectedVersion, now) : PrescriptionFlowRecord
+  + expire(expectedVersion, now) : PrescriptionFlowRecord
+  + totalAmount() : BigDecimal
 }
 
-class "处方明细" as PrescriptionItem {
-  - 编号 : 长整数
-  - 药品编号 : 长整数
-  - 药品名称快照 : 字符串
-  - 药品规格快照 : 字符串
-  - 单价快照 : 高精度小数
-  - 数量 : 整数
-  - 用法用量 : 字符串
-  - 用药天数 : 整数
-  + 校验明细()
-  + 计算小计() : 金额
+class "处方明细\nPrescriptionItem" as PrescriptionItem {
+  - id : Long
+  - drugId : Long
+  - drugNameSnapshot / specificationSnapshot : String
+  - unitPriceSnapshot : BigDecimal
+  - quantity : int
+  - dosage : String
+  - days : int
+  - singleDose : BigDecimal
+  - doseUnit : String
+  - frequencyPerDay : int
+  - sortNo : int
+  + subtotal() : BigDecimal
 }
 
-class "处方流转记录" as PrescriptionFlowRecord {
-  - 编号 : 长整数
-  - 处方编号 : 长整数
-  - 动作 : 流转动作
-  - 原状态 : 处方状态
-  - 目标状态 : 处方状态
-  - 操作人编号 : 长整数
-  - 原因 : 字符串
-  - 创建时间 : 日期时间
+class "处方流转记录\nPrescriptionFlowRecord" as PrescriptionFlowRecord {
+  + id : Long
+  + prescriptionId : Long
+  + action : PrescriptionAction
+  + fromStatus / toStatus : PrescriptionStatus
+  + operatorId : Long
+  + reason : String
+  + createdAt : LocalDateTime
 }
 
-interface "处方仓储" as PrescriptionRepository {
-  + 查询处方聚合(处方编号) : 处方
-  + 按版本更新(处方) : 布尔值
+class "预审服务\nPrescriptionRiskService" as PrescriptionRiskService <<application service>> {
+  + analyze(prescription) : List~PrescriptionRisk~
+  + hasRedRisk(risks) : boolean
 }
 
-Prescription "1" *-- "1..5" PrescriptionItem
-Prescription "1" o-- "0..*" PrescriptionFlowRecord
+class "预审规则\nPrescriptionRiskChecker" as PrescriptionRiskChecker <<domain service>> {
+  + check(items, drugs)$ : List~PrescriptionRisk~
+  + hasRed(risks)$ : boolean
+}
+
+class "风险项\nPrescriptionRisk" as PrescriptionRisk <<value object>> {
+  + code : String
+  + level : RiskLevel
+  + message : String
+}
+
+enum "风险级别\nRiskLevel" as RiskLevel {
+  RED 红线
+  AMBER 提示
+}
+
+interface "处方仓储\nPrescriptionRepository" as PrescriptionRepository {
+  + findAggregateById(id) : Optional
+  + findAggregateByIdAndDoctorId(id, doctorId) : Optional
+  + findAggregateByIdAndPatientId(id, patientId) : Optional
+  + insert(prescription) : Long
+  + updateWithVersion(prescription, expectedStatus, expectedVersion) : boolean
+  + findExpired(before, limit) : List
+}
+
+interface "流转记录仓储\nPrescriptionFlowRecordRepository" as PrescriptionFlowRecordRepository {
+  + append(record) : Long
+  + listByPrescriptionId(prescriptionId) : List
+}
+
+Prescription "1" *-- "0..5" PrescriptionItem : 草稿可 0 条，提交 1..5
+Prescription "1" o-- "0..*" PrescriptionFlowRecord : 时间线
+PrescriptionRiskService ..> PrescriptionRiskChecker : 装配药品安全参数
+PrescriptionRiskChecker ..> PrescriptionRisk : 产出
+PrescriptionRisk ..> RiskLevel
 PrescriptionRepository ..> Prescription
+PrescriptionFlowRecordRepository ..> PrescriptionFlowRecord
+
+note right of Prescription
+  T1 提交、T2 撤回、T3 通过、T4 驳回、
+  T5 重提、T6 废弃、T7 作废草稿、
+  T8 核销、T9 过期作废。
+  T3 通过时有效期 = 审核时间 + 3 天。
+end note
+
+note bottom of PrescriptionRiskChecker
+  RED：日剂量超限、特殊使用级抗菌药；
+  AMBER：疗程超限、重复用药、限制级抗菌药、品种数达上限。
+  规则只提示/阻断，不自动通过。
+end note
 @enduml

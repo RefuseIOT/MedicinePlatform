@@ -1,5 +1,5 @@
 @startuml sequence-login
-title 图 6-2  登录认证时序（UC-01）
+title 登录认证时序（UC-01）
 
 skinparam {
   DefaultFontName Microsoft YaHei
