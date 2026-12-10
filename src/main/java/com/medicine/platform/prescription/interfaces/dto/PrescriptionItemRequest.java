@@ -38,4 +38,3 @@ public record PrescriptionItemRequest(
         this(drugId, quantity, dosage, days, null, null, null);
     }
 }
-
