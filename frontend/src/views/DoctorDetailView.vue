@@ -20,20 +20,44 @@ const ratingAverage = computed(() => Number(doctor.value?.ratingAverage || 0))
 const ratingCount = computed(() => Number(doctor.value?.ratingCount || 0))
 const hasMoreReviews = computed(() => reviews.value.length < reviewTotal.value)
 
+function withTimeout(promise, message, ms = 8000) {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms)
+    Promise.resolve(promise).then(
+      (value) => { window.clearTimeout(timer); resolve(value) },
+      (reason) => { window.clearTimeout(timer); reject(reason) },
+    )
+  })
+}
+
 async function load() {
   loading.value = true
   error.value = ''
+  if (!doctorId) {
+    error.value = '缺少医生 ID，请从医生目录重新进入'
+    loading.value = false
+    return
+  }
   try {
-    const [detail, reviewPageData] = await Promise.all([
-      catalogApi.doctorDetail(doctorId),
-      reviewApi.byDoctor(doctorId, { page: 1, size: reviewSize }),
+    const [detailResult, reviewResult] = await Promise.allSettled([
+      withTimeout(catalogApi.doctorDetail(doctorId), '加载医生详情超时，请确认后端已重启到最新版'),
+      withTimeout(reviewApi.byDoctor(doctorId, { page: 1, size: reviewSize }), '加载评价超时'),
     ])
-    doctor.value = detail
-    reviews.value = reviewPageData.items || []
-    reviewTotal.value = reviewPageData.total || 0
-    reviewPage.value = reviewPageData.page || 1
+    if (detailResult.status === 'rejected') throw detailResult.reason
+    doctor.value = detailResult.value
+    if (reviewResult.status === 'fulfilled') {
+      reviews.value = reviewResult.value.items || []
+      reviewTotal.value = reviewResult.value.total || 0
+      reviewPage.value = reviewResult.value.page || 1
+    } else {
+      reviews.value = []
+      reviewTotal.value = 0
+      reviewsError.value = reviewResult.reason?.message || '评价加载失败'
+    }
   } catch (e) {
-    error.value = e.status === 404 ? '医生不存在或已停用' : e.message
+    error.value = e.status === 404
+      ? '医生不存在或已停用；如果刚更新代码，请重启后端确认 /api/v1/doctors/{id} 已生效'
+      : e.message
   } finally {
     loading.value = false
   }
@@ -136,8 +160,8 @@ function shortDate(value) {
           <a-card title="专业擅长" :bordered="false">
             <p class="long-text">{{ doctor.specialty || '暂无擅长领域介绍' }}</p>
           </a-card>
-          <a-card title="个人简介" :bordered="false" class="section-card">
-            <p class="long-text">{{ doctor.introduction || '这位医生还没有填写个人简介。' }}</p>
+          <a-card title="医生简介" :bordered="false" class="section-card">
+            <p class="long-text">{{ doctor.introduction || '这位医生还没有填写医生简介。' }}</p>
           </a-card>
 
           <a-card :bordered="false" class="section-card">
