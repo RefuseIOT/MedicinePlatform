@@ -87,6 +87,8 @@ function consult() {
 function shortDate(value) {
   return value ? String(value).replace('T', ' ').slice(0, 10) : '—'
 }
+
+onMounted(load)
 </script>
 
 <template>
