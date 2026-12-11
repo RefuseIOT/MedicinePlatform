@@ -23,7 +23,10 @@ import com.medicine.platform.prescription.domain.PrescriptionStatus;
 public interface PrescriptionMapper {
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -33,7 +36,10 @@ public interface PrescriptionMapper {
     Prescription findById(Long id);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -43,7 +49,10 @@ public interface PrescriptionMapper {
     Prescription findByIdAndDoctorId(@Param("id") Long id, @Param("doctorId") Long doctorId);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -53,7 +62,10 @@ public interface PrescriptionMapper {
     Prescription findByIdAndPatientId(@Param("id") Long id, @Param("patientId") Long patientId);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -65,7 +77,10 @@ public interface PrescriptionMapper {
                                            @Param("patientId") Long patientId);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -137,7 +152,10 @@ public interface PrescriptionMapper {
     int deleteItemsByPrescriptionId(Long prescriptionId);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription
@@ -157,7 +175,10 @@ public interface PrescriptionMapper {
     long countByStatus(@Param("status") PrescriptionStatus status);
 
     @Select("""
-            SELECT id, prescription_no, order_id, doctor_id, patient_id, diagnosis,
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,
                    dispensed_at, version, created_at, updated_at
             FROM prescription

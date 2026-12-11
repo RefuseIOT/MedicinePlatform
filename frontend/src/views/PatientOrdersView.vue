@@ -78,7 +78,7 @@ const STATUS_COLOR = {
   CANCELLED: 'red',
 }
 const columns = [
-  { title: '订单号', key: 'orderNo', width: 180 },
+  { title: '医生 / 订单号', key: 'orderNo', width: 220 },
   { title: '病情', key: 'illnessDescription', ellipsis: true },
   { title: '状态', key: 'status', width: 110 },
   { title: '金额', key: 'fee', width: 110 },
@@ -280,7 +280,7 @@ async function openSlip(order) {
     slipSvg.value = buildPrescriptionSlip(data, {
       patientName: auth.user?.name,
       orderNo: order.orderNo,
-      doctorName: `ID ${data.doctorId}`,
+      doctorName: data.doctorName || '医生',
     })
   } catch (e) {
     slipError.value = e.status === 403 ? '这次问诊还没有可查看的处方' : e.message
@@ -470,8 +470,8 @@ onMounted(load)
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'orderNo'">
-          <a-typography-text strong class="mono">{{ record.orderNo }}</a-typography-text>
-          <div class="muted mono">v{{ record.version }}</div>
+          <a-typography-text strong>{{ record.doctorName || `医生 ${record.doctorId}` }}</a-typography-text>
+          <div class="order-no-small mono">{{ record.orderNo }} · v{{ record.version }}</div>
         </template>
         <template v-else-if="column.key === 'illnessDescription'">
           <span>{{ record.illnessDescription }}</span>
@@ -555,7 +555,9 @@ onMounted(load)
 
         <a-divider orientation="left">订单信息</a-divider>
         <a-descriptions :column="{ xs: 1, sm: 2 }" size="small" bordered>
-          <a-descriptions-item label="医生">ID {{ selected.doctorId }}</a-descriptions-item>
+          <a-descriptions-item label="医生">
+            {{ selected.doctorName || `ID ${selected.doctorId}` }}
+          </a-descriptions-item>
           <a-descriptions-item label="问诊费">¥{{ selected.consultationFee }}</a-descriptions-item>
           <a-descriptions-item label="退款">{{ selected.refundStatus }}</a-descriptions-item>
           <a-descriptions-item label="创建">{{ shortTime(selected.createdAt) }}</a-descriptions-item>
@@ -780,6 +782,13 @@ onMounted(load)
 
 .empty-action {
   margin-top: 12px;
+}
+
+.order-no-small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .detail-title {

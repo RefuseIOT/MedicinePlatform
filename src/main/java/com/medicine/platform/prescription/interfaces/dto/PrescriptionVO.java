@@ -11,7 +11,8 @@ import com.medicine.platform.prescription.domain.PrescriptionStatus;
  * 处方视图对象。Long 与 BigDecimal 由全局 Jackson 配置序列化为字符串。
  */
 public record PrescriptionVO(Long id, String prescriptionNo, Long orderId, Long doctorId,
-                             Long patientId, String diagnosis, PrescriptionStatus status,
+                             Long patientId, String doctorName, String patientName,
+                             String diagnosis, PrescriptionStatus status,
                              String rejectReason, String cancelReason, LocalDateTime submittedAt,
                              LocalDateTime validUntil, LocalDateTime dispensedAt, int version,
                              LocalDateTime createdAt, LocalDateTime updatedAt,
@@ -30,6 +31,8 @@ public record PrescriptionVO(Long id, String prescriptionNo, Long orderId, Long 
                 prescription.getOrderId(),
                 prescription.getDoctorId(),
                 prescription.getPatientId(),
+                prescription.getDoctorName(),
+                prescription.getPatientName(),
                 prescription.getDiagnosis(),
                 prescription.getStatus(),
                 prescription.getRejectReason(),

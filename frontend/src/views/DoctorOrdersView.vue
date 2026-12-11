@@ -297,7 +297,10 @@ onUnmounted(() => {
                       <a-tag v-if="String(order.id) === String(selectedId)" color="processing">当前</a-tag>
                     </a-space>
                   </div>
-                  <a-typography-text strong class="mono queue-no">{{ order.orderNo }}</a-typography-text>
+                  <div class="queue-patient">{{ order.patientName || `患者 ${order.patientId}` }}</div>
+                  <a-typography-text type="secondary" class="queue-order-no mono">
+                    订单 {{ order.orderNo }}
+                  </a-typography-text>
                   <a-typography-paragraph
                     type="secondary"
                     :ellipsis="{ rows: 2 }"
@@ -305,7 +308,7 @@ onUnmounted(() => {
                     :content="order.illnessDescription || '患者未填写病情描述'"
                   />
                   <div class="queue-foot">
-                    <a-typography-text type="secondary">患者 {{ order.patientId }}</a-typography-text>
+                    <a-typography-text type="secondary">问诊费</a-typography-text>
                     <a-typography-text strong>¥{{ order.consultationFee }}</a-typography-text>
                   </div>
                 </a-list-item>
@@ -335,7 +338,12 @@ onUnmounted(() => {
                     {{ restOf(selected).text }}
                   </a-tag>
                 </a-space>
-                <a-typography-title :level="4" class="detail-title mono">{{ selected.orderNo }}</a-typography-title>
+                <a-typography-title :level="4" class="detail-title">
+                  {{ selected.patientName || `患者 ${selected.patientId}` }}
+                </a-typography-title>
+                <a-typography-text type="secondary" class="mono detail-order-no">
+                  订单 {{ selected.orderNo }}
+                </a-typography-text>
                 <a-typography-text type="secondary" class="detail-meta">
                   下单 {{ timeOf(selected.createdAt) }} · 支付 {{ timeOf(selected.paidAt) }} · 接诊 {{ timeOf(selected.acceptedAt) }}
                 </a-typography-text>
@@ -372,7 +380,9 @@ onUnmounted(() => {
               <a-tab-pane key="patient" tab="患者与病情">
                 <div class="panel">
                   <a-descriptions :column="{ xs: 1, sm: 2 }" size="small" bordered>
-                    <a-descriptions-item label="患者">ID {{ selected.patientId }}</a-descriptions-item>
+                    <a-descriptions-item label="患者">
+                      {{ selected.patientName || `ID ${selected.patientId}` }}
+                    </a-descriptions-item>
                     <a-descriptions-item label="问诊费">¥{{ selected.consultationFee }}</a-descriptions-item>
                     <a-descriptions-item label="状态版本">
                       <span class="mono">v{{ selected.version }}</span>
@@ -505,9 +515,20 @@ onUnmounted(() => {
   margin-bottom: 4px;
 }
 
-.queue-no {
+.queue-patient {
   display: block;
-  font-size: 15px;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.queue-order-no {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .queue-illness {
@@ -532,6 +553,13 @@ onUnmounted(() => {
 
 .detail-title {
   margin: 8px 0 4px;
+}
+
+.detail-order-no {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .detail-meta {

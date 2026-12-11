@@ -14,7 +14,7 @@ import { drugApi, orderApi, prescriptionApi } from '@/services/api'
 const route = useRoute()
 const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false), pending = ref(''), lookupBusy = ref(false)
 const error = ref(''), lookupId = ref('')
-const form = reactive({ id: '', prescriptionNo: '', orderId: '', patientId: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
+const form = reactive({ id: '', prescriptionNo: '', orderId: '', patientId: '', patientName: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
 const statusLabel = { DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回', PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废' }
 const statusColor = { DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error', PENDING_DISPENSING: 'warning', DISPENSED: 'success', CANCELLED: 'default' }
 const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.status))
@@ -22,13 +22,13 @@ const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.
 const orderOptions = computed(() => {
   const options = orders.value.map((order) => ({
     value: String(order.id),
-    label: `${order.orderNo} · 患者 ${order.patientId}`,
+    label: `${order.patientName || `患者 ${order.patientId}`} · ${order.orderNo}`,
   }))
   // 已加载的处方可能属于已结束的订单，补一条只读回显，避免下拉框显示空白
   if (form.orderId && !options.some((item) => item.value === String(form.orderId))) {
     options.unshift({
       value: String(form.orderId),
-      label: `订单 #${form.orderId} · 患者 ${form.patientId || '—'}`,
+      label: `患者 ${form.patientName || form.patientId || '—'} · 订单 #${form.orderId}`,
     })
   }
   return options
@@ -79,11 +79,11 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 function hydrate(data) {
-  Object.assign(form, { id: String(data.id), prescriptionNo: data.prescriptionNo, orderId: String(data.orderId), patientId: String(data.patientId), status: data.status, version: data.version, diagnosis: data.diagnosis || '', rejectReason: data.rejectReason || '', totalAmount: String(data.totalAmount || '0.00'), items: (data.items || []).map((item) => ({ key: nextKey(), drugId: String(item.drugId), quantity: item.quantity, dosage: item.dosage ?? '', days: item.days, singleDose: item.singleDose ?? null, doseUnit: item.doseUnit ?? 'g', frequencyPerDay: item.frequencyPerDay ?? null })) })
+  Object.assign(form, { id: String(data.id), prescriptionNo: data.prescriptionNo, orderId: String(data.orderId), patientId: String(data.patientId), patientName: data.patientName || '', status: data.status, version: data.version, diagnosis: data.diagnosis || '', rejectReason: data.rejectReason || '', totalAmount: String(data.totalAmount || '0.00'), items: (data.items || []).map((item) => ({ key: nextKey(), drugId: String(item.drugId), quantity: item.quantity, dosage: item.dosage ?? '', days: item.days, singleDose: item.singleDose ?? null, doseUnit: item.doseUnit ?? 'g', frequencyPerDay: item.frequencyPerDay ?? null })) })
   lookupId.value = String(data.id)
 }
 function newDraft() {
-  Object.assign(form, { id: '', prescriptionNo: '', orderId: '', patientId: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
+  Object.assign(form, { id: '', prescriptionNo: '', orderId: '', patientId: '', patientName: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
   error.value = ''; lookupId.value = ''; addItem()
 }
 async function loadExisting() {

@@ -83,6 +83,7 @@ public class ConsultationOrderAppService {
         LocalDateTime now = LocalDateTime.now();
         ConsultationOrder order = ConsultationOrder.create(
                 generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
+        order.attachDisplayNames(currentUser.name(), doctorUser.getName());
         orderRepository.insert(order);
         auditOrder("ORDER_CREATE", currentUser, order.getId(), null);
         return order;

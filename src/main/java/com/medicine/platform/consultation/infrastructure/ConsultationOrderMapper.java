@@ -24,7 +24,10 @@ public interface ConsultationOrderMapper {
      * 按主键查询订单。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
@@ -36,7 +39,10 @@ public interface ConsultationOrderMapper {
      * 按主键与患者查询订单（归属校验进 SQL）。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
@@ -48,7 +54,10 @@ public interface ConsultationOrderMapper {
      * 按主键与医生查询订单（归属校验进 SQL）。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
@@ -98,7 +107,10 @@ public interface ConsultationOrderMapper {
      * 查询某状态下创建/支付时间早于阈值的订单，用于超时取消。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
@@ -116,7 +128,10 @@ public interface ConsultationOrderMapper {
      * 按归属与状态分页查询订单，created_at 倒序。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
@@ -150,7 +165,10 @@ public interface ConsultationOrderMapper {
      * 按主键与归属查询单个订单。
      */
     @Select("""
-            SELECT id, order_no, patient_id, doctor_id, illness_description, consultation_fee,
+            SELECT id, order_no, patient_id, doctor_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   illness_description, consultation_fee,
                    status, paid_at, accepted_at, completed_at, cancel_reason, refund_status,
                    no_prescription, version, created_at, updated_at
             FROM consultation_order

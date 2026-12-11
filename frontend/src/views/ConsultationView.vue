@@ -52,8 +52,8 @@ const sortedMessages = computed(() =>
 const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
 const counterpartLabel = computed(() =>
   auth.user.role === 'PATIENT'
-    ? `医生 ID ${selected.value?.doctorId || '-'}`
-    : `患者 ID ${selected.value?.patientId || '-'}`,
+    ? (selected.value?.doctorName || `医生 ID ${selected.value?.doctorId || '-'}`)
+    : (selected.value?.patientName || `患者 ID ${selected.value?.patientId || '-'}`),
 )
 
 function statusLabel(value) {
@@ -308,9 +308,9 @@ onUnmounted(() => {
                 {{ selected.illnessDescription || '暂无病情描述' }}
               </a-descriptions-item>
               <a-descriptions-item label="订单信息">
-                <span class="mono">
-                  订单 ID {{ selected.id }} · 患者 {{ selected.patientId }} · 医生 {{ selected.doctorId }}
-                </span>
+                患者 {{ selected.patientName || `ID ${selected.patientId}` }} ·
+                医生 {{ selected.doctorName || `ID ${selected.doctorId}` }}
+                <span class="mono order-id-small"> · 订单 ID {{ selected.id }}</span>
               </a-descriptions-item>
             </a-descriptions>
 
@@ -467,6 +467,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.order-id-small {
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .chat-inner {

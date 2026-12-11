@@ -80,6 +80,7 @@ public class PrescriptionAppService {
         LocalDateTime now = LocalDateTime.now();
         Prescription prescription = Prescription.createDraft(generatePrescriptionNo(now), orderId,
                 doctorId, order.getPatientId(), diagnosis, prescriptionItems, now);
+        prescription.attachDisplayNames(order.getPatientName(), currentUser.name());
         prescriptionRepository.insert(prescription);
         return prescription;
     }

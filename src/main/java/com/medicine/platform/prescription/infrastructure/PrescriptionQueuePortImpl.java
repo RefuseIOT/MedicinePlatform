@@ -36,9 +36,12 @@ public class PrescriptionQueuePortImpl implements PrescriptionQueuePort {
 
     private Prescription assemble(Prescription row) {
         List<PrescriptionItem> items = prescriptionMapper.findItemsByPrescriptionId(row.getId());
-        return Prescription.reconstitute(row.getId(), row.getPrescriptionNo(), row.getOrderId(),
-                row.getDoctorId(), row.getPatientId(), row.getDiagnosis(), row.getStatus(),
-                row.getRejectReason(), row.getCancelReason(), row.getSubmittedAt(), row.getValidUntil(),
-                row.getDispensedAt(), row.getVersion(), row.getCreatedAt(), row.getUpdatedAt(), items);
+        Prescription prescription = Prescription.reconstitute(row.getId(), row.getPrescriptionNo(),
+                row.getOrderId(), row.getDoctorId(), row.getPatientId(), row.getDiagnosis(),
+                row.getStatus(), row.getRejectReason(), row.getCancelReason(), row.getSubmittedAt(),
+                row.getValidUntil(), row.getDispensedAt(), row.getVersion(), row.getCreatedAt(),
+                row.getUpdatedAt(), items);
+        prescription.attachDisplayNames(row.getPatientName(), row.getDoctorName());
+        return prescription;
     }
 }
