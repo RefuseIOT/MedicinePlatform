@@ -28,6 +28,10 @@ public class Drug {
     private int version;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 每个最小单位（粒/片/袋）的含量，与 doseUnit 同单位；由 S4 安全参数维护，可空。 */
+    private BigDecimal strength;
+    /** 计量单位：g / mg / ml；可空。 */
+    private String doseUnit;
 
     private Drug() {
     }
@@ -52,6 +56,17 @@ public class Drug {
                                     BigDecimal unitPrice, boolean prescriptionRequired,
                                     DrugStatus status, int version, LocalDateTime createdAt,
                                     LocalDateTime updatedAt) {
+        return reconstitute(id, code, name, specification, unitPrice, prescriptionRequired, status,
+                version, createdAt, updatedAt, null, null);
+    }
+
+    /**
+     * 从数据库重建聚合，并带上 S4 安全参数里的含量与计量单位。
+     */
+    public static Drug reconstitute(Long id, String code, String name, String specification,
+                                    BigDecimal unitPrice, boolean prescriptionRequired,
+                                    DrugStatus status, int version, LocalDateTime createdAt,
+                                    LocalDateTime updatedAt, BigDecimal strength, String doseUnit) {
         Drug drug = new Drug();
         drug.id = id;
         drug.code = code;
@@ -63,6 +78,8 @@ public class Drug {
         drug.version = version;
         drug.createdAt = createdAt;
         drug.updatedAt = updatedAt;
+        drug.strength = strength;
+        drug.doseUnit = doseUnit;
         return drug;
     }
 

@@ -159,6 +159,58 @@ class PrescriptionQueryServiceTest {
         verify(prescriptionQueuePort, never()).listQueue(any(), anyInt(), anyInt());
     }
 
+    @Test
+    void listMineFiltersByPatientNameWithinCurrentDoctor() {
+        Prescription rejected = prescriptionWithStatus(PrescriptionStatus.REJECTED);
+        when(prescriptionRepository.countByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null))
+                .thenReturn(1L);
+        when(prescriptionRepository.findByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null,
+                20, 0)).thenReturn(List.of(rejected));
+
+        PageResponse<Prescription> result = queryService.listMine(doctor(), "rejected", " 张 ", null,
+                1, 20);
+
+        assertThat(result.items()).containsExactly(rejected);
+        assertThat(result.total()).isEqualTo(1);
+        verify(prescriptionRepository).findByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null,
+                20, 0);
+    }
+
+    @Test
+    void listMineWithoutFiltersReturnsAllStatuses() {
+        when(prescriptionRepository.countByDoctorId(2L, null, null, null)).thenReturn(0L);
+        when(prescriptionRepository.findByDoctorId(2L, null, null, null, 20, 0))
+                .thenReturn(List.of());
+
+        PageResponse<Prescription> result = queryService.listMine(doctor(), null, null, null, 1, 20);
+
+        assertThat(result.items()).isEmpty();
+        verify(prescriptionRepository).countByDoctorId(2L, null, null, null);
+    }
+
+    @Test
+    void listMineRejectsNonDoctor() {
+        BizException exception = catchThrowableOfType(
+                () -> queryService.listMine(patient(), null, null, null, 1, 20), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(prescriptionRepository, never()).findByDoctorId(any(), any(), any(), any(),
+                anyInt(), anyInt());
+    }
+
+    @Test
+    void listMineRejectsUnknownStatus() {
+        BizException exception = catchThrowableOfType(
+                () -> queryService.listMine(doctor(), "NOT_A_STATUS", null, null, 1, 20),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+    }
+
+    private CurrentUser doctor() {
+        return new CurrentUser(2L, Role.DOCTOR, "张医生");
+    }
+
     private CurrentUser pharmacist() {
         return new CurrentUser(5L, Role.PHARMACIST, "药师");
     }

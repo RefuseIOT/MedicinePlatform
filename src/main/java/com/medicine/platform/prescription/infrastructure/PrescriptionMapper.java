@@ -167,6 +167,62 @@ public interface PrescriptionMapper {
                                     @Param("limit") int limit,
                                     @Param("offset") int offset);
 
+    /**
+     * 医生本人的处方列表：按患者姓名 / 状态 / 订单筛选，更新时间倒序。
+     *
+     * <p>医生不再需要记住处方 ID：进入处方管理页即可用患者姓名找到草稿、驳回单与待审核处方。</p>
+     */
+    @Select("""
+            <script>
+            SELECT id, prescription_no, order_id, doctor_id, patient_id,
+                   (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
+                   (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
+                   diagnosis,
+                   status, reject_reason, cancel_reason, submitted_at, valid_until,
+                   dispensed_at, version, created_at, updated_at
+            FROM prescription
+            WHERE doctor_id = #{doctorId}
+            <if test="status != null"> AND status = #{status} </if>
+            <if test="orderId != null"> AND order_id = #{orderId} </if>
+            <if test="patientName != null and patientName != ''">
+              AND EXISTS (
+                  SELECT 1 FROM sys_user u
+                  WHERE u.id = prescription.patient_id
+                    AND u.name LIKE CONCAT('%', #{patientName}, '%')
+              )
+            </if>
+            ORDER BY updated_at DESC, id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<Prescription> findByDoctorId(@Param("doctorId") Long doctorId,
+                                      @Param("status") PrescriptionStatus status,
+                                      @Param("patientName") String patientName,
+                                      @Param("orderId") Long orderId,
+                                      @Param("limit") int limit,
+                                      @Param("offset") int offset);
+
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM prescription
+            WHERE doctor_id = #{doctorId}
+            <if test="status != null"> AND status = #{status} </if>
+            <if test="orderId != null"> AND order_id = #{orderId} </if>
+            <if test="patientName != null and patientName != ''">
+              AND EXISTS (
+                  SELECT 1 FROM sys_user u
+                  WHERE u.id = prescription.patient_id
+                    AND u.name LIKE CONCAT('%', #{patientName}, '%')
+              )
+            </if>
+            </script>
+            """)
+    long countByDoctorId(@Param("doctorId") Long doctorId,
+                         @Param("status") PrescriptionStatus status,
+                         @Param("patientName") String patientName,
+                         @Param("orderId") Long orderId);
+
     @Select("""
             SELECT COUNT(*)
             FROM prescription

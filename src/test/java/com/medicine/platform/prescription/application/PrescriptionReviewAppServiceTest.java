@@ -59,6 +59,8 @@ class PrescriptionReviewAppServiceTest {
     private AuditPort auditPort;
     @Mock
     private PrescriptionRiskService prescriptionRiskService;
+    @Mock
+    private DrugSafetyPort drugSafetyPort;
 
     private PrescriptionAppService appService;
 
@@ -66,7 +68,7 @@ class PrescriptionReviewAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort, prescriptionRiskService);
+                auditPort, prescriptionRiskService, drugSafetyPort);
         lenient().when(prescriptionRiskService.analyze(any())).thenReturn(java.util.List.of());
     }
 

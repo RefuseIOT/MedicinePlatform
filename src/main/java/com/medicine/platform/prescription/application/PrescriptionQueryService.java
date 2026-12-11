@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -74,6 +75,27 @@ public class PrescriptionQueryService {
     }
 
     /**
+     * 医生本人的处方列表：支持按患者姓名、状态、订单筛选。
+     *
+     * <p>解决「医生保存草稿后必须记住处方 ID 才能再打开」的问题：列表天然带患者姓名，
+     * 医生用姓名就能找回草稿、驳回单和待审核处方；归属条件固定为当前登录医生。</p>
+     */
+    public PageResponse<Prescription> listMine(CurrentUser currentUser, String status,
+                                               String patientName, Long orderId, int page, int size) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        PrescriptionStatus parsed = parseDoctorStatus(status);
+        String keyword = patientName == null || patientName.isBlank() ? null : patientName.trim();
+        PageQuery paging = PageQuery.of(page, size);
+        long total = prescriptionRepository.countByDoctorId(currentUser.userId(), parsed, keyword,
+                orderId);
+        List<Prescription> items = prescriptionRepository.findByDoctorId(currentUser.userId(),
+                parsed, keyword, orderId, paging.size(), (int) paging.offset());
+        return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
+    }
+
+    /**
      * 药师审方队列：仅药师与管理员可看，状态缺省为待审核，按提交时间升序。
      *
      * <p>药师只能在「待审核 / 待核销 / 已驳回」三个工作队列里看；管理员做处方监管，
@@ -108,6 +130,20 @@ public class PrescriptionQueryService {
         }
         return status == PrescriptionStatus.CANCELLED
                 && "EXPIRED".equals(prescription.getCancelReason());
+    }
+
+    /**
+     * 医生列表的状态筛选：空值表示全部，非法枚举值返回 400，避免静默返回空列表。
+     */
+    private PrescriptionStatus parseDoctorStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return PrescriptionStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");
+        }
     }
 
     private PrescriptionStatus parseQueueStatus(String status, boolean regulator) {

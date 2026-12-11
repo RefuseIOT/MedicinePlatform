@@ -82,6 +82,21 @@ public class PrescriptionRepositoryImpl implements PrescriptionRepository {
     }
 
     @Override
+    public List<Prescription> findByDoctorId(Long doctorId, PrescriptionStatus status,
+                                             String patientName, Long orderId, int limit, int offset) {
+        return prescriptionMapper.findByDoctorId(doctorId, status, patientName, orderId, limit, offset)
+                .stream()
+                .map(this::assemble)
+                .toList();
+    }
+
+    @Override
+    public long countByDoctorId(Long doctorId, PrescriptionStatus status, String patientName,
+                                Long orderId) {
+        return prescriptionMapper.countByDoctorId(doctorId, status, patientName, orderId);
+    }
+
+    @Override
     public List<Prescription> findExpired(LocalDateTime before, int limit) {
         return prescriptionMapper.findExpired(before, limit).stream()
                 .map(this::assemble)

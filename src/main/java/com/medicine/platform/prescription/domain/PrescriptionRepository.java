@@ -52,6 +52,21 @@ public interface PrescriptionRepository {
     List<Prescription> findByStatus(PrescriptionStatus status, int limit, int offset);
 
     /**
+     * 医生本人的处方分页查询：归属条件 {@code doctor_id} 必须进 SQL。
+     *
+     * @param status      可选的处方状态
+     * @param patientName 可选的 patientName 模糊匹配（患者姓名）
+     * @param orderId     可选的订单 ID
+     */
+    List<Prescription> findByDoctorId(Long doctorId, PrescriptionStatus status, String patientName,
+                                      Long orderId, int limit, int offset);
+
+    /**
+     * 与 {@link #findByDoctorId} 相同筛选条件下的总条数。
+     */
+    long countByDoctorId(Long doctorId, PrescriptionStatus status, String patientName, Long orderId);
+
+    /**
      * 过期扫描：查询 {@code PENDING_DISPENSING} 且 {@code valid_until < before} 的处方，
      * 按 {@code valid_until} 升序。把时间条件下推到 SQL，避免先取一批再内存过滤导致漏单。
      */

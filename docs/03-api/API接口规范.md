@@ -159,10 +159,13 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 8.11 | `GET /prescriptions/{id}/risks` | 相关四角色 | - | 机器预审风险项（规则码、级别、依据） |
 | 8.12 | `GET /pharmacy/prescriptions?status=&page=&size=` | PHARMACIST/ADMIN | - | 待审/待核销队列；药师限三个工作状态，管理员可查任意状态 |
 | 8.13 | `GET /consultation-orders/{orderId}/prescriptions` | 患者/开方 DOCTOR | - | 按订单查最近一张处方，用于问诊结束后的电子处方 |
+| 8.14 | `GET /prescriptions?patientName=&status=&orderId=&page=&size=` | 开方 DOCTOR | - | 医生本人处方列表，支持按患者姓名/状态/订单筛选；更新时间倒序，替代「只能记住处方 ID」的查询方式 |
 
 > 「驳回后重提」没有独立接口：医生先 `PUT /prescriptions/{id}`（REJECTED 可编辑，带 version），再 `POST /prescriptions/{id}/submit`。
 
 处方写请求均携带 `version`。药品名称、规格和单价在明细中保存快照；药品后续调整不改变历史处方。
+
+结构化剂量换算：明细的 `singleDose + doseUnit + frequencyPerDay + days` 会按药品 `strength / dose_unit` 折算成最小单位数作为 `quantity`（例如 0.25 g/粒的药品：0.5 g = 500 mg = 2 粒），总额按「单价 × 最小单位数」计算。医生在克/毫克/粒之间切换单位时，等价剂量的总量与金额保持一致；没有维护含量的历史药品退化为 1:1，仍可手工调整数量。
 
 ## 9 管理
 

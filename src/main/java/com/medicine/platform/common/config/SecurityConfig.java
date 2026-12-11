@@ -132,6 +132,8 @@ public class SecurityConfig {
                     Permission.PRESCRIPTION_READ_OWN.code(),
                     Permission.PRESCRIPTION_READ_REVIEW.code(),
                     Permission.PRESCRIPTION_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/prescriptions",
+                    Permission.PRESCRIPTION_READ_OWN.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/prescriptions/*",
                     Permission.PRESCRIPTION_READ_OWN.code(),
                     Permission.PRESCRIPTION_READ_REVIEW.code(),

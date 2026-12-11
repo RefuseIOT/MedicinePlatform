@@ -22,7 +22,7 @@ public interface DrugMapper {
 
     @Select("""
             SELECT id, code, name, specification, unit_price, prescription_required,
-                   status, version, created_at, updated_at
+                   status, version, created_at, updated_at, strength, dose_unit
             FROM drug
             WHERE id = #{id}
             LIMIT 1
@@ -31,7 +31,7 @@ public interface DrugMapper {
 
     @Select("""
             SELECT id, code, name, specification, unit_price, prescription_required,
-                   status, version, created_at, updated_at
+                   status, version, created_at, updated_at, strength, dose_unit
             FROM drug
             WHERE code = #{code}
             LIMIT 1
@@ -41,7 +41,7 @@ public interface DrugMapper {
     @Select("""
             <script>
             SELECT id, code, name, specification, unit_price, prescription_required,
-                   status, version, created_at, updated_at
+                   status, version, created_at, updated_at, strength, dose_unit
             FROM drug
             WHERE status = 'ENABLED'
               AND id IN
@@ -79,7 +79,7 @@ public interface DrugMapper {
 
     @Select("""
             SELECT id, code, name, specification, unit_price, prescription_required,
-                   status, version, created_at, updated_at
+                   status, version, created_at, updated_at, strength, dose_unit
             FROM drug
             WHERE (#{keyword} IS NULL OR name LIKE CONCAT('%', #{keyword}, '%')
                    OR code LIKE CONCAT('%', #{keyword}, '%'))

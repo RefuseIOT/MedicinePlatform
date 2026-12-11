@@ -30,6 +30,7 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
+import com.medicine.platform.prescription.domain.DrugSafety;
 import com.medicine.platform.prescription.domain.Prescription;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
@@ -58,6 +59,8 @@ class PrescriptionAppServiceTest {
     private AuditPort auditPort;
     @Mock
     private PrescriptionRiskService prescriptionRiskService;
+    @Mock
+    private DrugSafetyPort drugSafetyPort;
 
     private PrescriptionAppService appService;
 
@@ -65,7 +68,7 @@ class PrescriptionAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort, prescriptionRiskService);
+                auditPort, prescriptionRiskService, drugSafetyPort);
     }
 
     @Test
@@ -87,6 +90,47 @@ class PrescriptionAppServiceTest {
         assertThat(item.getSpecificationSnapshot()).isEqualTo("0.25g×24粒");
         assertThat(item.getUnitPriceSnapshot()).isEqualByComparingTo("18.50");
         verify(prescriptionRepository).insert(result);
+    }
+
+    @Test
+    void createDraftConvertsGramDoseIntoMinimumUnits() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
+        when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.25", "g")));
+
+        Prescription result = appService.createDraft(doctor(), 10L, "上呼吸道感染",
+                List.of(structuredCommand(100L, "0.5", "g", 3, 3)));
+
+        // 0.25 g/粒，单次 0.5 g = 2 粒，每日 3 次、共 3 天 → 18 粒
+        assertThat(result.getItems().get(0).getQuantity()).isEqualTo(18);
+    }
+
+    @Test
+    void createDraftKeepsQuantityStableWhenDoseUnitChanges() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
+        when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.25", "g")));
+
+        // 500 mg 与 0.5 g 是同一剂量，单位切换后总量（最小单位数）和金额都不应变化
+        Prescription result = appService.createDraft(doctor(), 10L, "上呼吸道感染",
+                List.of(structuredCommand(100L, "500", "mg", 3, 3)));
+
+        assertThat(result.getItems().get(0).getQuantity()).isEqualTo(18);
+        assertThat(result.totalAmount()).isEqualByComparingTo("333.00");
+    }
+
+    @Test
+    void createDraftRejectsWhenConvertedQuantityExceedsLimit() {
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
+        when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.001", "g")));
+
+        BizException exception = catchThrowableOfType(() -> appService.createDraft(doctor(), 10L,
+                "上呼吸道感染", List.of(structuredCommand(100L, "10", "g", 3, 30))),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+        verify(prescriptionRepository, never()).insert(any());
     }
 
     @Test
@@ -341,6 +385,18 @@ class PrescriptionAppServiceTest {
 
     private PrescriptionItemCommand command(long drugId) {
         return new PrescriptionItemCommand(drugId, 2, "每日 3 次，每次 1 片", 3);
+    }
+
+    private PrescriptionItemCommand structuredCommand(long drugId, String dose, String unit,
+                                                      int frequency, int days) {
+        String dosage = "每次 " + dose + unit + "，每日 " + frequency + " 次，共 " + days + " 天";
+        return new PrescriptionItemCommand(drugId, 1, dosage, days, new BigDecimal(dose), unit,
+                frequency);
+    }
+
+    private DrugSafety safety(String strength, String unit) {
+        return new DrugSafety(100L, "阿莫西林胶囊", new BigDecimal(strength), unit,
+                new BigDecimal("1.500"), 7, "PENICILLIN", "RESTRICTED");
     }
 
     private PrescriptionItem item() {
