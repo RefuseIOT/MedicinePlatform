@@ -120,7 +120,7 @@ async function loadMessages() {
 /** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
 async function pollChat() {
   if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
-  if (selected.value.status !== 'IN_CONSULTATION') return
+  if (!['PENDING_ACCEPT', 'IN_CONSULTATION'].includes(selected.value.status)) return
   try {
     const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
     messages.value = data?.items || []

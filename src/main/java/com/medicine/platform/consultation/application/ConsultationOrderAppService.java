@@ -16,7 +16,10 @@ import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
+import com.medicine.platform.consultation.domain.ConsultationMessage;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.MessageRepository;
+import com.medicine.platform.consultation.domain.MessageType;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
 import com.medicine.platform.identity.domain.User;
@@ -44,19 +47,22 @@ public class ConsultationOrderAppService {
     private final PasswordEncoder passwordEncoder;
     private final PrescriptionLookupPort prescriptionLookupPort;
     private final AuditPort auditPort;
+    private final MessageRepository messageRepository;
 
     public ConsultationOrderAppService(OrderRepository orderRepository,
                                        DoctorProfileRepository doctorProfileRepository,
                                        UserRepository userRepository,
                                        PasswordEncoder passwordEncoder,
                                        PrescriptionLookupPort prescriptionLookupPort,
-                                       AuditPort auditPort) {
+                                       AuditPort auditPort,
+                                       MessageRepository messageRepository) {
         this.orderRepository = orderRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.prescriptionLookupPort = prescriptionLookupPort;
         this.auditPort = auditPort;
+        this.messageRepository = messageRepository;
     }
 
     /**
@@ -84,7 +90,11 @@ public class ConsultationOrderAppService {
         ConsultationOrder order = ConsultationOrder.create(
                 generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
         order.attachDisplayNames(currentUser.name(), doctorUser.getName());
-        orderRepository.insert(order);
+        Long orderId = orderRepository.insert(order);
+        order.assignId(orderId);
+        // 下单填写的病情描述自动成为给医生的第一条私聊消息，医生接诊前也能看到。
+        messageRepository.append(ConsultationMessage.create(orderId, currentUser.userId(),
+                MessageType.TEXT, order.getIllnessDescription(), now));
         auditOrder("ORDER_CREATE", currentUser, order.getId(), null);
         return order;
     }

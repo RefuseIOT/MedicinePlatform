@@ -28,7 +28,9 @@ import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
+import com.medicine.platform.consultation.domain.ConsultationMessage;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.MessageRepository;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
 import com.medicine.platform.consultation.domain.RefundStatus;
@@ -56,6 +58,8 @@ class ConsultationOrderAppServiceTest {
     private PrescriptionLookupPort prescriptionLookupPort;
     @Mock
     private AuditPort auditPort;
+    @Mock
+    private MessageRepository messageRepository;
 
     private ConsultationOrderAppService appService;
 
@@ -63,7 +67,7 @@ class ConsultationOrderAppServiceTest {
     void setUp() {
         appService = new ConsultationOrderAppService(
                 orderRepository, doctorProfileRepository, userRepository, passwordEncoder,
-                prescriptionLookupPort, auditPort);
+                prescriptionLookupPort, auditPort, messageRepository);
     }
 
     // ---------------- 下单 ----------------
@@ -73,6 +77,7 @@ class ConsultationOrderAppServiceTest {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(doctorProfileRepository.findByUserId(2L)).thenReturn(Optional.of(onlineDoctor()));
         when(userRepository.findById(2L)).thenReturn(Optional.of(doctorUser()));
+        when(orderRepository.insert(org.mockito.ArgumentMatchers.any())).thenReturn(100L);
 
         ConsultationOrder order = appService.createOrder(patient, 2L, DESCRIPTION);
 
@@ -82,6 +87,7 @@ class ConsultationOrderAppServiceTest {
         assertThat(order.getDoctorId()).isEqualTo(2L);
         assertThat(order.getOrderNo()).startsWith("ORD");
         verify(orderRepository).insert(order);
+        verify(messageRepository).append(any(ConsultationMessage.class));
         OperationLog audit = capturedAudit();
         assertThat(audit.action()).isEqualTo("ORDER_CREATE");
         assertThat(audit.targetType()).isEqualTo("ORDER");

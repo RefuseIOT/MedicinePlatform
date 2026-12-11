@@ -104,9 +104,33 @@ class MessageAppServiceTest {
     }
 
     @Test
-    void sendMessageRejectsWhenOrderNotInConsultation() {
+    void patientCanSendBeforeDoctorAccepts() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
         when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(pendingOrder()));
+
+        ConsultationMessage message = messageAppService.sendMessage(
+                patient, 10L, MessageType.TEXT, "医生我很不舒服，先说明一下情况", null);
+
+        assertThat(message.getSenderId()).isEqualTo(1L);
+        verify(messageRepository).append(message);
+    }
+
+    @Test
+    void doctorCanReplyBeforeAccepting() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(pendingAcceptOrder()));
+
+        ConsultationMessage message = messageAppService.sendMessage(
+                doctor, 10L, MessageType.TEXT, "先不要紧张，请描述目前症状", null);
+
+        assertThat(message.getSenderId()).isEqualTo(2L);
+        verify(messageRepository).append(message);
+    }
+
+    @Test
+    void sendMessageRejectsWhenOrderCompleted() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(completedOrder()));
 
         BizException exception = catchThrowableOfType(
                 () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "你好", null),
@@ -186,6 +210,12 @@ class MessageAppServiceTest {
 
     private ConsultationOrder pendingOrder() {
         return ConsultationOrder.create("ORD20261207000001", 1L, 2L, DESCRIPTION, FEE, LocalDateTime.now());
+    }
+
+    private ConsultationOrder pendingAcceptOrder() {
+        ConsultationOrder order = pendingOrder();
+        order.pay(1L, 0, LocalDateTime.now());
+        return order;
     }
 
     private ConsultationOrder completedOrder() {

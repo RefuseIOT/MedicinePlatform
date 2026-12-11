@@ -96,6 +96,13 @@ public class ConsultationOrder {
     }
 
     /**
+     * 由仓储在插入后回填数据库生成的主键，供同事务内的首条消息使用。
+     */
+    public void assignId(Long id) {
+        this.id = id;
+    }
+
+    /**
      * 从数据库重建聚合。仅供 infrastructure 层的仓储实现使用，不执行状态迁移校验。
      */
     public static ConsultationOrder reconstitute(Long id, String orderNo, Long patientId, Long doctorId,

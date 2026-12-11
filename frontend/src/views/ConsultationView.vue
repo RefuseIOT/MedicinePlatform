@@ -49,12 +49,25 @@ const sortedMessages = computed(() =>
     return time || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })
   }),
 )
-const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
+const canSend = computed(() => {
+  const status = selected.value?.status
+  if (!status) return false
+  if (auth.user.role === 'PATIENT') {
+    return ['PENDING_PAYMENT', 'PENDING_ACCEPT', 'IN_CONSULTATION'].includes(status)
+  }
+  return ['PENDING_ACCEPT', 'IN_CONSULTATION'].includes(status)
+})
 const counterpartLabel = computed(() =>
   auth.user.role === 'PATIENT'
     ? (selected.value?.doctorName || `医生 ID ${selected.value?.doctorId || '-'}`)
     : (selected.value?.patientName || `患者 ID ${selected.value?.patientId || '-'}`),
 )
+
+function counterpartOf(order) {
+  return auth.user.role === 'PATIENT'
+    ? (order.doctorName || `医生 ${order.doctorId}`)
+    : (order.patientName || `患者 ${order.patientId}`)
+}
 
 function statusLabel(value) {
   return STATUS_LABEL[value] || value
@@ -195,7 +208,7 @@ async function onPickImage(file) {
 /** 3 秒轮询最新消息：满足 NFR-04「消息发送后 3 秒内对方可见」。 */
 async function pollLatest() {
   if (document.visibilityState === 'hidden' || !selectedId.value || loading.value) return
-  if (selected.value?.status !== 'IN_CONSULTATION') return
+  if (!canSend.value) return
   const version = conversationVersion
   try {
     const first = await messageApi.list(selectedId.value, { page: 1, size: PAGE_SIZE })
@@ -272,9 +285,10 @@ onUnmounted(() => {
                 <a-button type="text" block class="order-link" @click="choose(item.id)">
                   <span class="order-body">
                     <span class="order-line">
-                      <a-typography-text strong class="mono">{{ item.orderNo }}</a-typography-text>
+                      <a-typography-text strong>{{ counterpartOf(item) }}</a-typography-text>
                       <a-tag :color="statusColor(item.status)">{{ statusLabel(item.status) }}</a-tag>
                     </span>
+                    <span class="order-no-small mono">{{ item.orderNo }}</span>
                     <span class="order-desc">{{ item.illnessDescription || '暂无病情描述' }}</span>
                     <span class="order-time muted mono">{{ shortTime(item.createdAt) }}</span>
                     <span v-if="String(item.id) === selectedId" class="order-current">
@@ -292,9 +306,10 @@ onUnmounted(() => {
         <a-card v-if="selected" :bordered="false" class="chat-card">
           <template #title>
             <div class="chat-title">
-              <span class="mono">{{ selected.orderNo }}</span>
+              <span class="chat-counterpart">{{ counterpartLabel }}</span>
+              <small class="mono order-no-small">订单 {{ selected.orderNo }}</small>
               <a-typography-text type="secondary">
-                {{ auth.user.name }} · {{ counterpartLabel }}
+                {{ auth.user.name }} · {{ selected.patientName || '患者' }} / {{ selected.doctorName || '医生' }}
               </a-typography-text>
             </div>
           </template>
@@ -396,7 +411,7 @@ onUnmounted(() => {
                 </a-button>
               </div>
               <a-typography-text v-if="!canSend" type="secondary">
-                仅 IN_CONSULTATION 状态允许发送，其他状态只读。
+                问诊已完成或已取消后只读；患者下单后、医生接诊前也可以先发消息。
               </a-typography-text>
               <a-alert v-if="sendError" type="error" show-icon :message="sendError">
                 <template #action>
@@ -443,6 +458,20 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.order-no-small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.chat-counterpart {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
 }
 
 .order-desc {

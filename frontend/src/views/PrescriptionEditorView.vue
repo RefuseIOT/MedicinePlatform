@@ -38,6 +38,27 @@ const drugOptions = computed(() => drugs.value.map((drug) => ({
   label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
 })))
 
+/**
+ * 通用异常用量提示：不按单个药品硬编码上限，只提示明显像“多输一个 0”的数字。
+ * 保存仍允许（后端机器预审会给 AMBER），但医生在编辑时立刻看到，避免粗心提交。
+ */
+const doseWarnings = computed(() => {
+  const warnings = []
+  form.items.forEach((item, index) => {
+    const drug = drugs.value.find((entry) => String(entry.id) === String(item.drugId))
+    const name = drug?.name || `第 ${index + 1} 行`
+    const quantity = Number(item.quantity)
+    const frequency = item.frequencyPerDay === null || item.frequencyPerDay === ''
+      ? null : Number(item.frequencyPerDay)
+    const singleDose = item.singleDose === null || item.singleDose === ''
+      ? null : Number(item.singleDose)
+    if (quantity > 99) warnings.push(`${name}：数量 ${quantity}，疑似多输一个 0（常规不超过 99）`)
+    if (frequency != null && frequency > 6) warnings.push(`${name}：每日 ${frequency} 次，常规不超过 6 次`)
+    if (singleDose != null && singleDose > 100) warnings.push(`${name}：单次剂量 ${singleDose}，请核对单位和剂量`)
+  })
+  return warnings
+})
+
 const columns = [
   { title: '#', key: 'index', width: 56, align: 'center' },
   { title: '药品', key: 'drugId', width: 260 },
@@ -76,6 +97,10 @@ function validate({ forSubmit = false } = {}) {
   if (form.items.length < 1 || form.items.length > 5) return '处方明细需要 1–5 条'
   if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) return '同一药品不能重复添加'
   if (form.items.some((item) => !item.drugId || item.quantity < 1 || item.quantity > 999 || !item.dosage.trim() || item.dosage.length > 255 || item.days < 1 || item.days > 30)) return '请完整填写药品、数量 1–999、用法用量和用药天数 1–30'
+  if (form.items.some((item) => item.frequencyPerDay !== null && item.frequencyPerDay !== ''
+    && (Number(item.frequencyPerDay) < 1 || Number(item.frequencyPerDay) > 6))) {
+    return '每日次数需在 1–6 次之间，请核对是否多输了一个 0'
+  }
   return ''
 }
 function hydrate(data) {
@@ -165,6 +190,14 @@ onMounted(async () => {
     </div>
 
     <a-alert v-if="error" type="error" show-icon :message="error" class="page-alert" />
+    <a-alert
+      v-if="doseWarnings.length"
+      type="warning"
+      show-icon
+      message="检测到疑似异常用药参数，请核对"
+      :description="doseWarnings.join('；')"
+      class="page-alert"
+    />
 
     <div v-if="loading" class="loading-block">
       <a-typography-text type="secondary">正在加载订单和药品…</a-typography-text>
@@ -315,7 +348,7 @@ onMounted(async () => {
                 v-model:value="record.frequencyPerDay"
                 class="w-full"
                 :min="1"
-                :max="6"
+                :max="99"
                 placeholder="如 3"
                 :disabled="!editable"
                 @change="syncItem(record)"
