@@ -70,7 +70,6 @@ const pagination = computed(() => ({
 }))
 
 const rules = computed(() => ({
-  code: creating.value ? [{ required: true, message: '请输入药品编码', trigger: 'blur' }] : [],
   name: [{ required: true, message: '请输入药品名称', trigger: 'blur' }],
   specification: [{ required: true, message: '请输入药品规格', trigger: 'blur' }],
   unitPrice: [
@@ -163,7 +162,7 @@ async function save() {
   try {
     if (creating.value) {
       await drugApi.create({
-        code: form.code.trim(),
+        code: form.code.trim() || null,
         name: form.name.trim(),
         specification: form.specification.trim(),
         unitPrice,
@@ -398,12 +397,11 @@ onMounted(load)
       <a-form ref="formRef" :model="form" :rules="rules" layout="vertical" @submit.prevent>
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12">
-            <a-form-item label="药品编码" name="code" extra="编码创建后不可修改">
+            <a-form-item label="药品编码" name="code" extra="由系统自动生成，创建后不可修改">
               <a-input
                 v-model:value="form.code"
-                :disabled="!creating"
-                placeholder="如 AMX-0250"
-                allow-clear
+                disabled
+                :placeholder="creating ? '保存时自动生成，如 DRUG007' : ''"
               />
             </a-form-item>
           </a-col>

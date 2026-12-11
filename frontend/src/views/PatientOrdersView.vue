@@ -70,6 +70,7 @@ const STATUS = [
   { value: 'CANCELLED', label: '已取消' },
 ]
 const statusLabel = Object.fromEntries(STATUS.map((item) => [item.value, item.label]))
+const refundLabel = { NONE: '无需退款', PENDING: '待退款', REFUNDED: '已退款' }
 const STATUS_COLOR = {
   PENDING_PAYMENT: 'orange',
   PENDING_ACCEPT: 'gold',
@@ -559,7 +560,9 @@ onMounted(load)
             {{ selected.doctorName || `ID ${selected.doctorId}` }}
           </a-descriptions-item>
           <a-descriptions-item label="问诊费">¥{{ selected.consultationFee }}</a-descriptions-item>
-          <a-descriptions-item label="退款">{{ selected.refundStatus }}</a-descriptions-item>
+          <a-descriptions-item label="退款">
+            {{ refundLabel[selected.refundStatus] || selected.refundStatus }}
+          </a-descriptions-item>
           <a-descriptions-item label="创建">{{ shortTime(selected.createdAt) }}</a-descriptions-item>
         </a-descriptions>
 

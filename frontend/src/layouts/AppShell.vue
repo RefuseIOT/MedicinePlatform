@@ -8,6 +8,7 @@ import {
   CheckCircleOutlined,
   CompassOutlined,
   DownOutlined,
+  DollarOutlined,
   FileTextOutlined,
   LogoutOutlined,
   MedicineBoxOutlined,
@@ -54,6 +55,7 @@ const NAV = {
   ADMIN: [
     { title: '运营', items: [
       { to: '/admin/statistics', label: '统计与审计', icon: BarChartOutlined },
+      { to: '/admin/refunds', label: '待退款', icon: DollarOutlined },
       { to: '/admin/prescriptions', label: '处方监管', icon: MedicineBoxOutlined },
       { to: '/admin/users', label: '账号管理', icon: TeamOutlined },
     ] },

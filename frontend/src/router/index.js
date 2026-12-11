@@ -49,6 +49,7 @@ const router = createRouter({
 
     ...workspaceRoutes('ADMIN', 'admin', [
       { path: 'statistics', name: 'admin-statistics', component: () => import('@/views/AdminStatisticsView.vue'), meta: { title: '统计与审计', subtitle: '业务指标与操作日志' } },
+      { path: 'refunds', name: 'admin-refunds', component: () => import('@/views/AdminRefundsView.vue'), meta: { title: '退款登记', subtitle: '待退款订单与退款处理' } },
       { path: 'prescriptions', name: 'admin-prescriptions', component: () => import('@/views/AdminPrescriptionsView.vue'), meta: { title: '处方监管', subtitle: '全量检索与流转轨迹' } },
       { path: 'users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue'), meta: { title: '账号管理', subtitle: '创建医生/药师账号、启停与重置密码' } },
       { path: 'drugs', name: 'admin-drugs', component: () => import('@/views/DrugCatalogView.vue'), meta: { title: '药品目录', subtitle: '新增、调价、启停' } },
