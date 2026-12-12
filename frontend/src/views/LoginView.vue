@@ -140,7 +140,7 @@ async function submit() {
         </a-form>
 
         <div v-if="mode === 'login' && isDev" class="demo">
-          <a-divider plain class="demo-divider">开发账号 · 密码均为 123456</a-divider>
+          <a-divider plain class="demo-divider">演示账号 · 密码均为 123456</a-divider>
           <a-space wrap>
             <a-button v-for="item in accounts" :key="item[1]" size="small" @click="fill(item[1])">
               {{ item[0] }} {{ item[1] }}

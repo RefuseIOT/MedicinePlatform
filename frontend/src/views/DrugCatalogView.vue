@@ -461,7 +461,7 @@ onMounted(load)
         class="modal-alert"
       />
       <a-typography-paragraph type="secondary">
-        机器预审用；留空的字段表示该药不参与对应规则。当前版本 v{{ safety.version }}。
+        机器预审用；留空的字段表示该药不参与对应规则。
       </a-typography-paragraph>
       <a-form layout="vertical">
         <a-row :gutter="16">
