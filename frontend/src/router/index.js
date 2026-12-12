@@ -62,6 +62,9 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
+  if (to.name === 'patient-orders' && to.query.doctorId && auth.user?.role === 'PATIENT') {
+    return { name: 'patient-doctors', query: { doctorId: to.query.doctorId }, replace: true }
+  }
   if (to.meta.guestOnly && auth.isLoggedIn) return roleHome[auth.user.role] || '/login'
   if (to.meta.requiresAuth && !auth.isLoggedIn) return { name: 'login', query: { redirect: to.fullPath } }
   if (to.meta.role && auth.user?.role !== to.meta.role) return { name: 'forbidden' }

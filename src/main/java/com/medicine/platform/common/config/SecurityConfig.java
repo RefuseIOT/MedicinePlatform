@@ -100,6 +100,8 @@ public class SecurityConfig {
                     Permission.MESSAGE_READ_ORDER.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages/images",
                     Permission.MESSAGE_SEND_ORDER.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/messages/window",
+                    Permission.MESSAGE_READ_ORDER.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/messages",
                     Permission.MESSAGE_READ_ORDER.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages",

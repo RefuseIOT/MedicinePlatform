@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { catalogApi, orderApi } from '@/services/api'
 
 const router = useRouter()
+const route = useRoute()
 
 const departments = ref([])
 const doctors = ref([])
@@ -218,7 +219,6 @@ function money(value) {
 function openOrder(doctor) {
   if (!doctor.online) return
   activeDoctor.value = doctor
-  orderForm.illnessDescription = ''
   orderError.value = ''
   createdOrder.value = null
   payDone.value = false
@@ -238,7 +238,7 @@ async function submitOrder() {
   } catch {
     return
   }
-  if (!activeDoctor.value) return
+  if (!activeDoctor.value || creating.value) return
   creating.value = true
   try {
     const order = await orderApi.create({
@@ -246,6 +246,7 @@ async function submitOrder() {
       illnessDescription: orderForm.illnessDescription.trim(),
     })
     createdOrder.value = order
+    orderForm.illnessDescription = ''
     payForm.password = ''
     payError.value = ''
     payDone.value = false
@@ -288,7 +289,19 @@ function goOrders() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadDepartments(), loadDoctors()])
+  const doctorId = route.query.doctorId
+  const directory = Promise.all([loadDepartments(), loadDoctors()])
+  if (doctorId) {
+    try {
+      const doctor = await catalogApi.doctorDetail(doctorId)
+      if (doctor.online) openOrder(doctor)
+      else message.info('医生已离线，请选择其他医生')
+    } catch (e) {
+      message.error(e.message)
+    }
+    if (route.name === 'patient-doctors') await router.replace({ query: {} })
+  }
+  await directory
 })
 </script>
 
@@ -502,7 +515,7 @@ onMounted(async () => {
       :width="560"
       :confirm-loading="creating"
       ok-text="创建待支付订单"
-      cancel-text="取消"
+      cancel-text="更换医生"
       @ok="submitOrder"
       @cancel="closeOrderModal"
     >

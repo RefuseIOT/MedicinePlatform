@@ -33,6 +33,7 @@ export const orderApi = {
   end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
 }
 export const messageApi = {
+  window: (id, query) => request(`/consultation-orders/${id}/messages/window`, { query }),
   list: (orderId, query) => request(`/consultation-orders/${orderId}/messages`, { query }),
   sendText: (orderId, content) => request(`/consultation-orders/${orderId}/messages`, {
     method: 'POST', body: { messageType: 'TEXT', content, imagePath: null },

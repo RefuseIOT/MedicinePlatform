@@ -81,7 +81,7 @@ async function loadMoreReviews() {
 
 function consult() {
   if (!doctor.value?.online) return
-  router.push({ name: 'patient-orders', query: { doctorId: doctorId } })
+  router.push({ name: 'patient-doctors', query: { doctorId } })
 }
 
 function shortDate(value) {
