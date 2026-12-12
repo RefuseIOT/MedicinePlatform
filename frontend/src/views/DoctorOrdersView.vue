@@ -21,6 +21,9 @@ const busy = ref('')
 const actionError = ref('')
 const chat = useConversation(messageApi)
 const { viewport, messages, loading: chatLoading, text: chatInput, draft } = chat
+const page = ref(1)
+const pageSize = 20
+let queueRequest = 0
 let statusOrder = null
 const refuseReason = ref('')
 const showRefuse = ref(false)
@@ -59,12 +62,8 @@ const RX_STATUS_COLOR = {
 }
 
 const selected = computed(() => orders.value.find((o) => String(o.id) === String(selectedId.value)) || null)
-const counts = computed(() => {
-  const map = { PENDING_ACCEPT: 0, IN_CONSULTATION: 0, COMPLETED: 0 }
-  orders.value.forEach((o) => { if (o.status in map) map[o.status] += 1 })
-  return map
-})
-const list = computed(() => orders.value.filter((o) => o.status === tab.value))
+const counts = ref({})
+const list = orders
 const tabLabel = computed(() => TABS.find((t) => t.key === tab.value)?.label || '')
 const emptyText = computed(() => `没有处于「${tabLabel.value}」的订单`)
 
@@ -127,18 +126,36 @@ function selectOrder(order) {
   selectedId.value = order.id
 }
 
-async function load() {
-  loading.value = true; error.value = ''
+async function load(preferNonEmpty = false) {
+  const request = ++queueRequest
+  const status = tab.value
+  loading.value = true
+  error.value = ''
   try {
-    const data = await orderApi.doctorList({ page: 1, size: 100 })
-    orders.value = data?.items || []
-    // 默认落在有数据的页签：避免「待接诊 0」时工作台整屏空态
-    if (!orders.value.some((o) => o.status === tab.value)) {
-      const firstNonEmpty = TABS.find((t) => orders.value.some((o) => o.status === t.key))
-      if (firstNonEmpty) tab.value = firstNonEmpty.key
+    const results = await Promise.all(TABS.map(t => orderApi.doctorList({
+      status: t.key, page: t.key === status ? page.value : 1, size: t.key === status ? pageSize : 1,
+    })))
+    if (request !== queueRequest) return
+    counts.value = Object.fromEntries(TABS.map((t, i) => [t.key, Number(results[i].total)]))
+    const data = results[TABS.findIndex(t => t.key === status)]
+    if (preferNonEmpty === true && !Number(data.total)) {
+      const first = TABS.find(t => counts.value[t.key])
+      if (first) { tab.value = first.key; return }
     }
-    if (!selectedId.value && list.value.length) selectedId.value = list.value[0].id
-  } catch (e) { error.value = e.message } finally { loading.value = false }
+    const last = Math.max(1, Math.ceil(Number(data.total) / pageSize))
+    if (page.value > last) { page.value = last; return load() }
+    orders.value = data.items
+    if (!orders.value.some(o => o.id === selectedId.value)) selectedId.value = orders.value[0]?.id ?? null
+  } catch (e) {
+    if (request === queueRequest) error.value = e.message
+  } finally {
+    if (request === queueRequest) loading.value = false
+  }
+}
+
+function changePage(next) {
+  page.value = next
+  load()
 }
 
 /** 最近处方用于展示；结束条件始终由服务端核对整单。 */
@@ -197,9 +214,9 @@ async function act(action, payload = {}) {
     message.success(action === 'accept' ? '已接诊，请及时与患者沟通' : action === 'refuse' ? '已拒诊，订单已关闭' : '本次问诊已结束')
     showRefuse.value = false
     refuseReason.value = ''
-    const keepId = selectedId.value
-    await load()
-    selectedId.value = keepId
+    const destination = action === 'accept' ? 'IN_CONSULTATION' : action === 'end' ? 'COMPLETED' : tab.value
+    if (destination !== tab.value) tab.value = destination
+    else await load()
   } catch (e) {
     actionError.value = e.message
     message.error(e.message)
@@ -239,7 +256,9 @@ function confirmEnd(noPrescription) {
 }
 
 watch(tab, () => {
-  selectedId.value = list.value[0]?.id ?? null
+  orders.value = []
+  selectedId.value = null
+  changePage(1)
 })
 watch(selectedId, (id) => {
   actionError.value = ''; showRefuse.value = false
@@ -252,7 +271,7 @@ watch(selectedId, (id) => {
 watch(panel, value => chat.open(value === 'chat' ? selectedId.value : null))
 
 onMounted(() => {
-  load()
+  load(true)
   ticker = setInterval(() => { now.value = Date.now() }, 1000)
   chatTimer = setInterval(pollChat, 3000)
   prescriptionTimer = setInterval(pollPrescriptions, 4000)
@@ -353,6 +372,8 @@ onUnmounted(() => {
                 </a-list-item>
               </template>
             </a-list>
+            <a-pagination v-if="counts[tab] > pageSize" size="small" :current="page"
+              :page-size="pageSize" :total="counts[tab]" :show-size-changer="false" @change="changePage" />
           </a-spin>
         </a-card>
       </a-col>
