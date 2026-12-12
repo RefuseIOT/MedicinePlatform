@@ -182,13 +182,13 @@ function unitsPerDose(record) {
     const strength = Number(drug?.strength)
     const strengthUnit = normalizeUnit(drug?.doseUnit)
     if (strength > 0 && isMassUnit(strengthUnit)) {
-      return doseGram / (strength * MASS_FACTOR[strengthUnit])
+      return Math.round(doseGram / (strength * MASS_FACTOR[strengthUnit]) * 1e6) / 1e6
     }
     return null
   }
   if (unit === 'ml') {
     const strength = Number(drug?.strength)
-    if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return dose / strength
+    if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return Math.round(dose / strength * 1e6) / 1e6
   }
   return COUNT_UNITS.has(unit) ? dose : null
 }
@@ -219,32 +219,17 @@ function recalcFromDose(record) {
   if (perDose > 0 && frequency > 0 && days > 0) {
     // 减 1e-9 再向上取整，避免 500mg 折算成 2.0000000001 粒后被进成 3 粒
     const total = Math.ceil(perDose * frequency * days - 1e-9)
-    record.quantity = Math.min(999, Math.max(1, total))
+    record.quantity = Math.max(1, total)
   }
   record.dosage = dosageText(record)
 }
 
-/** 直接改数量时，用数量反推天数，保证「总量 = 单次 × 每日次数 × 天数」不脱节。 */
-function onQuantityChange(record) {
-  const perDose = unitsPerDose(record)
-  const frequency = Number(record.frequencyPerDay)
-  const quantity = Number(record.quantity)
-  if (quantity > 0 && perDose > 0 && frequency > 0) {
-    record.days = Math.min(30, Math.max(1, Math.ceil(quantity / (perDose * frequency) - 1e-9)))
-  }
-  recalcFromDose(record)
-}
-
-function onUnitChange(record) {
-  recalcFromDose(record)
-  const drug = drugById(record.drugId)
-  const strength = Number(drug?.strength)
-  if (strength > 0 && isMassUnit(record.doseUnit)) {
-    message.info(`已切换为「${unitLabel(record.doseUnit)}」，总量与金额按药品含量重新折算`)
-  }
+function calculated(record) {
+  return structuredComplete(record) && unitsPerDose(record) > 0
 }
 
 const estimatedTotal = computed(() => {
+  if (form.items.some(item => item.quantity > 999 || !drugById(item.drugId))) return null
   const total = form.items.reduce((sum, item) => {
     const price = Number(drugById(item.drugId)?.unitPrice)
     const quantity = Number(item.quantity)
@@ -284,7 +269,7 @@ const doseWarnings = computed(() => {
       ? null : Number(item.frequencyPerDay)
     const singleDose = item.singleDose === null || item.singleDose === ''
       ? null : Number(item.singleDose)
-    if (quantity > 99) warnings.push(`${name}：数量 ${quantity}，疑似多输一个 0（常规不超过 99）`)
+    if (quantity > 99 && quantity <= 999) warnings.push(`${name}：请核对总量 ${quantity} 和计量单位`)
     if (frequency != null && frequency > 6) warnings.push(`${name}：每日 ${frequency} 次，常规不超过 6 次`)
     if (singleDose != null && singleDose > 100) {
       // 毫克/微克换算成克后再判断，避免 500 毫克被误报成 500 克
@@ -355,6 +340,7 @@ function validate({ forSubmit = false } = {}) {
   if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) {
     return '同一药品不能重复添加'
   }
+  if (form.items.some(item => item.quantity > 999)) return '处方明细数量超过 999，请核对后再保存'
   if (form.items.some((item) => !item.drugId || item.quantity < 1 || item.quantity > 999
     || !String(item.dosage || '').trim() || item.dosage.length > 255
     || item.days < 1 || item.days > 30)) {
@@ -726,7 +712,7 @@ onMounted(async () => {
         <template #extra>
           <a-space>
             <a-typography-text type="secondary" class="estimate">
-              预计总额 <strong>¥{{ estimatedTotal }}</strong>
+              预计总额 <strong>{{ estimatedTotal == null ? '—' : `¥${estimatedTotal}` }}</strong>
             </a-typography-text>
             <a-button :disabled="!editable || form.items.length >= 5" @click="addItem">
               <template #icon><PlusOutlined /></template>
@@ -761,13 +747,19 @@ onMounted(async () => {
             </template>
 
             <template v-else-if="column.key === 'quantity'">
+              <template v-if="calculated(record)">
+                <span>{{ record.quantity }}</span>
+                <a-typography-text v-if="record.quantity > 999" type="danger" role="alert">
+                  超过 999，请调整剂量、次数或天数
+                </a-typography-text>
+              </template>
               <a-input-number
+                v-else
                 v-model:value="record.quantity"
                 class="w-full"
                 :min="1"
                 :max="999"
                 :disabled="!editable"
-                @change="onQuantityChange(record)"
               />
             </template>
 
@@ -789,7 +781,7 @@ onMounted(async () => {
                 class="w-full"
                 :options="unitOptionsFor(record)"
                 :disabled="!editable"
-                @change="onUnitChange(record)"
+                @change="recalcFromDose(record)"
               />
             </template>
 
