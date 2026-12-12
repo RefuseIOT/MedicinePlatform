@@ -197,7 +197,7 @@ onMounted(() => load())
           </a-space>
         </a-form-item>
       </a-form>
-      <p class="muted filter-hint">状态与分页由后端队列接口查询；关键字与提交日期在当前页内筛选。</p>
+      <p class="muted filter-hint">可按状态、关键字和提交日期筛选。</p>
     </a-card>
 
     <a-alert v-if="error" type="error" show-icon :message="error">

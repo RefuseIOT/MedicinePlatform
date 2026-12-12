@@ -213,7 +213,7 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">统计与审计</h1>
-        <p class="page-sub">指标来自后端聚合，日志覆盖所有写操作；筛选条件对导出同样生效。</p>
+        <p class="page-sub">查看业务指标和操作日志，可按日期、操作类型和角色筛选。</p>
       </div>
       <div class="page-actions">
         <a-button :loading="busy" @click="load(page)">刷新</a-button>
@@ -270,7 +270,7 @@ onMounted(() => {
         </a-form-item>
       </a-form>
       <a-typography-text type="secondary" class="filter-hint">
-        默认最近 7 天；操作动作是审计日志里的操作码（例如 ORDER_PAY 表示订单支付），可下拉选择或清空日期查全部。
+        默认最近 7 天；可按操作类型或日期查询，清空日期即可查看全部。
       </a-typography-text>
     </a-card>
 

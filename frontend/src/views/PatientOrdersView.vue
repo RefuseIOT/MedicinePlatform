@@ -406,7 +406,7 @@ onMounted(load)
 
     <a-card v-if="creating" title="填写问诊信息" :bordered="false">
       <template #extra>
-        <a-typography-text type="secondary">问诊费由后端按医生档案读取</a-typography-text>
+        <a-typography-text type="secondary">问诊费以医生主页显示为准</a-typography-text>
       </template>
       <a-form ref="formRef" :model="form" :rules="rules" layout="vertical" @finish="createOrder">
         <a-row :gutter="16">
@@ -576,7 +576,7 @@ onMounted(load)
 
         <template v-if="selected.status === 'PENDING_PAYMENT'">
           <a-form layout="vertical">
-            <a-form-item label="登录密码（模拟支付）">
+            <a-form-item label="登录密码">
               <a-input-password
                 v-model:value="payPassword"
                 placeholder="输入登录密码确认支付"

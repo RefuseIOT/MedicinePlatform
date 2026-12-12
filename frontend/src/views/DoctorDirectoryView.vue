@@ -534,7 +534,7 @@ onMounted(async () => {
       <a-alert
         type="info"
         show-icon
-        message="问诊费由后端按医生档案读取，前端无法修改。"
+        message="问诊费以医生主页显示为准。"
       />
     </a-modal>
 
@@ -573,7 +573,7 @@ onMounted(async () => {
         <a-alert v-if="payError" type="error" show-icon :message="payError" class="modal-block" />
 
         <a-form layout="vertical">
-          <a-form-item label="登录密码（模拟支付）">
+          <a-form-item label="登录密码">
             <a-input-password
               v-model:value="payForm.password"
               placeholder="输入登录密码确认支付"

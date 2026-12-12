@@ -194,7 +194,7 @@ async function createUser() {
       consultationFee: isDoctor ? createModel.consultationFee : null,
     }
     await adminApi.createUser(body)
-    message.success('账号创建成功，数据已保存到后端。')
+    message.success('账号创建成功')
     createOpen.value = false
     await load(1)
   } catch (e) {
@@ -279,10 +279,6 @@ onMounted(() => {
         <a-button type="primary" @click="openCreate">＋ 新增人员账号</a-button>
       </div>
     </div>
-
-    <a-alert type="info" show-icon message="账号数据来自真实接口">
-      <template #description>创建医生时，后端会在同一事务中写入用户和医生档案。</template>
-    </a-alert>
 
     <a-row :gutter="[16, 16]">
       <a-col :xs="24" :sm="8">

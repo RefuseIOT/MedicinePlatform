@@ -518,9 +518,7 @@ onMounted(async () => {
     <div class="page-head">
       <div>
         <h1 class="page-title">处方管理</h1>
-        <p class="page-sub">
-          按患者姓名就能找回草稿、驳回单和待审核处方；保存后不用再记处方 ID。
-        </p>
+        <p class="page-sub">创建、编辑和提交处方，跟踪审核与核销状态。</p>
       </div>
       <div class="page-actions">
         <a-button :loading="loading" :disabled="loading || busy" @click="load">
@@ -642,7 +640,7 @@ onMounted(async () => {
       >
         <template #message>处方已被药师驳回</template>
         <template #description>
-          <p class="reject-reason">{{ form.rejectReason || '后端未返回驳回原因' }}</p>
+          <p class="reject-reason">{{ form.rejectReason || '暂未填写驳回原因' }}</p>
           <span>可修改诊断与明细后保存草稿，再重新提交审核。</span>
         </template>
       </a-alert>
@@ -869,8 +867,7 @@ onMounted(async () => {
         </a-table>
 
         <a-typography-paragraph type="secondary" class="form-tip">
-          有可换算的药品含量时自动计算最小单位数量；缺少含量或单位不兼容时，请手工核对数量。
-          保存后以后端返回的金额为准。
+          有可换算的药品含量时自动计算数量；数量或金额异常时请手工核对。
         </a-typography-paragraph>
       </a-card>
 

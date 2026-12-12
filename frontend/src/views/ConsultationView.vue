@@ -80,8 +80,8 @@ function isMine(message) {
 
 function errorTitle(e) {
   if (e.status === 403) return '无权访问此问诊'
-  if (e.status === 404) return '消息接口不可用或订单不存在'
-  return '消息接口暂不可用'
+  if (e.status === 404) return '订单不存在或已关闭'
+  return '消息加载失败，请稍后重试'
 }
 
 async function loadOrders() {
@@ -233,9 +233,8 @@ onUnmounted(() => {
   <div class="page">
     <div class="page-head">
       <a-space direction="vertical" :size="4" align="start">
-        <a-tag color="green">真实接口联调</a-tag>
         <h1 class="page-title">图文在线问诊</h1>
-        <p class="page-sub">消息按发送时间和 ID 稳定升序展示；当前不提供虚假未读数。</p>
+        <p class="page-sub">与医生沟通病情、发送图片；问诊结束前可随时发消息。</p>
       </a-space>
     </div>
 

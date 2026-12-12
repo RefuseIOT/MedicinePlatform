@@ -40,7 +40,7 @@ async function load() {
   }
   try {
     const [detailResult, reviewResult] = await Promise.allSettled([
-      withTimeout(catalogApi.doctorDetail(doctorId), '加载医生详情超时，请确认后端已重启到最新版'),
+      withTimeout(catalogApi.doctorDetail(doctorId), '加载医生详情超时，请稍后重试'),
       withTimeout(reviewApi.byDoctor(doctorId, { page: 1, size: reviewSize }), '加载评价超时'),
     ])
     if (detailResult.status === 'rejected') throw detailResult.reason
@@ -56,7 +56,7 @@ async function load() {
     }
   } catch (e) {
     error.value = e.status === 404
-      ? '医生不存在或已停用；如果刚更新代码，请重启后端确认 /api/v1/doctors/{id} 已生效'
+      ? '医生不存在或已停用，请返回医生列表重新选择'
       : e.message
   } finally {
     loading.value = false
@@ -100,7 +100,7 @@ onMounted(load)
         </a-button>
         <a-tag color="blue">医生详情</a-tag>
         <h1 class="page-title">选择合适的医生</h1>
-        <p class="page-sub">查看医生擅长、简介、评分与真实问诊评价，再决定是否发起问诊。</p>
+        <p class="page-sub">查看医生擅长、简介、评分与患者评价，再决定是否发起问诊。</p>
       </a-space>
     </div>
 

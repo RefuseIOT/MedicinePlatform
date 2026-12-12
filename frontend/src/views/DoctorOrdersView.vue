@@ -330,7 +330,7 @@ onUnmounted(() => {
             v-if="error"
             type="error"
             show-icon
-            message="订单接口暂不可用"
+            message="订单加载失败，请稍后重试"
             :description="error"
             class="queue-alert"
           >

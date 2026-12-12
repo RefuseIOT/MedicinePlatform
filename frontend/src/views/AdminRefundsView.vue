@@ -81,7 +81,7 @@ async function load() {
 function confirmRefund(order) {
   Modal.confirm({
     title: `确认订单 ${order.orderNo} 已退款？`,
-    content: `将把 ¥${order.consultationFee} 标记为“已退款”。本期为模拟支付，线下退款完成后请再确认。`,
+    content: `将把 ¥${order.consultationFee} 标记为“已退款”。请在线下退款完成后再确认。`,
     okText: '确认已退款',
     cancelText: '取消',
     onOk: () => doRefund(order),

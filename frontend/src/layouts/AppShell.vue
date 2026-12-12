@@ -135,7 +135,7 @@ async function onUserMenu({ key }) {
 
       <div v-show="!collapsed" class="sider-foot">
         <a-badge status="processing" />
-        <span>已连接后端</span>
+        <span>服务正常</span>
       </div>
     </a-layout-sider>
 

@@ -292,7 +292,7 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1 class="page-title">药品目录</h1>
-        <p class="page-sub">仅展示后端真实字段，不展示库存、库存预警或生产企业。</p>
+        <p class="page-sub">维护药品名称、规格、价格与启停状态。</p>
       </div>
       <div class="page-actions">
         <a-button v-if="canMaintain" type="primary" @click="openCreate">
@@ -462,7 +462,7 @@ onMounted(load)
         class="modal-alert"
       />
       <a-typography-paragraph type="secondary">
-        机器预审用；留空的字段表示该药不参与对应规则。当前版本 v{{ safety.version }}。
+        机器预审用；留空的字段表示该药不参与对应规则。
       </a-typography-paragraph>
       <a-form layout="vertical">
         <a-row :gutter="16">
