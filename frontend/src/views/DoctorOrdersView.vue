@@ -5,6 +5,7 @@ import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import { messageApi, orderApi, prescriptionApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useConversation } from '@/services/useConversation'
 import ChatImage from '@/components/ChatImage.vue'
 
 const auth = useAuthStore()
@@ -18,10 +19,12 @@ const selectedId = ref(null)
 const panel = ref('patient')
 const busy = ref('')
 const actionError = ref('')
-const messages = ref([])
-const chatLoading = ref(false)
-const chatInput = ref('')
-const uploading = ref(false)
+const chat = useConversation(messageApi)
+const { viewport, messages, loading: chatLoading, text: chatInput, draft } = chat
+const page = ref(1)
+const pageSize = 20
+let queueRequest = 0
+let statusOrder = null
 const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
@@ -59,12 +62,8 @@ const RX_STATUS_COLOR = {
 }
 
 const selected = computed(() => orders.value.find((o) => String(o.id) === String(selectedId.value)) || null)
-const counts = computed(() => {
-  const map = { PENDING_ACCEPT: 0, IN_CONSULTATION: 0, COMPLETED: 0 }
-  orders.value.forEach((o) => { if (o.status in map) map[o.status] += 1 })
-  return map
-})
-const list = computed(() => orders.value.filter((o) => o.status === tab.value))
+const counts = ref({})
+const list = orders
 const tabLabel = computed(() => TABS.find((t) => t.key === tab.value)?.label || '')
 const emptyText = computed(() => `没有处于「${tabLabel.value}」的订单`)
 
@@ -127,27 +126,36 @@ function selectOrder(order) {
   selectedId.value = order.id
 }
 
-async function load() {
-  loading.value = true; error.value = ''
+async function load(preferNonEmpty = false) {
+  const request = ++queueRequest
+  const status = tab.value
+  loading.value = true
+  error.value = ''
   try {
-    const data = await orderApi.doctorList({ page: 1, size: 100 })
-    orders.value = data?.items || []
-    // 默认落在有数据的页签：避免「待接诊 0」时工作台整屏空态
-    if (!orders.value.some((o) => o.status === tab.value)) {
-      const firstNonEmpty = TABS.find((t) => orders.value.some((o) => o.status === t.key))
-      if (firstNonEmpty) tab.value = firstNonEmpty.key
+    const results = await Promise.all(TABS.map(t => orderApi.doctorList({
+      status: t.key, page: t.key === status ? page.value : 1, size: t.key === status ? pageSize : 1,
+    })))
+    if (request !== queueRequest) return
+    counts.value = Object.fromEntries(TABS.map((t, i) => [t.key, Number(results[i].total)]))
+    const data = results[TABS.findIndex(t => t.key === status)]
+    if (preferNonEmpty === true && !Number(data.total)) {
+      const first = TABS.find(t => counts.value[t.key])
+      if (first) { tab.value = first.key; return }
     }
-    if (!selectedId.value && list.value.length) selectedId.value = list.value[0].id
-  } catch (e) { error.value = e.message } finally { loading.value = false }
+    const last = Math.max(1, Math.ceil(Number(data.total) / pageSize))
+    if (page.value > last) { page.value = last; return load() }
+    orders.value = data.items
+    if (!orders.value.some(o => o.id === selectedId.value)) selectedId.value = orders.value[0]?.id ?? null
+  } catch (e) {
+    if (request === queueRequest) error.value = e.message
+  } finally {
+    if (request === queueRequest) loading.value = false
+  }
 }
 
-async function loadMessages() {
-  if (!selected.value) return
-  chatLoading.value = true
-  try {
-    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
-    messages.value = data?.items || []
-  } catch { messages.value = [] } finally { chatLoading.value = false }
+function changePage(next) {
+  page.value = next
+  load()
 }
 
 /** 最近处方用于展示；结束条件始终由服务端核对整单。 */
@@ -177,42 +185,19 @@ async function pollPrescriptions() {
 
 /** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
 async function pollChat() {
-  if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
-  if (selected.value.status !== 'IN_CONSULTATION') return
+  if (panel.value !== 'chat' || document.visibilityState === 'hidden') return
+  chat.poll()
+  const order = selected.value
+  if (!order || order.status === 'COMPLETED' || statusOrder === order.id) return
+  statusOrder = order.id
   try {
-    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
-    messages.value = data?.items || []
+    const latest = await orderApi.detail(order.id)
+    if (selected.value === order && latest.status !== order.status) await load()
   } catch {
-    // 轮询失败不打断当前会话。
-  }
-}
-
-async function send() {
-  const text = chatInput.value.trim()
-  if (!text || selected.value?.status !== 'IN_CONSULTATION') return
-  try {
-    await messageApi.sendText(selected.value.id, text)
-    chatInput.value = ''
-    await loadMessages()
-  } catch (e) { actionError.value = e.message }
-}
-
-/** 上传图片 → 发送一条 IMAGE 消息 → 刷新聊天。before-upload 返回 false，上传由业务接口完成。 */
-async function onPickImage(file) {
-  if (!file || selected.value?.status !== 'IN_CONSULTATION') return false
-  const orderId = selected.value.id
-  uploading.value = true
-  actionError.value = ''
-  try {
-    const result = await messageApi.uploadImage(orderId, file)
-    await messageApi.sendImage(orderId, result.imagePath)
-    await loadMessages()
-  } catch (e) {
-    actionError.value = e.message
+    // Retry with the next poll while preserving the current draft.
   } finally {
-    uploading.value = false
+    if (statusOrder === order.id) statusOrder = null
   }
-  return false
 }
 
 async function act(action, payload = {}) {
@@ -229,9 +214,9 @@ async function act(action, payload = {}) {
     message.success(action === 'accept' ? '已接诊，请及时与患者沟通' : action === 'refuse' ? '已拒诊，订单已关闭' : '本次问诊已结束')
     showRefuse.value = false
     refuseReason.value = ''
-    const keepId = selectedId.value
-    await load()
-    selectedId.value = keepId
+    const destination = action === 'accept' ? 'IN_CONSULTATION' : action === 'end' ? 'COMPLETED' : tab.value
+    if (destination !== tab.value) tab.value = destination
+    else await load()
   } catch (e) {
     actionError.value = e.message
     message.error(e.message)
@@ -271,20 +256,22 @@ function confirmEnd(noPrescription) {
 }
 
 watch(tab, () => {
-  selectedId.value = list.value[0]?.id ?? null
+  orders.value = []
+  selectedId.value = null
+  changePage(1)
 })
 watch(selectedId, (id) => {
-  messages.value = []; actionError.value = ''; showRefuse.value = false
+  actionError.value = ''; showRefuse.value = false
   prescriptions.value = []
   completion.value = null
   completionError.value = ''
   loadPrescriptions()
-  if (id && panel.value === 'chat') loadMessages()
+  chat.open(panel.value === 'chat' ? id : null)
 })
-watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages() })
+watch(panel, value => chat.open(value === 'chat' ? selectedId.value : null))
 
 onMounted(() => {
-  load()
+  load(true)
   ticker = setInterval(() => { now.value = Date.now() }, 1000)
   chatTimer = setInterval(pollChat, 3000)
   prescriptionTimer = setInterval(pollPrescriptions, 4000)
@@ -301,9 +288,6 @@ onUnmounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">接诊工作台</h1>
-        <p class="page-sub">
-          待接诊、问诊中、已完成都在这一屏；点开右侧可以直接聊天、看病情、开处方、结束问诊。
-        </p>
       </div>
       <div class="page-actions">
         <a-button :loading="loading" :disabled="loading" @click="load">
@@ -330,7 +314,7 @@ onUnmounted(() => {
             v-if="error"
             type="error"
             show-icon
-            message="订单加载失败，请稍后重试"
+            message="暂时无法加载订单"
             :description="error"
             class="queue-alert"
           >
@@ -385,6 +369,8 @@ onUnmounted(() => {
                 </a-list-item>
               </template>
             </a-list>
+            <a-pagination v-if="counts[tab] > pageSize" size="small" :current="page"
+              :page-size="pageSize" :total="counts[tab]" :show-size-changer="false" @change="changePage" />
           </a-spin>
         </a-card>
       </a-col>
@@ -550,9 +536,17 @@ onUnmounted(() => {
 
               <a-tab-pane key="chat" tab="聊天">
                 <div class="chat-pane">
+                  <a-alert v-if="chat.pollError.value" type="warning" :message="chat.pollError.value">
+                    <template #action><a-button size="small" @click="chat.poll">重试</a-button></template>
+                  </a-alert>
                   <a-spin :spinning="chatLoading">
-                    <div class="chat-body">
-                      <a-empty v-if="!chatLoading && !messages.length" description="还没有消息，先在下面说一句。" />
+                    <a-alert v-if="chat.error.value || chat.pageError.value" type="error" show-icon
+                      :message="chat.error.value || chat.pageError.value">
+                      <template #action><a-button @click="chat.open(selected.id)">重试</a-button></template>
+                    </a-alert>
+                    <div ref="viewport" class="chat-body">
+                      <a-button v-if="chat.hasMore.value" :loading="chat.loadingMore.value" @click="chat.older">加载更早的消息</a-button>
+                      <a-empty v-if="!chatLoading && !messages.length" description="暂无消息" />
                       <div
                         v-for="msg in messages"
                         :key="String(msg.id)"
@@ -573,21 +567,26 @@ onUnmounted(() => {
                   <div v-if="selected.status === 'IN_CONSULTATION'" class="composer">
                     <a-textarea
                       v-model:value="chatInput"
-                      :rows="2"
+                      :rows="2" :maxlength="1000" show-count
                       placeholder="输入消息，Ctrl+Enter 发送"
                       aria-label="输入问诊消息"
-                      @keyup.ctrl.enter="send"
+                      @keyup.ctrl.enter="chat.send()"
                     />
+                    <a-alert v-if="draft?.error" type="error" show-icon :message="draft.error">
+                      <template #action>
+                        <a-button v-if="draft.failed" size="small" :disabled="selected.status !== 'IN_CONSULTATION' || Boolean(draft?.busy)" @click="chat.retry">重试</a-button>
+                      </template>
+                    </a-alert>
                     <div class="composer-actions">
                       <a-upload
                         :show-upload-list="false"
                         accept="image/png,image/jpeg,image/webp"
-                        :before-upload="onPickImage"
-                        :disabled="uploading"
+                        :before-upload="chat.send"
+                        :disabled="Boolean(draft?.busy)"
                       >
-                        <a-button :loading="uploading" :disabled="uploading">图片</a-button>
+                        <a-button :loading="draft?.busy === 'image'" :disabled="Boolean(draft?.busy)">图片</a-button>
                       </a-upload>
-                      <a-button type="primary" :disabled="!chatInput.trim()" @click="send">发送</a-button>
+                      <a-button type="primary" aria-label="发送" :disabled="Boolean(draft?.busy) || !chatInput.trim()" @click="chat.send()">发送</a-button>
                     </div>
                   </div>
                   <a-typography-text v-else type="secondary">
@@ -783,7 +782,7 @@ onUnmounted(() => {
 .rx-tag-time {
   margin-left: 6px;
   opacity: 0.7;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* 矮屏优先保证聊天与输入框：收起处方标签条、压缩标题区，把高度让给消息区 */
@@ -868,7 +867,7 @@ onUnmounted(() => {
 .queue-order-no {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
@@ -899,7 +898,7 @@ onUnmounted(() => {
 .detail-order-no {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Drawer, LayoutSider } from 'ant-design-vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -22,6 +23,20 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
+const breakpoint = window.matchMedia('(max-width: 991px)')
+const mobile = ref(breakpoint.matches)
+const drawerOpen = ref(false)
+function resize() {
+  mobile.value = breakpoint.matches
+  drawerOpen.value = false
+}
+onMounted(() => breakpoint.addEventListener('change', resize))
+onUnmounted(() => breakpoint.removeEventListener('change', resize))
+watch(() => route.path, () => { drawerOpen.value = false })
+function toggleMenu() {
+  if (mobile.value) drawerOpen.value = !drawerOpen.value
+  else collapsed.value = !collapsed.value
+}
 
 const roleLabel = { PATIENT: '患者', DOCTOR: '医生', PHARMACIST: '药师', ADMIN: '管理员' }
 
@@ -68,7 +83,6 @@ const NAV = {
 const nav = computed(() => NAV[auth.user?.role] || [])
 const home = computed(() => nav.value[0]?.items[0]?.to || '/login')
 const title = computed(() => route.meta.title || roleLabel[auth.user?.role] || '')
-const subtitle = computed(() => route.meta.subtitle || '')
 
 /** 菜单高亮：取匹配最长的路径，兼容 /patient/consultations/1 这类子路径。 */
 const selectedKeys = computed(() => {
@@ -81,7 +95,7 @@ const selectedKeys = computed(() => {
 
 function onMenuClick({ key }) {
   router.push(String(key))
-  if (window.innerWidth < 992) collapsed.value = true
+  drawerOpen.value = false
 }
 
 /**
@@ -100,21 +114,17 @@ async function onUserMenu({ key }) {
 
 <template>
   <a-layout v-if="auth.user" class="shell">
-    <a-layout-sider
-      v-model:collapsed="collapsed"
-      class="sider"
-      theme="dark"
-      collapsible
-      :trigger="null"
-      breakpoint="lg"
-      :collapsed-width="0"
-      :width="228"
+    <component
+      :is="mobile ? Drawer : LayoutSider"
+      v-bind="mobile
+        ? { open: drawerOpen, role: 'dialog', 'aria-label': '导航菜单', 'aria-modal': true, placement: 'left', title: '导航菜单', width: 228, bodyStyle: { padding: 0, background: '#001529' } }
+        : { collapsed, class: 'sider', theme: 'dark', collapsible: true, trigger: null, collapsedWidth: 0, width: 228 }"
+      @close="drawerOpen = false"
     >
       <div class="brand" @click="router.push(home)">
         <span class="brand-logo">医</span>
-        <div v-show="!collapsed" class="brand-text">
+        <div v-show="mobile || !collapsed" class="brand-text">
           <strong>云诊方</strong>
-          <small>MEDICINE PLATFORM</small>
         </div>
       </div>
 
@@ -133,24 +143,19 @@ async function onUserMenu({ key }) {
         </a-menu-item-group>
       </a-menu>
 
-      <div v-show="!collapsed" class="sider-foot">
-        <a-badge status="processing" />
-        <span>服务正常</span>
-      </div>
-    </a-layout-sider>
+    </component>
 
     <a-layout>
       <a-layout-header class="header">
         <div class="header-left">
-          <a-button type="text" aria-label="展开或收起菜单" @click="collapsed = !collapsed">
+          <a-button type="text" aria-label="展开或收起菜单" :aria-expanded="mobile ? drawerOpen : !collapsed" @click="toggleMenu">
             <template #icon>
-              <MenuUnfoldOutlined v-if="collapsed" />
+              <MenuUnfoldOutlined v-if="mobile || collapsed" />
               <MenuFoldOutlined v-else />
             </template>
           </a-button>
           <div class="header-title">
             <b>{{ title }}</b>
-            <span v-if="subtitle">{{ subtitle }}</span>
           </div>
         </div>
 
@@ -230,24 +235,11 @@ async function onUserMenu({ key }) {
   line-height: 1.2;
 }
 
-.brand-text small {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
 
 .menu {
   border-inline-end: 0;
 }
 
-.sider-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 24px;
-  color: rgba(255, 255, 255, 0.65);
-  font-size: 12px;
-}
 
 .header {
   position: sticky;
@@ -281,14 +273,6 @@ async function onUserMenu({ key }) {
   line-height: 1.4;
 }
 
-.header-title span {
-  overflow: hidden;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .account {
   display: flex;
@@ -312,7 +296,7 @@ async function onUserMenu({ key }) {
 
 .account-chevron {
   color: rgba(0, 0, 0, 0.35);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .avatar {
@@ -331,7 +315,7 @@ async function onUserMenu({ key }) {
 
 .account-name small {
   color: rgba(0, 0, 0, 0.45);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .content {

@@ -122,6 +122,8 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
 | 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊；存在待提交、待审核或已驳回处方时拒绝。没有未决处方时，未过期的待核销或已核销处方与 `noPrescription=true` 必须二选一 | 40001、40901/2 |
 | 6.8a | `GET /consultation-orders/{id}/prescription-completion-status` | 指定 DOCTOR | 返回一张可用处方 `usablePrescription`（可为 `null`）和整单未决处方 `blockingPrescriptions`，摘要含 `id`、`status`、`rejectReason`、`dispensedAt` | 40301 |
+| 6.10a | `GET /consultation-orders/refunds?status=&keyword=&page=&size=` | ADMIN | 已取消订单分页，按退款状态及订单号、患者、医生、取消原因检索 | 40301 |
+| 6.10b | `GET /consultation-orders/refunds/summary` | ADMIN | 全部已取消订单的 pending、refunded、none 笔数及 pendingAmount 金额 | 40301 |
 | 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
 
 创建请求：
@@ -137,6 +139,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
 | `GET /consultation-orders/{id}/messages?page=&size=` | 订单双方 | 分页获取消息，按 sentAt、id 升序；结束后仍可读 |
+| `GET /consultation-orders/{id}/messages/window?cursor=&forward=&size=` | 订单双方 | 返回按发送时间、ID 升序的消息数组，每次最多 100 条。默认取最新一批；传入消息 ID 时取该条之前的消息，forward=true 时取之后的消息，均不含游标本身。 |
 | `POST /consultation-orders/{id}/messages` | 订单双方 | 仅问诊中发送文字/图片消息；病情描述通过订单详情查看；文字含手机号/微信号/QQ/外链返回 40002 |
 | `POST /consultation-orders/{id}/messages/images` | 订单双方 | multipart 上传 jpg/png/webp，最大 5 MB；返回 `{"imagePath":"<uuid>.png"}` |
 | `GET /consultation-orders/{id}/messages/images/{fileName}` | 订单双方 | 鉴权读取图片；非参与者 403 |
@@ -155,7 +158,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
 | 8.7 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T6/T7 作废，理由 2～255 字 |
 | 8.8 | `POST /prescriptions/{id}/dispense` | PHARMACIST | PENDING_DISPENSING 且未过期 | T8 核销；已核销重复提交返回首次结果（幂等），可带 `voucherNo` 记入审计 |
-| 8.9 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本 |
+| 8.9 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本。药师查看详情时额外返回患者手机号后四位 `patientPhoneSuffix` |
 | 8.10 | `GET /prescriptions/{id}/timeline` | 相关四角色 | - | 按时间展示流转记录 |
 | 8.11 | `GET /prescriptions/{id}/risks` | 相关四角色 | - | 机器预审风险项（规则码、级别、依据） |
 | 8.12 | `GET /pharmacy/prescriptions?status=&page=&size=` | PHARMACIST/ADMIN | - | 待审/待核销队列；药师限三个工作状态，管理员可查任意状态 |

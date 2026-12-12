@@ -213,7 +213,6 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">统计与审计</h1>
-        <p class="page-sub">查看业务指标和操作日志，可按日期、操作类型和角色筛选。</p>
       </div>
       <div class="page-actions">
         <a-button :loading="busy" @click="load(page)">刷新</a-button>

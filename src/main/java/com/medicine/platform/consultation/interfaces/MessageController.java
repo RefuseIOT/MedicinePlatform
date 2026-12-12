@@ -1,5 +1,6 @@
 package com.medicine.platform.consultation.interfaces;
 
+import java.util.List;
 import java.util.Map;
 
 import com.medicine.platform.common.api.ApiResponse;
@@ -60,6 +61,18 @@ public class MessageController {
         return ApiResponse.ok(PageResponse.of(
                 result.items().stream().map(MessageVO::from).toList(),
                 result.page(), result.size(), result.total()));
+    }
+
+    /** Without a cursor return the latest window. All responses are chronological. */
+    @GetMapping("/window")
+    public ApiResponse<List<MessageVO>> window(@PathVariable Long orderId,
+            @RequestParam(required = false) Long cursor,
+            @RequestParam(defaultValue = "false") boolean forward,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal CurrentUser currentUser) {
+        var rows = messageAppService.window(currentUser, orderId, cursor, forward,
+                Math.min(Math.max(size, 1), MAX_SIZE));
+        return ApiResponse.ok(rows.stream().map(MessageVO::from).toList());
     }
 
     /**

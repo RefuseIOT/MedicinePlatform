@@ -194,7 +194,7 @@ async function createUser() {
       consultationFee: isDoctor ? createModel.consultationFee : null,
     }
     await adminApi.createUser(body)
-    message.success('账号创建成功')
+    message.success('账号已创建')
     createOpen.value = false
     await load(1)
   } catch (e) {
@@ -273,12 +273,12 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">账号管理</h1>
-        <p class="page-sub">医生、药师和管理员账号只能由管理员创建。</p>
       </div>
       <div class="page-actions">
         <a-button type="primary" @click="openCreate">＋ 新增人员账号</a-button>
       </div>
     </div>
+
 
     <a-row :gutter="[16, 16]">
       <a-col :xs="24" :sm="8">

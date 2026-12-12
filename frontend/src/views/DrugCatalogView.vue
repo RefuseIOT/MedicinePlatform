@@ -292,7 +292,6 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1 class="page-title">药品目录</h1>
-        <p class="page-sub">维护药品名称、规格、价格与启停状态。</p>
       </div>
       <div class="page-actions">
         <a-button v-if="canMaintain" type="primary" @click="openCreate">

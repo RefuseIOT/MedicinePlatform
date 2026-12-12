@@ -8,15 +8,17 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.consultation.application.ConsultationOrderAppService;
 import com.medicine.platform.consultation.application.ConsultationOrderQueryService;
 import com.medicine.platform.consultation.application.PrescriptionCompletionStatus;
+import com.medicine.platform.consultation.application.RefundSummary;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
+import com.medicine.platform.consultation.domain.RefundStatus;
 import com.medicine.platform.consultation.interfaces.dto.AcceptOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.CancelOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.ConsultationOrderVO;
 import com.medicine.platform.consultation.interfaces.dto.CreateConsultationOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.EndOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.PayOrderRequest;
-import com.medicine.platform.consultation.interfaces.dto.RejectOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.RefundOrderRequest;
+import com.medicine.platform.consultation.interfaces.dto.RejectOrderRequest;
 
 import jakarta.validation.Valid;
 
@@ -159,5 +161,20 @@ public class ConsultationOrderController {
         ConsultationOrder order = consultationOrderAppService.refundOrder(
                 currentUser, id, request.version());
         return ApiResponse.ok(ConsultationOrderVO.from(order));
+    }
+
+    @GetMapping("/refunds")
+    public ApiResponse<PageResponse<ConsultationOrderVO>> refunds(@AuthenticationPrincipal CurrentUser user,
+            @RequestParam(defaultValue = "PENDING") RefundStatus status,
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
+        var result = consultationOrderQueryService.refunds(user, status, keyword, page, size);
+        return ApiResponse.ok(PageResponse.of(result.items().stream().map(ConsultationOrderVO::from).toList(),
+                result.page(), result.size(), result.total()));
+    }
+
+    @GetMapping("/refunds/summary")
+    public ApiResponse<RefundSummary> refundSummary(@AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(consultationOrderQueryService.refundSummary(user));
     }
 }

@@ -40,7 +40,7 @@ async function load() {
   }
   try {
     const [detailResult, reviewResult] = await Promise.allSettled([
-      withTimeout(catalogApi.doctorDetail(doctorId), '加载医生详情超时，请稍后重试'),
+      withTimeout(catalogApi.doctorDetail(doctorId), '医生详情加载超时，请重试'),
       withTimeout(reviewApi.byDoctor(doctorId, { page: 1, size: reviewSize }), '加载评价超时'),
     ])
     if (detailResult.status === 'rejected') throw detailResult.reason
@@ -56,7 +56,7 @@ async function load() {
     }
   } catch (e) {
     error.value = e.status === 404
-      ? '医生不存在或已停用，请返回医生列表重新选择'
+      ? '该医生暂不可用，请返回目录选择其他医生'
       : e.message
   } finally {
     loading.value = false
@@ -81,7 +81,7 @@ async function loadMoreReviews() {
 
 function consult() {
   if (!doctor.value?.online) return
-  router.push({ name: 'patient-orders', query: { doctorId: doctorId } })
+  router.push({ name: 'patient-doctors', query: { doctorId } })
 }
 
 function shortDate(value) {
@@ -98,9 +98,7 @@ onMounted(load)
         <a-button type="link" class="back-link" @click="router.push({ name: 'patient-doctors' })">
           ← 返回医生列表
         </a-button>
-        <a-tag color="blue">医生详情</a-tag>
-        <h1 class="page-title">选择合适的医生</h1>
-        <p class="page-sub">查看医生擅长、简介、评分与患者评价，再决定是否发起问诊。</p>
+        <h1 class="page-title">医生详情</h1>
       </a-space>
     </div>
 
