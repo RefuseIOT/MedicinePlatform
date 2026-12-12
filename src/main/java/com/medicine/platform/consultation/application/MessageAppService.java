@@ -1,6 +1,7 @@
 package com.medicine.platform.consultation.application;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import com.medicine.platform.common.api.ErrorCode;
@@ -57,6 +58,12 @@ public class MessageAppService {
                                                           int page, int size) {
         findParticipantOrder(currentUser, orderId);
         return messageQueryPort.listMessages(orderId, page, size);
+    }
+
+    public List<ConsultationMessage> window(CurrentUser user, Long orderId, Long cursor,
+                                            boolean forward, int size) {
+        requireParticipant(user, orderId);
+        return messageQueryPort.window(orderId, cursor, forward, size);
     }
 
     /**

@@ -137,6 +137,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
 | `GET /consultation-orders/{id}/messages?page=&size=` | 订单双方 | 分页获取消息，按 sentAt、id 升序；结束后仍可读 |
+| `GET /consultation-orders/{id}/messages/window?cursor=&forward=&size=` | 订单双方 | 返回按发送时间、ID 升序的消息数组，每次最多 100 条。默认取最新一批；传入消息 ID 时取该条之前的消息，forward=true 时取之后的消息，均不含游标本身。 |
 | `POST /consultation-orders/{id}/messages` | 订单双方 | 仅问诊中发送文字/图片消息；病情描述通过订单详情查看；文字含手机号/微信号/QQ/外链返回 40002 |
 | `POST /consultation-orders/{id}/messages/images` | 订单双方 | multipart 上传 jpg/png/webp，最大 5 MB；返回 `{"imagePath":"<uuid>.png"}` |
 | `GET /consultation-orders/{id}/messages/images/{fileName}` | 订单双方 | 鉴权读取图片；非参与者 403 |

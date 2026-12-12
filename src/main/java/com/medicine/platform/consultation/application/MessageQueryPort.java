@@ -1,5 +1,7 @@
 package com.medicine.platform.consultation.application;
 
+import java.util.List;
+
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.consultation.domain.ConsultationMessage;
 
@@ -12,4 +14,6 @@ public interface MessageQueryPort {
      * 按订单分页查询消息，sent_at、id 升序。
      */
     PageResponse<ConsultationMessage> listMessages(Long orderId, int page, int size);
+
+    List<ConsultationMessage> window(Long orderId, Long cursor, boolean forward, int size);
 }

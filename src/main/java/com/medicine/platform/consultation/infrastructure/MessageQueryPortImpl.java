@@ -1,5 +1,7 @@
 package com.medicine.platform.consultation.infrastructure;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.medicine.platform.common.api.PageResponse;
@@ -26,5 +28,14 @@ public class MessageQueryPortImpl implements MessageQueryPort {
         int offset = (page - 1) * size;
         List<ConsultationMessage> items = messageMapper.listByOrderId(orderId, offset, size);
         return PageResponse.of(items, page, size, (int) total);
+    }
+
+    @Override
+    public List<ConsultationMessage> window(Long orderId, Long cursor, boolean forward, int size) {
+        var rows = new ArrayList<>(messageMapper.window(orderId, cursor, forward, size));
+        if (!forward) {
+            Collections.reverse(rows);
+        }
+        return rows;
     }
 }
