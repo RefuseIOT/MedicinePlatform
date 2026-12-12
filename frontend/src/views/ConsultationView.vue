@@ -14,6 +14,10 @@ const selectedId = ref(String(route.params.orderId || ''))
 const chat = useConversation(messageApi)
 const { viewport, messages: sortedMessages, loading, loadingMore, hasMore, pageError, draft, text } = chat
 const loadingOrders = ref(true)
+const orderPage = ref(1)
+const orderTotal = ref(0)
+const loadingNext = ref(false)
+const listError = ref('')
 const error = ref('')
 let selectionVersion = 0
 let refreshingStatus = null
@@ -68,8 +72,13 @@ async function loadOrders() {
   loadingOrders.value = true
   error.value = ''
   try {
-    const data = await orderApi.listMine({ page: 1, size: 100 })
+    const data = await orderApi.listMine({ page: 1, size: 20 })
+    orderPage.value = 1
+    orderTotal.value = Number(data.total)
     orders.value = data?.items || []
+    if (selectedId.value && !orders.value.some(row => String(row.id) === selectedId.value)) {
+      orders.value.unshift(await orderApi.detail(selectedId.value))
+    }
     if (!selectedId.value) {
       selectedId.value = String(
         orders.value.find((item) => item.status === 'IN_CONSULTATION')?.id || '',
@@ -77,9 +86,28 @@ async function loadOrders() {
     }
     if (selectedId.value) await choose(selectedId.value)
   } catch (e) {
+    orders.value = []
     error.value = e.message
   } finally {
     loadingOrders.value = false
+  }
+}
+
+async function moreOrders() {
+  if (loadingNext.value) return
+  loadingNext.value = true
+  listError.value = ''
+  try {
+    const data = await orderApi.listMine({ page: orderPage.value + 1, size: 20 })
+    const all = new Map(orders.value.map(row => [String(row.id), row]))
+    for (const row of data.items) all.set(String(row.id), row)
+    orders.value = [...all.values()]
+    orderPage.value = data.page
+    orderTotal.value = Number(data.total)
+  } catch (e) {
+    listError.value = e.message
+  } finally {
+    loadingNext.value = false
   }
 }
 
@@ -161,7 +189,7 @@ onUnmounted(() => {
       <a-col :xs="24" :lg="7" :xl="6">
         <a-card title="问诊订单" :bordered="false">
           <template #extra>
-            <a-tag>{{ orders.length }} 个</a-tag>
+            <a-tag>{{ orderTotal }} 个</a-tag>
           </template>
           <a-list :data-source="orders" :split="true" class="order-list">
             <template #renderItem="{ item }">
@@ -183,6 +211,10 @@ onUnmounted(() => {
               </a-list-item>
             </template>
           </a-list>
+          <a-alert v-if="listError" type="error" :message="listError" />
+          <a-button v-if="orderPage * 20 < orderTotal" block :loading="loadingNext" @click="moreOrders">
+            {{ listError ? '重试' : '更多问诊' }}
+          </a-button>
         </a-card>
       </a-col>
 
