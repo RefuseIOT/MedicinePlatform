@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import { catalogApi, reviewApi } from '@/services/api'
 
 const route = useRoute()
@@ -94,12 +95,11 @@ onMounted(load)
 <template>
   <div class="page doctor-detail-page">
     <div class="page-head">
-      <a-space direction="vertical" :size="4" align="start">
-        <a-button type="link" class="back-link" @click="router.push({ name: 'patient-doctors' })">
-          ← 返回医生列表
-        </a-button>
-        <h1 class="page-title">医生详情</h1>
-      </a-space>
+      <h1 class="page-title">医生详情</h1>
+      <a-button @click="router.push({ name: 'patient-doctors' })">
+        <template #icon><ArrowLeftOutlined /></template>
+        返回医生列表
+      </a-button>
     </div>
 
     <a-spin v-if="loading" tip="正在加载医生信息…">
@@ -249,10 +249,6 @@ onMounted(load)
 </template>
 
 <style scoped>
-.back-link {
-  padding: 0;
-}
-
 .detail-loading {
   height: 220px;
 }

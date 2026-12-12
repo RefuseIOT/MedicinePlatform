@@ -6,6 +6,7 @@ import {
   ArrowUpOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons-vue'
@@ -45,7 +46,12 @@ const statusOptions = [
 ]
 const showCancel = ref(false)
 const cancelReason = ref('')
-const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.status))
+
+function canEdit(status) {
+  return ['DRAFT', 'REJECTED'].includes(status)
+}
+
+const editable = computed(() => !form.id || canEdit(form.status))
 
 /* ----------------------------- 处方列表（按患者姓名查找） ----------------------------- */
 
@@ -649,8 +655,11 @@ onMounted(async () => {
               :disabled="busy"
               @click="openPrescription(record.id)"
             >
-              <template #icon><EditOutlined /></template>
-              {{ ['DRAFT', 'REJECTED'].includes(record.status) ? '继续编辑' : '查看' }}
+              <template #icon>
+                <EditOutlined v-if="canEdit(record.status)" />
+                <EyeOutlined v-else />
+              </template>
+              {{ canEdit(record.status) ? '继续编辑' : '查看' }}
             </a-button>
           </template>
         </template>

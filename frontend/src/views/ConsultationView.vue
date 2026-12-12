@@ -14,6 +14,7 @@ const selectedId = ref(String(route.params.orderId || ''))
 const chat = useConversation(messageApi)
 const { viewport, messages: sortedMessages, loading, loadingMore, hasMore, pageError, draft, text } = chat
 const loadingOrders = ref(true)
+const showOrders = ref(false)
 const orderPage = ref(1)
 const orderTotal = ref(0)
 const loadingNext = ref(false)
@@ -112,6 +113,7 @@ async function moreOrders() {
 }
 
 async function choose(id) {
+  showOrders.value = false
   const version = ++selectionVersion
   selectedId.value = String(id)
   const pending = chat.open(id)
@@ -150,12 +152,6 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <a-space direction="vertical" :size="4" align="start">
-        <h1 class="page-title">图文在线问诊</h1>
-      </a-space>
-    </div>
-
     <a-card v-if="loadingOrders" :bordered="false">
       <a-typography-text type="secondary">正在加载问诊订单…</a-typography-text>
       <a-skeleton active :paragraph="{ rows: 8 }" class="loading-skeleton" />
@@ -180,16 +176,23 @@ onUnmounted(() => {
       </a-empty>
     </a-card>
 
-    <a-row v-else :gutter="[16, 16]">
-      <a-col :xs="24" :lg="7" :xl="6">
+    <div v-else class="workspace" :class="{ 'show-orders': showOrders || !selected }">
+      <div class="orders-pane">
         <a-card title="问诊订单" :bordered="false">
           <template #extra>
-            <a-tag>{{ orderTotal }} 个</a-tag>
+            <a-button v-if="selected" class="mobile-switch" size="small" @click="showOrders = false">返回会话</a-button>
+            <span class="order-count">{{ orderTotal }} 个</span>
           </template>
           <a-list :data-source="orders" :split="true" class="order-list">
             <template #renderItem="{ item }">
               <a-list-item>
-                <a-button type="text" block class="order-link" @click="choose(item.id)">
+                <a-button
+                  type="text"
+                  block
+                  class="order-link"
+                  :aria-current="String(item.id) === selectedId ? 'true' : undefined"
+                  @click="choose(item.id)"
+                >
                   <span class="order-body">
                     <span class="order-line">
                       <a-typography-text strong>{{ counterpartOf(item) }}</a-typography-text>
@@ -198,9 +201,6 @@ onUnmounted(() => {
                     <span class="order-no-small mono">{{ item.orderNo }}</span>
                     <span class="order-desc">{{ item.illnessDescription || '暂无病情描述' }}</span>
                     <span class="order-time muted mono">{{ shortTime(item.createdAt) }}</span>
-                    <span v-if="String(item.id) === selectedId" class="order-current">
-                      <a-tag color="blue">当前会话</a-tag>
-                    </span>
                   </span>
                 </a-button>
               </a-list-item>
@@ -211,33 +211,23 @@ onUnmounted(() => {
             {{ listError ? '重试' : '更多问诊' }}
           </a-button>
         </a-card>
-      </a-col>
+      </div>
 
-      <a-col :xs="24" :lg="17" :xl="18">
+      <div class="chat-pane">
         <a-card v-if="selected" :bordered="false" class="chat-card">
           <template #title>
             <div class="chat-title">
               <span class="chat-counterpart">{{ counterpartLabel }}</span>
               <small class="mono order-no-small">订单 {{ selected.orderNo }}</small>
-              <a-typography-text type="secondary">
-                {{ auth.user.name }} · {{ selected.patientName || '患者' }} / {{ selected.doctorName || '医生' }}
-              </a-typography-text>
             </div>
           </template>
           <template #extra>
-            <a-tag :color="canSend ? 'green' : 'default'">{{ statusLabel(selected.status) }}</a-tag>
+            <a-tag :color="statusColor(selected.status)">{{ statusLabel(selected.status) }}</a-tag>
+            <a-button class="mobile-switch" size="small" @click="showOrders = true">切换问诊</a-button>
           </template>
 
           <div class="chat-inner">
-            <a-descriptions size="small" :column="1" class="case-summary">
-              <a-descriptions-item label="病情描述">
-                {{ selected.illnessDescription || '暂无病情描述' }}
-              </a-descriptions-item>
-              <a-descriptions-item label="订单信息">
-                患者 {{ selected.patientName || `ID ${selected.patientId}` }} ·
-                医生 {{ selected.doctorName || `ID ${selected.doctorId}` }}
-              </a-descriptions-item>
-            </a-descriptions>
+            <div class="case-summary">病情描述：{{ selected.illnessDescription || '暂无病情描述' }}</div>
 
             <a-alert v-if="chat.error.value" type="error" show-icon :message="chat.error.value">
               <template #action>
@@ -292,11 +282,10 @@ onUnmounted(() => {
             <a-alert v-if="chat.pollError.value" type="warning" :message="chat.pollError.value">
               <template #action><a-button size="small" @click="chat.poll">重试</a-button></template>
             </a-alert>
-            <div class="composer">
+            <div v-if="canSend" class="composer">
               <a-textarea
                 v-model:value="text"
                 aria-label="输入文字消息"
-                :disabled="!canSend"
                 :maxlength="1000"
                 :auto-size="{ minRows: 2, maxRows: 5 }"
                 placeholder="输入文字消息（1–1000 字）"
@@ -307,39 +296,39 @@ onUnmounted(() => {
                   :show-upload-list="false"
                   accept="image/png,image/jpeg,image/webp"
                   :before-upload="chat.send"
-                  :disabled="!canSend || Boolean(draft?.busy)"
+                  :disabled="Boolean(draft?.busy)"
                 >
-                  <a-button :disabled="!canSend || Boolean(draft?.busy)" :loading="draft?.busy === 'image'">
+                  <a-button :disabled="Boolean(draft?.busy)" :loading="draft?.busy === 'image'">
                     {{ draft?.busy === 'image' ? '上传中…' : '发送图片' }}
                   </a-button>
                 </a-upload>
                 <a-button
                   type="primary"
                   aria-label="发送"
-                  :disabled="!canSend || Boolean(draft?.busy) || !text.trim()"
+                  :disabled="Boolean(draft?.busy) || !text.trim()"
                   :loading="draft?.busy === 'text'"
                   @click="chat.send()"
                 >
                   {{ draft?.busy === 'text' ? '发送中…' : '发送' }}
                 </a-button>
               </div>
-              <a-typography-text v-if="!canSend" type="secondary">
-                {{ ['COMPLETED', 'CANCELLED'].includes(selected.status) ? '本次问诊已结束，可查看历史消息。' : '医生接诊后即可发送消息。' }}
-              </a-typography-text>
               <a-alert v-if="draft?.error" type="error" show-icon :message="draft.error">
                 <template #action>
-                  <a-button v-if="draft.failed" size="small" :disabled="!canSend || Boolean(draft?.busy)" @click="chat.retry">重试</a-button>
+                  <a-button v-if="draft.failed" size="small" :disabled="Boolean(draft?.busy)" @click="chat.retry">重试</a-button>
                 </template>
               </a-alert>
             </div>
+            <a-typography-text v-else type="secondary">
+              {{ ['COMPLETED', 'CANCELLED'].includes(selected.status) ? '本次问诊已结束，可查看历史消息。' : '医生接诊后即可发送消息。' }}
+            </a-typography-text>
           </div>
         </a-card>
 
         <a-card v-else :bordered="false">
           <a-empty description="请选择左侧的问诊" />
         </a-card>
-      </a-col>
-    </a-row>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -348,9 +337,70 @@ onUnmounted(() => {
   margin-top: 12px;
 }
 
+/* 顶栏 64px，内容区上下各 24px */
+.workspace {
+  display: grid;
+  grid-template-columns: clamp(260px, 24%, 340px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  height: max(520px, calc(100dvh - 112px));
+}
+
+.workspace :deep(.ant-card),
+.workspace :deep(.ant-card-body),
+.chat-inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workspace :deep(.ant-card) {
+  height: 100%;
+}
+
+.workspace :deep(.ant-card-head) {
+  padding: 8px 16px;
+}
+
+.workspace :deep(.ant-card-body) {
+  padding: 12px 16px;
+}
+
+.orders-pane :deep(.ant-card-body) {
+  padding: 8px;
+}
+
+.workspace :deep(.ant-card-body),
+.chat-inner,
+.order-list,
+.chat-body,
+.chat-loading {
+  flex: 1;
+  min-height: 0;
+}
+
 .order-list {
-  max-height: calc(100vh - 320px);
   overflow-y: auto;
+}
+
+.order-list :deep(.ant-list-item) {
+  padding: 4px 0;
+}
+
+.order-link[aria-current] {
+  background: var(--surface-muted);
+  border-color: var(--brand);
+}
+
+.order-line :deep(.ant-tag) {
+  margin: 0;
+}
+
+.order-line :deep(.ant-typography),
+.chat-counterpart {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .order-link {
@@ -378,7 +428,8 @@ onUnmounted(() => {
   margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
-  opacity: 0.75;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .chat-counterpart {
@@ -400,36 +451,44 @@ onUnmounted(() => {
   margin-top: 2px;
 }
 
-.order-current {
-  display: block;
-  margin-top: 4px;
-}
-
 .chat-title {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.order-id-small {
-  color: var(--muted);
-  font-size: 12px;
-  opacity: 0.75;
-}
-
 .chat-inner {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
 }
 
 .case-summary {
-  margin-bottom: 0;
+  max-height: 15%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-body {
+  height: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.chat-body :deep(.ant-empty) {
+  margin: auto;
+}
+
+.chat-message:not(.mine) .chat-bubble {
+  background: var(--surface);
+}
+
+.chat-message :deep(.chat-image) {
+  max-width: min(100%, 260px);
 }
 
 .chat-loading {
   display: grid;
-  min-height: 320px;
   place-items: center;
 }
 
@@ -457,5 +516,30 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.mobile-switch {
+  display: none;
+}
+
+@media (max-width: 991px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace:not(.show-orders) .orders-pane,
+  .workspace.show-orders .chat-pane,
+  .mobile-switch + .order-count {
+    display: none;
+  }
+
+  .mobile-switch {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .chat-message {
+    max-width: 90%;
+  }
 }
 </style>
