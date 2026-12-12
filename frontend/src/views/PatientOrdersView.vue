@@ -17,11 +17,7 @@ const page = ref(Number(route.query.page) || 1)
 const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
 const total = ref(0)
 const size = 10
-const creating = ref(Boolean(route.query.doctorId))
-const form = reactive({ doctorId: String(route.query.doctorId || ''), illnessDescription: '' })
-const formRef = ref()
 const submitting = ref(false)
-const formError = ref('')
 const actionError = ref('')
 const notice = ref('')
 const selected = ref(null)
@@ -86,21 +82,6 @@ const columns = [
   { title: '时间', key: 'createdAt', width: 150 },
   { title: '操作', key: 'actions', width: 320, align: 'right' },
 ]
-const rules = {
-  doctorId: [{ required: true, message: '请选择医生后再发起问诊', trigger: 'blur' }],
-  illnessDescription: [
-    { required: true, whitespace: true, message: '请填写病情描述', trigger: 'blur' },
-    {
-      validator: (_rule, value) => {
-        const length = String(value || '').trim().length
-        return length >= 10 && length <= 500
-          ? Promise.resolve()
-          : Promise.reject(new Error('病情描述需要 10–500 字'))
-      },
-      trigger: 'blur',
-    },
-  ],
-}
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 const paginationConfig = computed(() => ({
   current: page.value,
@@ -190,29 +171,6 @@ function syncQuery() {
   if (page.value > 1) query.page = String(page.value)
   else delete query.page
   router.replace({ query })
-}
-
-async function createOrder() {
-  formError.value = ''
-  if (!form.doctorId) return (formError.value = '请选择医生后再发起问诊')
-  const text = form.illnessDescription.trim()
-  if (text.length < 10 || text.length > 500) return (formError.value = '病情描述需要 10–500 字')
-  submitting.value = true
-  try {
-    const result = await orderApi.create({ doctorId: form.doctorId, illnessDescription: text })
-    creating.value = false
-    form.illnessDescription = ''
-    formRef.value?.clearValidate()
-    selected.value = result
-    detailOpen.value = true
-    notice.value = '订单已创建，请在右侧完成支付'
-    message.success('订单已创建，请完成支付')
-    await load()
-  } catch (e) {
-    formError.value = e.message
-  } finally {
-    submitting.value = false
-  }
 }
 
 async function pay(order) {
@@ -397,44 +355,9 @@ onMounted(load)
         <p class="page-sub">从下单、支付、接诊到完成，一条时间线看全；问诊结束后可以查看并保存电子处方。</p>
       </a-space>
       <div class="page-actions">
-        <a-button @click="router.push({ name: 'patient-doctors' })">去找医生</a-button>
-        <a-button type="primary" @click="creating = !creating">
-          {{ creating ? '收起' : '发起问诊' }}
-        </a-button>
+        <a-button type="primary" @click="router.push({ name: 'patient-doctors' })">发起问诊</a-button>
       </div>
     </div>
-
-    <a-card v-if="creating" title="填写问诊信息" :bordered="false">
-      <template #extra>
-        <a-typography-text type="secondary">问诊费由后端按医生档案读取</a-typography-text>
-      </template>
-      <a-form ref="formRef" :model="form" :rules="rules" layout="vertical" @finish="createOrder">
-        <a-row :gutter="16">
-          <a-col :xs="24" :md="8">
-            <a-form-item label="医生 ID" name="doctorId">
-              <a-input
-                v-model:value="form.doctorId"
-                placeholder="从医生目录选择后自动带过来"
-                allow-clear
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :md="16">
-            <a-form-item label="病情描述（10–500 字）" name="illnessDescription">
-              <a-textarea
-                v-model:value="form.illnessDescription"
-                :rows="3"
-                :maxlength="500"
-                show-count
-                placeholder="主要症状、持续时间、既往用药"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-        <a-alert v-if="formError" type="error" show-icon :message="formError" class="form-alert" />
-        <a-button type="primary" html-type="submit" :loading="submitting">创建待支付订单</a-button>
-      </a-form>
-    </a-card>
 
     <div class="toolbar">
       <a-radio-group
