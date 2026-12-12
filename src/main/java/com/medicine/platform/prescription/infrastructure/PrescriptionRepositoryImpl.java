@@ -82,6 +82,21 @@ public class PrescriptionRepositoryImpl implements PrescriptionRepository {
     }
 
     @Override
+    public List<Prescription> findByDoctorId(Long doctorId, PrescriptionStatus status,
+                                             String patientName, Long orderId, int limit, int offset) {
+        return prescriptionMapper.findByDoctorId(doctorId, status, patientName, orderId, limit, offset)
+                .stream()
+                .map(this::assemble)
+                .toList();
+    }
+
+    @Override
+    public long countByDoctorId(Long doctorId, PrescriptionStatus status, String patientName,
+                                Long orderId) {
+        return prescriptionMapper.countByDoctorId(doctorId, status, patientName, orderId);
+    }
+
+    @Override
     public List<Prescription> findExpired(LocalDateTime before, int limit) {
         return prescriptionMapper.findExpired(before, limit).stream()
                 .map(this::assemble)
@@ -90,9 +105,12 @@ public class PrescriptionRepositoryImpl implements PrescriptionRepository {
 
     private Prescription assemble(Prescription row) {
         List<PrescriptionItem> items = prescriptionMapper.findItemsByPrescriptionId(row.getId());
-        return Prescription.reconstitute(row.getId(), row.getPrescriptionNo(), row.getOrderId(),
-                row.getDoctorId(), row.getPatientId(), row.getDiagnosis(), row.getStatus(),
-                row.getRejectReason(), row.getCancelReason(), row.getSubmittedAt(), row.getValidUntil(),
-                row.getDispensedAt(), row.getVersion(), row.getCreatedAt(), row.getUpdatedAt(), items);
+        Prescription prescription = Prescription.reconstitute(row.getId(), row.getPrescriptionNo(),
+                row.getOrderId(), row.getDoctorId(), row.getPatientId(), row.getDiagnosis(),
+                row.getStatus(), row.getRejectReason(), row.getCancelReason(), row.getSubmittedAt(),
+                row.getValidUntil(), row.getDispensedAt(), row.getVersion(), row.getCreatedAt(),
+                row.getUpdatedAt(), items);
+        prescription.attachDisplayNames(row.getPatientName(), row.getDoctorName());
+        return prescription;
     }
 }

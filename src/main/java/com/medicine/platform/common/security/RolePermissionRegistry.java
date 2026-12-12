@@ -33,7 +33,9 @@ public final class RolePermissionRegistry {
                 Permission.ORDER_READ_OWN,
                 Permission.MESSAGE_SEND_ORDER,
                 Permission.MESSAGE_READ_ORDER,
-                Permission.PRESCRIPTION_READ_OWN));
+                Permission.PRESCRIPTION_READ_OWN,
+                Permission.REVIEW_CREATE_OWN,
+                Permission.REVIEW_READ_OWN));
         grants.put(Role.DOCTOR, EnumSet.of(
                 Permission.AUTH_LOGIN,
                 Permission.AUTH_ME,
@@ -50,7 +52,8 @@ public final class RolePermissionRegistry {
                 Permission.PRESCRIPTION_SUBMIT_OWN,
                 Permission.PRESCRIPTION_WITHDRAW_OWN,
                 Permission.PRESCRIPTION_CANCEL_OWN,
-                Permission.PRESCRIPTION_READ_OWN));
+                Permission.PRESCRIPTION_READ_OWN,
+                Permission.REVIEW_READ_ASSIGNED));
 
         grants.put(Role.PHARMACIST, EnumSet.of(
                 Permission.AUTH_LOGIN,
@@ -73,6 +76,8 @@ public final class RolePermissionRegistry {
                 Permission.ORDER_READ_ALL,
                 Permission.ORDER_REFUND_ALL,
                 Permission.PRESCRIPTION_READ_ALL,
+                Permission.REVIEW_READ_ALL,
+                Permission.REVIEW_MODERATE_ALL,
                 Permission.STATS_READ_ALL,
                 Permission.AUDIT_READ_ALL));
 

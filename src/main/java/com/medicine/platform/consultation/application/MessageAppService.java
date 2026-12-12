@@ -65,10 +65,7 @@ public class MessageAppService {
     @Transactional
     public ConsultationMessage sendMessage(CurrentUser currentUser, Long orderId,
                                            MessageType messageType, String content, String imagePath) {
-        ConsultationOrder order = findParticipantOrder(currentUser, orderId);
-        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
-            throw new BizException(ErrorCode.CONFLICT.getCode(), "订单不在问诊中，不能发送消息");
-        }
+        requireInConsultation(findParticipantOrder(currentUser, orderId, true));
         String value = messageType == MessageType.TEXT ? content : imagePath;
         if (messageType == MessageType.TEXT && content != null
                 && PRIVATE_CONTACT.matcher(content).find()) {
@@ -100,19 +97,27 @@ public class MessageAppService {
      */
     public ConsultationOrder requireWritableOrder(CurrentUser currentUser, Long orderId) {
         ConsultationOrder order = findParticipantOrder(currentUser, orderId);
-        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
-            throw new BizException(ErrorCode.CONFLICT.getCode(), "订单不在问诊中，不能发送图片");
-        }
+        requireInConsultation(order);
         return order;
     }
 
+    private void requireInConsultation(ConsultationOrder order) {
+        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(), "仅问诊中可以发送消息");
+        }
+    }
+
     private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId) {
+        return findParticipantOrder(currentUser, orderId, false);
+    }
+
+    private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId, boolean forUpdate) {
+        Long userId = currentUser.userId();
         return switch (currentUser.role()) {
-            case PATIENT -> orderRepository.findByIdAndPatientId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
-            case DOCTOR -> orderRepository.findByIdAndDoctorId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
-            // 药师与管理员不是问诊参与者，同样按归属越权处理，不再返回 404。
+            case PATIENT -> (forUpdate ? orderRepository.findByIdAndPatientIdForUpdate(orderId, userId)
+                    : orderRepository.findByIdAndPatientId(orderId, userId)).orElseThrow(BizException::accessDenied);
+            case DOCTOR -> (forUpdate ? orderRepository.findByIdAndDoctorIdForUpdate(orderId, userId)
+                    : orderRepository.findByIdAndDoctorId(orderId, userId)).orElseThrow(BizException::accessDenied);
             default -> throw BizException.accessDenied();
         };
     }

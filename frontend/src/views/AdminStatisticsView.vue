@@ -30,11 +30,40 @@ const RX_STATUS = { DISPENSED: 'success', REJECTED: 'exception', CANCELLED: 'exc
 
 const ROLE_OPTIONS = [
   { value: '', label: '全部角色' },
-  { value: 'PATIENT', label: 'PATIENT' },
-  { value: 'DOCTOR', label: 'DOCTOR' },
-  { value: 'PHARMACIST', label: 'PHARMACIST' },
-  { value: 'ADMIN', label: 'ADMIN' },
+  { value: 'PATIENT', label: '患者' },
+  { value: 'DOCTOR', label: '医生' },
+  { value: 'PHARMACIST', label: '药师' },
+  { value: 'ADMIN', label: '管理员' },
 ]
+
+/** 审计日志的动作是稳定的英文操作码；下拉给出中文含义，也允许直接输入。 */
+const ACTION_OPTIONS = [
+  { value: 'LOGIN', label: '登录（LOGIN）' },
+  { value: 'ORDER_CREATE', label: '创建订单（ORDER_CREATE）' },
+  { value: 'ORDER_PAY', label: '订单支付（ORDER_PAY）' },
+  { value: 'ORDER_ACCEPT', label: '医生接诊（ORDER_ACCEPT）' },
+  { value: 'ORDER_REJECT', label: '医生拒诊（ORDER_REJECT）' },
+  { value: 'ORDER_END', label: '结束问诊（ORDER_END）' },
+  { value: 'ORDER_CANCEL', label: '取消订单（ORDER_CANCEL）' },
+  { value: 'ORDER_REFUND', label: '确认退款（ORDER_REFUND）' },
+  { value: 'PRESCRIPTION_SUBMIT', label: '提交处方（PRESCRIPTION_SUBMIT）' },
+  { value: 'PRESCRIPTION_APPROVE', label: '审方通过（PRESCRIPTION_APPROVE）' },
+  { value: 'PRESCRIPTION_REJECT', label: '审方驳回（PRESCRIPTION_REJECT）' },
+  { value: 'PRESCRIPTION_DISPENSE', label: '处方核销（PRESCRIPTION_DISPENSE）' },
+  { value: 'PRESCRIPTION_CANCEL', label: '处方作废（PRESCRIPTION_CANCEL）' },
+  { value: 'PRESCRIPTION_EXPIRE', label: '处方过期（PRESCRIPTION_EXPIRE）' },
+  { value: 'REVIEW_CREATE', label: '提交评价（REVIEW_CREATE）' },
+  { value: 'REVIEW_MODERATE', label: '评价审核（REVIEW_MODERATE）' },
+  { value: 'USER_CREATE', label: '创建账号（USER_CREATE）' },
+  { value: 'USER_STATUS_CHANGE', label: '启停账号（USER_STATUS_CHANGE）' },
+  { value: 'USER_RESET_PASSWORD', label: '重置密码（USER_RESET_PASSWORD）' },
+]
+
+function filterAction(input, option) {
+  const text = String(input || '').toLowerCase()
+  return String(option.value || '').toLowerCase().includes(text)
+    || String(option.label || '').toLowerCase().includes(text)
+}
 
 const columns = [
   { title: '时间', dataIndex: 'createdAt', key: 'createdAt', width: 160 },
@@ -158,7 +187,25 @@ async function exportCsv() {
 
 function short(value) { return value ? String(value).replace('T', ' ').slice(0, 16) : '—' }
 
-onMounted(() => load())
+function ymd(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/** 默认最近 7 天，避免用户一进来看到空日志；清空日期即可查全部。 */
+function useRecentSevenDays() {
+  const to = new Date()
+  const from = new Date()
+  from.setDate(to.getDate() - 6)
+  filters.from = ymd(from)
+  filters.to = ymd(to)
+}
+
+onMounted(() => {
+  useRecentSevenDays()
+  load()
+})
 </script>
 
 <template>
@@ -196,14 +243,15 @@ onMounted(() => load())
             class="date-picker"
           />
         </a-form-item>
-        <a-form-item label="动作">
-          <a-input
+        <a-form-item label="操作动作">
+          <a-auto-complete
             v-model:value="filters.action"
-            placeholder="如 ORDER_PAY"
+            :options="ACTION_OPTIONS"
+            :filter-option="filterAction"
+            placeholder="选择或输入，如 ORDER_PAY"
             allow-clear
             :disabled="busy"
             class="action-input"
-            @press-enter="load(1)"
           />
         </a-form-item>
         <a-form-item label="角色">
@@ -221,6 +269,9 @@ onMounted(() => load())
           </a-space>
         </a-form-item>
       </a-form>
+      <a-typography-text type="secondary" class="filter-hint">
+        默认最近 7 天；操作动作是审计日志里的操作码（例如 ORDER_PAY 表示订单支付），可下拉选择或清空日期查全部。
+      </a-typography-text>
     </a-card>
 
     <a-alert v-if="error" type="error" show-icon :message="error">
@@ -381,7 +432,13 @@ onMounted(() => load())
 }
 
 .action-input {
-  width: 180px;
+  width: 220px;
+}
+
+.filter-hint {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 .role-select {

@@ -117,6 +117,26 @@ class PrescriptionQueryServiceTest {
     }
 
     @Test
+    void patientCannotReadDraftPrescriptionByOrder() {
+        when(prescriptionRepository.findAggregateByOrderIdAndPatientId(10L, 3L))
+                .thenReturn(Optional.of(prescriptionWithStatus(PrescriptionStatus.DRAFT)));
+
+        BizException exception = catchThrowableOfType(
+                () -> queryService.getByOrderId(patient(), 10L), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+    }
+
+    @Test
+    void patientCanReadApprovedPrescriptionByOrder() {
+        Prescription approved = prescriptionWithStatus(PrescriptionStatus.PENDING_DISPENSING);
+        when(prescriptionRepository.findAggregateByOrderIdAndPatientId(10L, 3L))
+                .thenReturn(Optional.of(approved));
+
+        assertThat(queryService.getByOrderId(patient(), 10L)).isSameAs(approved);
+    }
+
+    @Test
     void adminCanQueryAnyStatusInRegulatorQueue() {
         when(prescriptionQueuePort.listQueue(PrescriptionStatus.DISPENSED, 1, 20))
                 .thenReturn(PageResponse.of(List.of(), 1, 20, 0));
@@ -137,6 +157,58 @@ class PrescriptionQueryServiceTest {
 
         assertThat(exception.getCode()).isEqualTo(40001);
         verify(prescriptionQueuePort, never()).listQueue(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void listMineFiltersByPatientNameWithinCurrentDoctor() {
+        Prescription rejected = prescriptionWithStatus(PrescriptionStatus.REJECTED);
+        when(prescriptionRepository.countByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null))
+                .thenReturn(1L);
+        when(prescriptionRepository.findByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null,
+                20, 0)).thenReturn(List.of(rejected));
+
+        PageResponse<Prescription> result = queryService.listMine(doctor(), "rejected", " 张 ", null,
+                1, 20);
+
+        assertThat(result.items()).containsExactly(rejected);
+        assertThat(result.total()).isEqualTo(1);
+        verify(prescriptionRepository).findByDoctorId(2L, PrescriptionStatus.REJECTED, "张", null,
+                20, 0);
+    }
+
+    @Test
+    void listMineWithoutFiltersReturnsAllStatuses() {
+        when(prescriptionRepository.countByDoctorId(2L, null, null, null)).thenReturn(0L);
+        when(prescriptionRepository.findByDoctorId(2L, null, null, null, 20, 0))
+                .thenReturn(List.of());
+
+        PageResponse<Prescription> result = queryService.listMine(doctor(), null, null, null, 1, 20);
+
+        assertThat(result.items()).isEmpty();
+        verify(prescriptionRepository).countByDoctorId(2L, null, null, null);
+    }
+
+    @Test
+    void listMineRejectsNonDoctor() {
+        BizException exception = catchThrowableOfType(
+                () -> queryService.listMine(patient(), null, null, null, 1, 20), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40301);
+        verify(prescriptionRepository, never()).findByDoctorId(any(), any(), any(), any(),
+                anyInt(), anyInt());
+    }
+
+    @Test
+    void listMineRejectsUnknownStatus() {
+        BizException exception = catchThrowableOfType(
+                () -> queryService.listMine(doctor(), "NOT_A_STATUS", null, null, 1, 20),
+                BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40001);
+    }
+
+    private CurrentUser doctor() {
+        return new CurrentUser(2L, Role.DOCTOR, "张医生");
     }
 
     private CurrentUser pharmacist() {
@@ -160,5 +232,10 @@ class PrescriptionQueryServiceTest {
         return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
                 PrescriptionStatus.PENDING_REVIEW, null, null, NOW, null, null, 1, NOW, NOW,
                 List.of(item()));
+    }
+
+    private Prescription prescriptionWithStatus(PrescriptionStatus status) {
+        return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
+                status, null, null, NOW, null, null, 1, NOW, NOW, List.of(item()));
     }
 }

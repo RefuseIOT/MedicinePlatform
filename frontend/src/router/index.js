@@ -30,6 +30,7 @@ const router = createRouter({
 
     ...workspaceRoutes('PATIENT', 'patient', [
       { path: 'doctors', name: 'patient-doctors', component: () => import('@/views/DoctorDirectoryView.vue'), meta: { title: '找医生', subtitle: '按科室筛选，选择在线医生发起图文问诊' } },
+      { path: 'doctors/:doctorId', name: 'patient-doctor-detail', component: () => import('@/views/DoctorDetailView.vue'), meta: { title: '医生详情', subtitle: '擅长、简介、评分与问诊评价' } },
       { path: 'orders', name: 'patient-orders', component: () => import('@/views/PatientOrdersView.vue'), meta: { title: '我的问诊', subtitle: '订单进度、支付与取消' } },
       { path: 'consultations/:orderId?', name: 'patient-consultations', component: () => import('@/views/ConsultationView.vue'), meta: { title: '图文问诊', subtitle: '与医生沟通病情，查看处方结果' } },
     ]),
@@ -48,6 +49,7 @@ const router = createRouter({
 
     ...workspaceRoutes('ADMIN', 'admin', [
       { path: 'statistics', name: 'admin-statistics', component: () => import('@/views/AdminStatisticsView.vue'), meta: { title: '统计与审计', subtitle: '业务指标与操作日志' } },
+      { path: 'refunds', name: 'admin-refunds', component: () => import('@/views/AdminRefundsView.vue'), meta: { title: '退款登记', subtitle: '待退款订单与退款处理' } },
       { path: 'prescriptions', name: 'admin-prescriptions', component: () => import('@/views/AdminPrescriptionsView.vue'), meta: { title: '处方监管', subtitle: '全量检索与流转轨迹' } },
       { path: 'users', name: 'admin-users', component: () => import('@/views/AdminUsersView.vue'), meta: { title: '账号管理', subtitle: '创建医生/药师账号、启停与重置密码' } },
       { path: 'drugs', name: 'admin-drugs', component: () => import('@/views/DrugCatalogView.vue'), meta: { title: '药品目录', subtitle: '新增、调价、启停' } },

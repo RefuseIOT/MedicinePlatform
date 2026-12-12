@@ -65,6 +65,17 @@ class PrescriptionRiskCheckerTest {
     }
 
     @Test
+    @DisplayName("数量 992 即使没有药品安全参数也提示疑似多输 0")
+    void flagsAbnormalQuantityWithoutDrugSafety() {
+        List<PrescriptionRisk> risks = PrescriptionRiskChecker.check(
+                List.of(item(1L, 992, 1)), Map.of());
+
+        assertThat(risks).anyMatch(risk -> risk.code().equals(PrescriptionRiskChecker.RULE_ABNORMAL_QUANTITY)
+                && risk.level() == RiskLevel.AMBER);
+        assertThat(risks.get(0).message()).contains("992").contains("99");
+    }
+
+    @Test
     @DisplayName("剂量在限内不报")
     void passesWhenDoseWithinLimit() {
         DrugSafety drug = amoxicillin(new BigDecimal("1.500"), 7, "NONE");

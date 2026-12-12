@@ -59,6 +59,8 @@ class PrescriptionReviewAppServiceTest {
     private AuditPort auditPort;
     @Mock
     private PrescriptionRiskService prescriptionRiskService;
+    @Mock
+    private DrugSafetyPort drugSafetyPort;
 
     private PrescriptionAppService appService;
 
@@ -66,7 +68,7 @@ class PrescriptionReviewAppServiceTest {
     void setUp() {
         appService = new PrescriptionAppService(
                 prescriptionRepository, flowRecordRepository, orderRepository, drugRepository,
-                auditPort, prescriptionRiskService);
+                auditPort, prescriptionRiskService, drugSafetyPort);
         lenient().when(prescriptionRiskService.analyze(any())).thenReturn(java.util.List.of());
     }
 
@@ -346,9 +348,11 @@ class PrescriptionReviewAppServiceTest {
     }
 
     private Prescription pendingDispensingPrescription() {
+        // 有效期必须相对“真实当前时间”设置；服务层核销使用 LocalDateTime.now()，
+        // 固定 NOW.plusDays(3) 会在三天后变成过期数据，导致时间相关测试假失败。
         return Prescription.reconstitute(1L, "RX20261208100000", 10L, 2L, 3L, "上呼吸道感染",
-                PrescriptionStatus.PENDING_DISPENSING, null, null, NOW, NOW.plusDays(3), null, 1,
-                NOW, NOW, List.of(item()));
+                PrescriptionStatus.PENDING_DISPENSING, null, null, NOW, LocalDateTime.now().plusDays(3),
+                null, 1, NOW, NOW, List.of(item()));
     }
 
     private Prescription dispensedPrescription() {

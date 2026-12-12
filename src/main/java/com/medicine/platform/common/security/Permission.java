@@ -50,6 +50,13 @@ public enum Permission {
     PRESCRIPTION_REVIEW_ALL("prescription:review:all", "审核通过/驳回"),
     PRESCRIPTION_DISPENSE_ALL("prescription:dispense:all", "核销发药"),
 
+    /* 医生评价 */
+    REVIEW_CREATE_OWN("review:create:own", "评价本人完成的问诊"),
+    REVIEW_READ_OWN("review:read:own", "查看本人提交的评价"),
+    REVIEW_READ_ASSIGNED("review:read:assigned", "查看本人接诊的评价"),
+    REVIEW_READ_ALL("review:read:all", "评价全量只读"),
+    REVIEW_MODERATE_ALL("review:moderate:all", "隐藏/恢复违规评价"),
+
     /* 统计与审计 */
     STATS_READ_ALL("stats:read:all", "统计报表"),
     AUDIT_READ_ALL("audit:read:all", "操作日志查询");

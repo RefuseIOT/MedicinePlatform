@@ -12,7 +12,13 @@ const loading = ref(true)
 const error = ref('')
 const keyword = ref('')
 const pagination = reactive({ page: 1, size: 8, total: 0 })
-const filter = reactive({ departmentId: undefined })
+const filter = reactive({
+  departmentId: undefined,
+  title: undefined,
+  online: 'ALL',
+  hospitalLevel: undefined,
+  sort: 'comprehensive',
+})
 
 const orderOpen = ref(false)
 const payOpen = ref(false)
@@ -26,6 +32,34 @@ const payForm = reactive({ password: '' })
 const payError = ref('')
 const paying = ref(false)
 const payDone = ref(false)
+
+const SEARCH_HISTORY_KEY = 'medicine-doctor-search-history'
+let loadSeq = 0
+let searchTimer = null
+
+const searchHistory = ref(readSearchHistory())
+
+const titleOptions = [
+  { value: '主任医师', label: '主任医师' },
+  { value: '副主任医师', label: '副主任医师' },
+  { value: '主治医师', label: '主治医师' },
+]
+const onlineOptions = [
+  { value: 'ALL', label: '全部状态' },
+  { value: 'ONLINE', label: '在线' },
+  { value: 'OFFLINE', label: '离线' },
+]
+const hospitalLevelOptions = [
+  { value: '三甲', label: '三甲医院' },
+  { value: '三乙', label: '三乙医院' },
+  { value: '互联网医院', label: '互联网医院' },
+]
+const sortOptions = [
+  { value: 'comprehensive', label: '综合排序' },
+  { value: 'ratingDesc', label: '评分优先' },
+  { value: 'priceAsc', label: '价格从低到高' },
+  { value: 'priceDesc', label: '价格从高到低' },
+]
 
 const orderRules = {
   illnessDescription: [
@@ -46,16 +80,102 @@ const departmentOptions = computed(() =>
   departments.value.map((item) => ({ label: item.name, value: String(item.id) })),
 )
 
-/** 后端只支持按科室分页，关键字仅在已加载的当前页内过滤。 */
-const visibleDoctors = computed(() => {
-  const query = keyword.value.trim().toLowerCase()
-  if (!query) return doctors.value
-  return doctors.value.filter((doctor) =>
-    [doctor.name, doctor.title, doctor.specialty, doctor.departmentName]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query)),
-  )
+const hasFilter = computed(() => Boolean(
+  keyword.value.trim()
+  || filter.departmentId
+  || filter.title
+  || filter.online !== 'ALL'
+  || filter.hospitalLevel
+  || filter.sort !== 'comprehensive',
+))
+
+/** 搜索补全：历史搜索 + 当前医生姓名/擅长 + 科室，输入几个字即可匹配。 */
+const suggestionOptions = computed(() => {
+  const term = keyword.value.trim().toLowerCase()
+  const options = []
+  const seen = new Set()
+  const add = (value, label) => {
+    const text = String(value || '').trim()
+    if (!text || seen.has(text)) return
+    if (term && !text.toLowerCase().includes(term)) return
+    seen.add(text)
+    options.push({ value: text, label })
+  }
+  searchHistory.value.forEach((item) => add(item, `${item} · 历史搜索`))
+  doctors.value.forEach((doctor) => {
+    add(doctor.name, `${doctor.name} · ${doctor.title || '医生'}`)
+    add(doctor.specialty, `${String(doctor.specialty || '').slice(0, 24)} · 擅长`)
+  })
+  departments.value.forEach((department) => add(department.name, `${department.name} · 科室`))
+  return options.slice(0, 12)
 })
+
+function readSearchHistory() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]')
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string').slice(0, 8) : []
+  } catch {
+    return []
+  }
+}
+
+function writeSearchHistory() {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory.value))
+  } catch {
+    // 浏览器禁用 localStorage 时，搜索历史退化为当前会话内数组。
+  }
+}
+
+function rememberSearch(value) {
+  const text = String(value || '').trim()
+  if (!text) return
+  searchHistory.value = [text, ...searchHistory.value.filter((item) => item !== text)].slice(0, 8)
+  writeSearchHistory()
+}
+
+function clearHistory() {
+  searchHistory.value = []
+  writeSearchHistory()
+}
+
+function useHistory(value) {
+  keyword.value = value
+  rememberSearch(value)
+  loadDoctors(1)
+}
+
+function onKeywordInput(value) {
+  keyword.value = value
+  window.clearTimeout(searchTimer)
+  // 输入停顿后自动查询，做到“边输边筛”；历史只在主动搜索/选择时记录。
+  searchTimer = window.setTimeout(() => loadDoctors(1), 350)
+}
+
+function onKeywordSelect(value) {
+  keyword.value = value
+  rememberSearch(value)
+  loadDoctors(1)
+}
+
+function applySearch() {
+  rememberSearch(keyword.value)
+  loadDoctors(1)
+}
+
+function resetFilters() {
+  keyword.value = ''
+  filter.departmentId = undefined
+  filter.title = undefined
+  filter.online = 'ALL'
+  filter.hospitalLevel = undefined
+  filter.sort = 'comprehensive'
+  loadDoctors(1)
+}
+
+function onFilterChange() {
+  loadDoctors(1)
+}
 
 async function loadDepartments() {
   try {
@@ -66,31 +186,33 @@ async function loadDepartments() {
 }
 
 async function loadDoctors(page = 1) {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
     const data = await catalogApi.doctors({
       departmentId: filter.departmentId,
+      keyword: keyword.value.trim() || undefined,
+      title: filter.title,
+      online: filter.online === 'ONLINE' ? true : filter.online === 'OFFLINE' ? false : undefined,
+      hospitalLevel: filter.hospitalLevel,
+      sort: filter.sort,
       page,
       size: pagination.size,
     })
+    if (seq !== loadSeq) return
     doctors.value = data?.items || []
     pagination.page = data?.page || page
     pagination.total = data?.total || 0
   } catch (e) {
-    error.value = e.message
+    if (seq === loadSeq) error.value = e.message
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 function money(value) {
   return value == null ? '待定' : `¥${String(value)}`
-}
-
-function onDepartmentChange() {
-  keyword.value = ''
-  loadDoctors(1)
 }
 
 function openOrder(doctor) {
@@ -176,14 +298,14 @@ onMounted(async () => {
       <a-space direction="vertical" :size="4" align="start">
         <a-tag color="blue">医生目录</a-tag>
         <h1 class="page-title">选择合适的医生</h1>
-        <p class="page-sub">按科室筛选，查看医生擅长领域与在线状态。</p>
+        <p class="page-sub">按科室、职称、医院和在线状态筛选，结合搜索建议与历史记录快速找到医生。</p>
       </a-space>
       <div class="page-actions">
         <a-button @click="router.push({ name: 'patient-orders' })">我的问诊</a-button>
       </div>
     </div>
 
-    <div class="toolbar">
+    <div class="toolbar filter-toolbar">
       <a-select
         v-model:value="filter.departmentId"
         class="filter-select"
@@ -192,21 +314,65 @@ onMounted(async () => {
         placeholder="全部科室"
         allow-clear
         :loading="loading"
-        @change="onDepartmentChange"
+        @change="onFilterChange"
       />
-      <a-input
+      <a-auto-complete
         v-model:value="keyword"
         class="filter-input"
-        aria-label="在当前页搜索医生"
-        placeholder="搜索姓名 / 擅长（当前页）"
-        title="在已加载的当前页医生中筛选"
+        placeholder="搜索姓名 / 擅长 / 科室 / 医院"
+        :options="suggestionOptions"
         allow-clear
+        aria-label="搜索医生"
+        @search="onKeywordInput"
+        @select="onKeywordSelect"
+        @press-enter="applySearch"
       />
-      <span v-if="keyword" class="muted">
-        当前页匹配 {{ visibleDoctors.length }} / {{ doctors.length }} 位
-      </span>
+      <a-button type="primary" class="search-button" @click="applySearch">搜索</a-button>
+      <a-select
+        v-model:value="filter.title"
+        class="filter-select small"
+        :options="titleOptions"
+        placeholder="全部职称"
+        allow-clear
+        @change="onFilterChange"
+      />
+      <a-select
+        v-model:value="filter.online"
+        class="filter-select small"
+        :options="onlineOptions"
+        @change="onFilterChange"
+      />
+      <a-select
+        v-model:value="filter.hospitalLevel"
+        class="filter-select small"
+        :options="hospitalLevelOptions"
+        placeholder="医院等级"
+        allow-clear
+        @change="onFilterChange"
+      />
+      <a-select
+        v-model:value="filter.sort"
+        class="filter-select small"
+        :options="sortOptions"
+        @change="onFilterChange"
+      />
+      <a-button @click="resetFilters">重置</a-button>
       <span class="grow" />
       <a-typography-text type="secondary">共 {{ pagination.total }} 位医生</a-typography-text>
+    </div>
+
+    <div v-if="searchHistory.length" class="search-history">
+      <span>最近搜索</span>
+      <a-tag
+        v-for="item in searchHistory"
+        :key="item"
+        color="blue"
+        class="history-tag"
+        @click="useHistory(item)"
+      >
+        {{ item }}
+      </a-tag>
+      <a-button type="link" size="small" @click="clearHistory">清空历史</a-button>
     </div>
 
     <a-alert
@@ -218,9 +384,7 @@ onMounted(async () => {
       class="block-alert"
     >
       <template #action>
-        <a-button size="small" @click="loadDoctors(pagination.page)">
-          重新加载
-        </a-button>
+        <a-button size="small" @click="loadDoctors(pagination.page)">重新加载</a-button>
       </template>
     </a-alert>
 
@@ -231,14 +395,14 @@ onMounted(async () => {
     </div>
 
     <a-empty
-      v-else-if="!visibleDoctors.length"
-      :description="keyword ? '当前页没有匹配的医生' : '暂无可问诊医生'"
+      v-else-if="!doctors.length"
+      :description="hasFilter ? '没有匹配的医生' : '暂无可问诊医生'"
     >
       <a-space direction="vertical" :size="12" align="center">
         <a-typography-text type="secondary">
-          {{ keyword ? '可以清空搜索词或切换科室后再试。' : '请切换科室或稍后再试。' }}
+          {{ hasFilter ? '试试更少的关键字，或放宽科室/职称/医院筛选。' : '请切换科室或稍后再试。' }}
         </a-typography-text>
-        <a-button v-if="keyword" @click="keyword = ''">清空搜索</a-button>
+        <a-button v-if="hasFilter" @click="resetFilters">重置筛选</a-button>
         <a-button v-else @click="loadDoctors(1)">刷新</a-button>
       </a-space>
     </a-empty>
@@ -246,7 +410,7 @@ onMounted(async () => {
     <template v-else>
       <a-row :gutter="[16, 16]">
         <a-col
-          v-for="doctor in visibleDoctors"
+          v-for="doctor in doctors"
           :key="String(doctor.id)"
           :xs="24"
           :sm="12"
@@ -257,7 +421,12 @@ onMounted(async () => {
             <template #title>
               <div class="doctor-head">
                 <a-avatar>{{ doctor.name?.slice(0, 1) }}</a-avatar>
-                <span class="doctor-name">{{ doctor.name }}</span>
+                <RouterLink
+                  class="doctor-name"
+                  :to="{ name: 'patient-doctor-detail', params: { doctorId: String(doctor.id) } }"
+                >
+                  {{ doctor.name }}
+                </RouterLink>
                 <a-tag>{{ doctor.title || '医师' }}</a-tag>
               </div>
             </template>
@@ -268,13 +437,30 @@ onMounted(async () => {
             </template>
 
             <div class="doctor-body">
-              <a-tag color="blue">{{ doctor.departmentName || '未分科' }}</a-tag>
+              <div class="doctor-hospital">
+                <a-tag v-if="doctor.hospitalLevel" color="blue">{{ doctor.hospitalLevel }}</a-tag>
+                <span>{{ doctor.hospital || '云诊方互联网医院' }}</span>
+                <span class="muted">· {{ doctor.departmentName || '未分科' }}</span>
+              </div>
               <a-typography-paragraph
                 class="doctor-specialty"
                 :ellipsis="{ rows: 3 }"
                 :content="doctor.specialty || '暂无擅长领域介绍'"
                 :title="doctor.specialty || '暂无擅长领域介绍'"
               />
+              <div class="doctor-rating">
+                <template v-if="Number(doctor.ratingCount) > 0">
+                  <a-rate :value="Number(doctor.ratingAverage)" disabled allow-half />
+                  <span>{{ Number(doctor.ratingAverage).toFixed(1) }} 分 · {{ doctor.ratingCount }} 条评价</span>
+                </template>
+                <span v-else class="muted">暂无评价</span>
+                <RouterLink
+                  class="doctor-detail-link"
+                  :to="{ name: 'patient-doctor-detail', params: { doctorId: String(doctor.id) } }"
+                >
+                  查看详情
+                </RouterLink>
+              </div>
             </div>
 
             <a-divider class="doctor-divider" />
@@ -325,10 +511,10 @@ onMounted(async () => {
           {{ activeDoctor.name }} {{ activeDoctor.title }}
         </a-descriptions-item>
         <a-descriptions-item label="科室">{{ activeDoctor.departmentName }}</a-descriptions-item>
+        <a-descriptions-item label="医院">{{ activeDoctor.hospital || '云诊方互联网医院' }}</a-descriptions-item>
         <a-descriptions-item label="问诊费">
           {{ money(activeDoctor.consultationFee) }}
         </a-descriptions-item>
-        <a-descriptions-item label="状态"><a-tag color="green">在线</a-tag></a-descriptions-item>
       </a-descriptions>
 
       <a-alert v-if="orderError" type="error" show-icon :message="orderError" class="modal-block" />
@@ -406,12 +592,40 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.filter-toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .filter-select {
-  width: 220px;
+  width: 150px;
+}
+
+.filter-select.small {
+  width: 132px;
 }
 
 .filter-input {
-  width: 260px;
+  width: 280px;
+}
+
+.search-button {
+  flex: none;
+}
+
+.search-history {
+  display: flex;
+  margin: -0.5rem 0 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-tag {
+  cursor: pointer;
+  user-select: none;
 }
 
 .block-alert {
@@ -451,7 +665,21 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 96px;
+  min-height: 112px;
+}
+
+.doctor-hospital {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.doctor-hospital .muted {
+  color: var(--muted);
 }
 
 .doctor-specialty {
@@ -460,6 +688,31 @@ onMounted(async () => {
 
 .doctor-divider {
   margin: 12px 0;
+}
+
+.doctor-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.doctor-rating :deep(.ant-rate) {
+  font-size: 14px;
+}
+
+.doctor-detail-link {
+  margin-left: auto;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.doctor-name:hover,
+.doctor-detail-link:hover {
+  color: var(--green-dark);
 }
 
 .doctor-foot {
@@ -491,9 +744,22 @@ onMounted(async () => {
   margin-top: 16px;
 }
 
+@media (max-width: 900px) {
+  .filter-select,
+  .filter-select.small,
+  .filter-input {
+    width: calc(50% - 6px);
+  }
+}
+
 @media (max-width: 575px) {
   .filter-select,
+  .filter-select.small,
   .filter-input {
+    width: 100%;
+  }
+
+  .search-button {
     width: 100%;
   }
 }

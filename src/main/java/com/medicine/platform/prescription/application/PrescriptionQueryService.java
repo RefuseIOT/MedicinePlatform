@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.medicine.platform.common.api.ErrorCode;
+import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
@@ -59,10 +60,39 @@ public class PrescriptionQueryService {
         return switch (currentUser.role()) {
             case DOCTOR -> prescriptionRepository.findAggregateByOrderIdAndDoctorId(orderId, currentUser.userId())
                     .orElseThrow(BizException::accessDenied);
-            case PATIENT -> prescriptionRepository.findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
+            case PATIENT -> {
+                Prescription prescription = prescriptionRepository
+                        .findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
+                        .orElseThrow(BizException::accessDenied);
+                // 患者只能看审核通过的电子处方；草稿/待审核/已驳回不得暴露。
+                if (!patientVisible(prescription)) {
+                    throw BizException.accessDenied();
+                }
+                yield prescription;
+            }
             default -> throw BizException.accessDenied();
         };
+    }
+
+    /**
+     * 医生本人的处方列表：支持按患者姓名、状态、订单筛选。
+     *
+     * <p>解决「医生保存草稿后必须记住处方 ID 才能再打开」的问题：列表天然带患者姓名，
+     * 医生用姓名就能找回草稿、驳回单和待审核处方；归属条件固定为当前登录医生。</p>
+     */
+    public PageResponse<Prescription> listMine(CurrentUser currentUser, String status,
+                                               String patientName, Long orderId, int page, int size) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        PrescriptionStatus parsed = parseDoctorStatus(status);
+        String keyword = patientName == null || patientName.isBlank() ? null : patientName.trim();
+        PageQuery paging = PageQuery.of(page, size);
+        long total = prescriptionRepository.countByDoctorId(currentUser.userId(), parsed, keyword,
+                orderId);
+        List<Prescription> items = prescriptionRepository.findByDoctorId(currentUser.userId(),
+                parsed, keyword, orderId, paging.size(), (int) paging.offset());
+        return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
 
     /**
@@ -86,6 +116,34 @@ public class PrescriptionQueryService {
     public List<PrescriptionFlowRecord> getTimeline(CurrentUser currentUser, Long id) {
         getPrescription(currentUser, id);
         return flowRecordRepository.listByPrescriptionId(id);
+    }
+
+    /**
+     * 患者可见处方：待核销、已核销；过期作废的终态处方也保留给患者查看原因。
+     * 草稿/待审核/已驳回属于医疗过程信息，只对医生、药师和管理员可见。
+     */
+    private boolean patientVisible(Prescription prescription) {
+        PrescriptionStatus status = prescription.getStatus();
+        if (status == PrescriptionStatus.PENDING_DISPENSING
+                || status == PrescriptionStatus.DISPENSED) {
+            return true;
+        }
+        return status == PrescriptionStatus.CANCELLED
+                && "EXPIRED".equals(prescription.getCancelReason());
+    }
+
+    /**
+     * 医生列表的状态筛选：空值表示全部，非法枚举值返回 400，避免静默返回空列表。
+     */
+    private PrescriptionStatus parseDoctorStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return PrescriptionStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "无效的处方状态");
+        }
     }
 
     private PrescriptionStatus parseQueueStatus(String status, boolean regulator) {

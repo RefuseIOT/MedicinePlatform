@@ -13,6 +13,6 @@ public record UpdatePrescriptionRequest(
         @Size(max = 500, message = "诊断最多 500 字") String diagnosis,
         @NotNull(message = "版本号不能为空") Integer version,
         @NotNull(message = "处方明细不能为空")
-        @Size(min = 1, max = 5, message = "处方明细需为 1～5 条")
+        @Size(max = 5, message = "处方明细最多 5 条")
         @Valid List<PrescriptionItemRequest> items) {
 }

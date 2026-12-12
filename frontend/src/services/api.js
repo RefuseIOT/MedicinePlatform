@@ -9,6 +9,7 @@ export const authApi = {
 export const catalogApi = {
   departments: () => request('/departments'),
   doctors: (query) => request('/doctors', { query }),
+  doctorDetail: (id) => request(`/doctors/${id}`),
 }
 export const drugApi = {
   list: (query) => request('/drugs', { query }),
@@ -28,6 +29,7 @@ export const orderApi = {
   doctorList: (query) => request('/consultation-orders', { query }),
   accept: (id, body) => request(`/consultation-orders/${id}/accept`, { method: 'POST', body }),
   refuse: (id, body) => request(`/consultation-orders/${id}/refuse`, { method: 'POST', body }),
+  prescriptionCompletionStatus: (id) => request(`/consultation-orders/${id}/prescription-completion-status`),
   end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
 }
 export const messageApi = {
@@ -47,10 +49,19 @@ export const messageApi = {
 export const adminApi = {
   stats: (query) => request('/admin/stats/overview', { query }),
   auditLogs: (query) => request('/admin/audit-logs', { query }),
+  orders: (query) => request('/consultation-orders', { query }),
+  refundOrder: (id, body) => request(`/consultation-orders/${id}/refund`, { method: 'POST', body }),
   users: (query) => request('/admin/users', { query }),
   createUser: (body) => request('/admin/users', { method: 'POST', body }),
   updateUserStatus: (id, status) => request(`/admin/users/${id}/status`, { method: 'PATCH', body: { status } }),
   resetPassword: (id, newPassword) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: { newPassword } }),
+}
+export const reviewApi = {
+  submit: (orderId, body) => request(`/consultation-orders/${orderId}/review`, { method: 'POST', body }),
+  byOrder: (orderId) => request(`/consultation-orders/${orderId}/review`),
+  byDoctor: (doctorId, query) => request(`/doctors/${doctorId}/reviews`, { query }),
+  rating: (doctorId) => request(`/doctors/${doctorId}/rating`),
+  moderate: (id, status) => request(`/admin/reviews/${id}/status`, { method: 'PATCH', body: { status } }),
 }
 export const prescriptionApi = {
   dispense: (id, version, voucherNo) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: { version, voucherNo } }),
@@ -60,7 +71,10 @@ export const prescriptionApi = {
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
   updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),
   submit: (id, version) => request(`/prescriptions/${id}/submit`, { method: 'POST', body: { version } }),
+  withdraw: (id, version) => request(`/prescriptions/${id}/withdraw`, { method: 'POST', body: { version } }),
+  cancel: (id, version, reason) => request(`/prescriptions/${id}/cancel`, { method: 'POST', body: { version, reason } }),
   detail: (id) => request(`/prescriptions/${id}`),
+  listMine: (query) => request('/prescriptions', { query }),
   byOrder: (orderId) => request(`/consultation-orders/${orderId}/prescriptions`),
   timeline: (id) => request(`/prescriptions/${id}/timeline`),
   pharmacyQueue: (query) => request('/pharmacy/prescriptions', { query }),

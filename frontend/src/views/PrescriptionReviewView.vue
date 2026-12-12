@@ -290,10 +290,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
                       shortTime(item.submittedAt)
                     }}</a-typography-text>
                   </div>
-                  <div class="queue-no mono">{{ item.prescriptionNo }}</div>
+                  <div class="queue-patient">{{ item.patientName || `患者 ${item.patientId}` }}</div>
                   <div class="queue-diagnosis">{{ item.diagnosis || '未填写诊断' }}</div>
                   <a-typography-text type="secondary" class="queue-meta">
-                    患者 {{ item.patientId }} · 医生 {{ item.doctorId }}
+                    开方医生：{{ item.doctorName || `ID ${item.doctorId}` }}
+                    <span class="queue-rx-no mono"> · 处方 {{ item.prescriptionNo }}</span>
                   </a-typography-text>
                 </a-list-item>
               </template>
@@ -323,9 +324,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <a-col :xs="24" :lg="15" :xl="16">
         <a-card :bordered="false">
           <template #title>
-            <a-space v-if="selected" :size="8">
-              <span>{{ selected.prescriptionNo }}</span>
-              <a-tag color="orange">{{ STATUS_LABEL[selected.status] || selected.status }}</a-tag>
+            <a-space v-if="selected" direction="vertical" :size="0">
+              <a-space :size="8">
+                <span>{{ selected.patientName || `患者 ${selected.patientId}` }}</span>
+                <a-tag color="orange">{{ STATUS_LABEL[selected.status] || selected.status }}</a-tag>
+              </a-space>
+              <small class="mono detail-rx-no">处方 {{ selected.prescriptionNo }}</small>
             </a-space>
             <span v-else>处方详情</span>
           </template>
@@ -367,10 +371,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
                   shortTime(selected.submittedAt)
                 }}</a-descriptions-item>
                 <a-descriptions-item label="处方版本">v{{ selected.version }}</a-descriptions-item>
-                <a-descriptions-item label="患者">ID {{ selected.patientId }}</a-descriptions-item>
-                <a-descriptions-item label="开方医生"
-                  >ID {{ selected.doctorId }}</a-descriptions-item
-                >
+                <a-descriptions-item label="患者">{{
+                  selected.patientName || `ID ${selected.patientId}`
+                }}</a-descriptions-item>
+                <a-descriptions-item label="开方医生">{{
+                  selected.doctorName || `ID ${selected.doctorId}`
+                }}</a-descriptions-item>
                 <a-descriptions-item label="订单">ID {{ selected.orderId }}</a-descriptions-item>
                 <a-descriptions-item label="有效期至">{{
                   shortTime(selected.validUntil)
@@ -507,9 +513,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   gap: 8px;
 }
 
-.queue-no {
+.queue-patient {
   margin-top: 4px;
-  font-weight: 600;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.queue-rx-no {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.detail-rx-no {
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .queue-diagnosis {

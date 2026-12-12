@@ -39,6 +39,9 @@ public class ConsultationOrder {
     private String orderNo;
     private Long patientId;
     private Long doctorId;
+    /** 仅供读模型展示，由 Mapper 联表/子查询回填，不参与状态迁移。 */
+    private String patientName;
+    private String doctorName;
     private String illnessDescription;
     private BigDecimal consultationFee;
     private OrderStatus status;
@@ -82,6 +85,21 @@ public class ConsultationOrder {
         order.createdAt = now;
         order.updatedAt = now;
         return order;
+    }
+
+    /**
+     * 为新建订单补充读模型展示名（不落库，不参与业务规则）。
+     */
+    public void attachDisplayNames(String patientName, String doctorName) {
+        this.patientName = patientName;
+        this.doctorName = doctorName;
+    }
+
+    /**
+     * 由仓储在插入后回填数据库生成的主键，供同事务内的首条消息使用。
+     */
+    public void assignId(Long id) {
+        this.id = id;
     }
 
     /**

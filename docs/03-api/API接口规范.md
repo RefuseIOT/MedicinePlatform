@@ -56,6 +56,10 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 42901 | 429 | 操作过于频繁 |
 | 50000 | 500 | 系统内部错误 |
 
+## 3.1 健康检查
+
+`GET /api/v1/health`：匿名可访问；数据库可用返回 200 `{"status":"UP","database":"UP"}`，数据库不可用返回 503。供 Docker Compose / Nginx 健康检查使用。
+
 ## 4 认证接口
 
 | 编号 | 方法与路径 | 权限 | 请求 | 响应/说明 |
@@ -83,7 +87,15 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 ### 5.2 医生
 
-`GET /doctors?departmentId=&page=&size=`：返回医生姓名、科室、职称、擅长、问诊价和在线读模型字段。问诊价为字符串。
+`GET /doctors?departmentId=&keyword=&title=&online=&hospitalLevel=&sort=&page=&size=`：返回医生姓名、科室、职称、擅长、医院、医院等级、问诊价、在线状态与评分汇总字段。问诊价为字符串。
+
+- `keyword`：姓名/擅长/科室/医院模糊搜索；
+- `title`：职称精确筛选（主任医师/副主任医师/主治医师）；
+- `online`：`true/false`；
+- `hospitalLevel`：医院等级（三甲/三乙/互联网医院）；
+- `sort`：`comprehensive`（默认）/`ratingDesc`/`priceAsc`/`priceDesc`。
+
+`GET /doctors/{id}`：医生详情，返回姓名、科室、职称、擅长、简介、医院、医院等级、问诊价、在线状态、平均分与评价数；停用医生返回 40401。
 
 ### 5.3 药品
 
@@ -108,7 +120,8 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 6.5 | `POST /consultation-orders/{id}/accept` | 指定 DOCTOR | 接诊 | 40301、40901/3 |
 | 6.6 | `POST /consultation-orders/{id}/refuse` | 指定 DOCTOR | 拒诊，reason 必填 | 40001、40901/3 |
 | 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
-| 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊 | 40001、40901/3 |
+| 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊；存在待提交、待审核或已驳回处方时拒绝。没有未决处方时，未过期的待核销或已核销处方与 `noPrescription=true` 必须二选一 | 40001、40901/2 |
+| 6.8a | `GET /consultation-orders/{id}/prescription-completion-status` | 指定 DOCTOR | 返回一张可用处方 `usablePrescription`（可为 `null`）和整单未决处方 `blockingPrescriptions`，摘要含 `id`、`status`、`rejectReason`、`dispensedAt` | 40301 |
 | 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
 
 创建请求：
@@ -124,7 +137,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
 | `GET /consultation-orders/{id}/messages?page=&size=` | 订单双方 | 分页获取消息，按 sentAt、id 升序；结束后仍可读 |
-| `POST /consultation-orders/{id}/messages` | 订单双方 | 发送文字/图片消息；结束后禁止；文字含手机号/微信号/QQ/外链返回 40002 |
+| `POST /consultation-orders/{id}/messages` | 订单双方 | 仅问诊中发送文字/图片消息；病情描述通过订单详情查看；文字含手机号/微信号/QQ/外链返回 40002 |
 | `POST /consultation-orders/{id}/messages/images` | 订单双方 | multipart 上传 jpg/png/webp，最大 5 MB；返回 `{"imagePath":"<uuid>.png"}` |
 | `GET /consultation-orders/{id}/messages/images/{fileName}` | 订单双方 | 鉴权读取图片；非参与者 403 |
 
@@ -134,9 +147,9 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 | 编号 | 方法与路径 | 权限 | 状态约束 | 说明 |
 |---|---|---|---|---|
-| 8.1 | `POST /consultation-orders/{id}/prescriptions` | 所属 DOCTOR | 订单问诊中 | 创建 DRAFT |
-| 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 1～5 条明细 |
-| 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT | T1 提交 |
+| 8.1 | `POST /consultation-orders/{id}/prescriptions` | 所属 DOCTOR | 订单问诊中 | 创建 DRAFT，允许 0～5 条明细 |
+| 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 0～5 条明细 |
+| 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT/REJECTED | T1 提交或 T5 重提，要求诊断和 1～5 条有效明细 |
 | 8.4 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回 |
 | 8.5 | `POST /prescriptions/{id}/approve` | PHARMACIST | PENDING_REVIEW | T3 通过，有效期 +3 天；命中机器预审红线（RED）时必须带 `comment` 放行理由（≥5 字），否则 40001 |
 | 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
@@ -147,10 +160,13 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 8.11 | `GET /prescriptions/{id}/risks` | 相关四角色 | - | 机器预审风险项（规则码、级别、依据） |
 | 8.12 | `GET /pharmacy/prescriptions?status=&page=&size=` | PHARMACIST/ADMIN | - | 待审/待核销队列；药师限三个工作状态，管理员可查任意状态 |
 | 8.13 | `GET /consultation-orders/{orderId}/prescriptions` | 患者/开方 DOCTOR | - | 按订单查最近一张处方，用于问诊结束后的电子处方 |
+| 8.14 | `GET /prescriptions?patientName=&status=&orderId=&page=&size=` | 开方 DOCTOR | - | 医生本人处方列表，支持按患者姓名/状态/订单筛选；更新时间倒序，替代「只能记住处方 ID」的查询方式 |
 
 > 「驳回后重提」没有独立接口：医生先 `PUT /prescriptions/{id}`（REJECTED 可编辑，带 version），再 `POST /prescriptions/{id}/submit`。
 
 处方写请求均携带 `version`。药品名称、规格和单价在明细中保存快照；药品后续调整不改变历史处方。
+
+结构化剂量换算：明细的 `singleDose + doseUnit + frequencyPerDay + days` 会按药品 `strength / dose_unit` 折算成最小单位数作为 `quantity`（例如 0.25 g/粒的药品：0.5 g = 500 mg = 2 粒），总额按「单价 × 最小单位数」计算。医生在克/毫克/粒之间切换单位时，等价剂量的总量与金额保持一致；缺少可换算的含量、单位不兼容或结构化字段不完整时保留手填数量。
 
 ## 9 管理
 
@@ -167,6 +183,20 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 `GET /admin/stats/overview?from=&to=` 返回订单量、处方量、各状态分布、驳回率和核销率。驳回率=`驳回次数/审方总次数`，核销率=`已核销处方数/审核通过处方数`；日期缺省为最近 30 天。
 
 `GET /admin/audit-logs?action=&actorRole=&from=&to=&page=&size=` 返回操作审计分页（按 createdAt 倒序，detail 为 JSON）；不得返回密码、token 或完整聊天内容。
+
+## 11 医生评价
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `POST /consultation-orders/{id}/review` | 所属 PATIENT | 仅 `COMPLETED` 订单；一单一评；rating 1～5；dimensions 可选；tags≤5；comment≤500；anonymous 可选 |
+| `GET /consultation-orders/{id}/review` | 患者本人/订单医生/ADMIN | 隐藏评价只有管理员可见；未评价返回 40401 |
+| `GET /doctors/{id}/reviews?page=&size=` | 已登录 | 只返回 VISIBLE，按时间倒序 |
+| `GET /doctors/{id}/rating` | 已登录 | 平均分（两位小数）与可见评价数 |
+| `PATCH /admin/reviews/{id}/status` | ADMIN | `VISIBLE`/`HIDDEN`，不物理删除，写审计 |
+
+评价分类键：`patience`（耐心亲和）、`clarity`（解答易懂）、`professionalism`（方案专业）、
+`medicationGuidance`（用药指导）、`purchaseConvenience`（购药便捷）、`helpfulness`（建议有帮助）、
+`efficacy`（疗效）。分类值 1～5，可为空。
 
 ## 附录 A OpenAPI
 

@@ -1,19 +1,25 @@
 package com.medicine.platform.prescription.infrastructure;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
+import com.medicine.platform.consultation.application.PrescriptionCompletionStatus.PrescriptionSummary;
+
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-/**
- * 处方可用性查询 Mapper：供问诊结束判断订单是否已有可用处方，只读，不改聚合。
- */
 @Mapper
 public interface PrescriptionLookupMapper {
 
     @Select("""
-            SELECT COUNT(*)
+            SELECT CAST(id AS CHAR) AS id, status, reject_reason, dispensed_at
             FROM prescription
             WHERE order_id = #{orderId}
-              AND status IN ('PENDING_DISPENSING', 'DISPENSED')
+              AND (status IN ('DRAFT', 'PENDING_REVIEW', 'REJECTED', 'DISPENSED')
+                   OR (status = 'PENDING_DISPENSING' AND valid_until >= #{now}))
+            ORDER BY updated_at DESC, id DESC
             """)
-    long countUsableByOrderId(Long orderId);
+    List<PrescriptionSummary> findForCompletion(@Param("orderId") Long orderId,
+                                                @Param("now") LocalDateTime now);
 }

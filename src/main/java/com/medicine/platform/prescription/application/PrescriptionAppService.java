@@ -25,6 +25,8 @@ import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.prescription.domain.DoseCalculator;
+import com.medicine.platform.prescription.domain.DrugSafety;
 import com.medicine.platform.prescription.domain.Prescription;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecord;
 import com.medicine.platform.prescription.domain.PrescriptionFlowRecordRepository;
@@ -41,7 +43,6 @@ import com.medicine.platform.prescription.domain.PrescriptionStatus;
 public class PrescriptionAppService {
 
     private static final DateTimeFormatter PRESCRIPTION_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final int MIN_ITEMS = 1;
 
     private final PrescriptionRepository prescriptionRepository;
     private final PrescriptionFlowRecordRepository flowRecordRepository;
@@ -49,29 +50,32 @@ public class PrescriptionAppService {
     private final DrugRepository drugRepository;
     private final AuditPort auditPort;
     private final PrescriptionRiskService prescriptionRiskService;
+    private final DrugSafetyPort drugSafetyPort;
 
     public PrescriptionAppService(PrescriptionRepository prescriptionRepository,
                                   PrescriptionFlowRecordRepository flowRecordRepository,
                                   OrderRepository orderRepository,
                                   DrugRepository drugRepository,
                                   AuditPort auditPort,
-                                  PrescriptionRiskService prescriptionRiskService) {
+                                  PrescriptionRiskService prescriptionRiskService,
+                                  DrugSafetyPort drugSafetyPort) {
         this.prescriptionRepository = prescriptionRepository;
         this.flowRecordRepository = flowRecordRepository;
         this.orderRepository = orderRepository;
         this.drugRepository = drugRepository;
         this.auditPort = auditPort;
         this.prescriptionRiskService = prescriptionRiskService;
+        this.drugSafetyPort = drugSafetyPort;
     }
 
     /**
-     * 创建处方草稿：订单必须属于当前医生且处于问诊中，明细 1～5 条且药品均启用。
+     * 创建处方草稿：订单必须属于当前医生且处于问诊中，明细 0～5 条，已填写药品均启用。
      */
     @Transactional
     public Prescription createDraft(CurrentUser currentUser, Long orderId, String diagnosis,
                                     List<PrescriptionItemCommand> items) {
         Long doctorId = requireDoctor(currentUser);
-        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+        ConsultationOrder order = orderRepository.findByIdAndDoctorIdForUpdate(orderId, doctorId)
                 .orElseThrow(BizException::accessDenied);
         if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
             throw new BizException(ErrorCode.CONFLICT);
@@ -80,6 +84,7 @@ public class PrescriptionAppService {
         LocalDateTime now = LocalDateTime.now();
         Prescription prescription = Prescription.createDraft(generatePrescriptionNo(now), orderId,
                 doctorId, order.getPatientId(), diagnosis, prescriptionItems, now);
+        prescription.attachDisplayNames(order.getPatientName(), currentUser.name());
         prescriptionRepository.insert(prescription);
         return prescription;
     }
@@ -305,9 +310,9 @@ public class PrescriptionAppService {
     }
 
     private List<PrescriptionItem> buildItems(List<PrescriptionItemCommand> commands) {
-        if (commands == null || commands.size() < MIN_ITEMS || commands.size() > Prescription.MAX_ITEMS) {
+        if (commands == null || commands.size() > Prescription.MAX_ITEMS) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
-                    "处方明细需为 " + MIN_ITEMS + "～" + Prescription.MAX_ITEMS + " 条");
+                    "处方明细需为 0～" + Prescription.MAX_ITEMS + " 条");
         }
         List<PrescriptionItem> items = new ArrayList<>();
         int sortNo = 1;
@@ -318,18 +323,55 @@ public class PrescriptionAppService {
                 throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
                         "药品「" + drug.getName() + "」已停用，不能开入新处方");
             }
+            int quantity = resolveQuantity(command, drug);
             items.add(PrescriptionItem.create(drug.getId(), drug.getName(), drug.getSpecification(),
-                    drug.getUnitPrice(), command.quantity(), command.dosage(), command.days(), sortNo,
+                    drug.getUnitPrice(), quantity, command.dosage(), command.days(), sortNo,
                     command.singleDose(), command.doseUnit(), command.frequencyPerDay()));
             sortNo++;
         }
         return items;
     }
 
+    /**
+     * 计算明细总量（最小单位数）。
+     *
+     * <p>结构化剂量齐全时以服务端换算为准：把单次剂量按药品含量折算成最小单位数，
+     * 再乘每日次数与天数。这样前端把「单位」从克切到毫克时，金额不会因为数量放大
+     * 1000 倍而算错；等价剂量（0.5 g / 500 mg / 2 粒）也会得到相同的总量。
+     * 结构化剂量不完整时沿用调用方传入的数量，兼容历史数据与手工调量。</p>
+     */
+    private int resolveQuantity(PrescriptionItemCommand command, Drug drug) {
+        if (command.singleDose() == null || command.frequencyPerDay() == null
+                || command.doseUnit() == null || command.doseUnit().isBlank()) {
+            return command.quantity();
+        }
+        DrugSafety safety = drugSafetyPort.find(drug.getId()).orElse(null);
+        var unitsPerDose = DoseCalculator.unitsPerDose(command.singleDose(), command.doseUnit(),
+                safety == null ? null : safety.strength(),
+                safety == null ? null : safety.doseUnit());
+        if (unitsPerDose == null) {
+            return command.quantity();
+        }
+        int computed = DoseCalculator.quantity(unitsPerDose, command.frequencyPerDay(),
+                command.days());
+        if (computed == 0) {
+            return command.quantity();
+        }
+        if (computed > PrescriptionItem.MAX_QUANTITY) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
+                    "按当前剂量折算后总量超过 " + PrescriptionItem.MAX_QUANTITY
+                            + " 个最小单位，请减少天数或核对剂量单位");
+        }
+        return computed;
+    }
+
     private Set<Long> resolveEnabledDrugIds(Prescription prescription) {
         List<Long> drugIds = prescription.getItems().stream()
                 .map(PrescriptionItem::getDrugId)
                 .toList();
+        if (drugIds.isEmpty()) {
+            return Set.of();
+        }
         return drugRepository.findEnabledByIds(drugIds).stream()
                 .map(Drug::getId)
                 .collect(Collectors.toSet());

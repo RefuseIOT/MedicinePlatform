@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import com.medicine.platform.common.api.ErrorCode;
@@ -58,8 +59,10 @@ public class AdminStatsService {
                                                     int page, int size) {
         requireAdmin(currentUser);
         Range range = parseRange(from, to);
-        String normalizedAction = (action == null || action.isBlank()) ? null : action.trim();
-        String normalizedRole = (actorRole == null || actorRole.isBlank()) ? null : actorRole.trim();
+        String normalizedAction = (action == null || action.isBlank())
+                ? null : action.trim().toUpperCase(Locale.ROOT);
+        String normalizedRole = (actorRole == null || actorRole.isBlank())
+                ? null : actorRole.trim().toUpperCase(Locale.ROOT);
         return auditLogQueryPort.search(normalizedAction, normalizedRole, range.from(), range.to(),
                 page, size);
     }

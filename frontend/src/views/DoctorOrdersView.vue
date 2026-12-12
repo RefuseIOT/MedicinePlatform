@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
-import { messageApi, orderApi } from '@/services/api'
+import { messageApi, orderApi, prescriptionApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ChatImage from '@/components/ChatImage.vue'
 
@@ -25,7 +25,13 @@ const uploading = ref(false)
 const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
+const prescriptions = ref([])
+const completion = ref(null)
+const completionError = ref('')
+let completionRequest = 0
 let ticker = null
+let chatTimer = null
+let prescriptionTimer = null
 
 const TABS = [
   { key: 'PENDING_ACCEPT', label: '待接诊' },
@@ -43,6 +49,14 @@ const statusColor = {
   COMPLETED: 'success',
   CANCELLED: 'error',
 }
+const RX_STATUS_LABEL = {
+  DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回',
+  PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废',
+}
+const RX_STATUS_COLOR = {
+  DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error',
+  PENDING_DISPENSING: 'warning', DISPENSED: 'success', CANCELLED: 'default',
+}
 
 const selected = computed(() => orders.value.find((o) => String(o.id) === String(selectedId.value)) || null)
 const counts = computed(() => {
@@ -53,6 +67,26 @@ const counts = computed(() => {
 const list = computed(() => orders.value.filter((o) => o.status === tab.value))
 const tabLabel = computed(() => TABS.find((t) => t.key === tab.value)?.label || '')
 const emptyText = computed(() => `没有处于「${tabLabel.value}」的订单`)
+
+/* ---------------------------- 本次问诊的处方状态 ---------------------------- */
+
+const usablePrescription = computed(() => completion.value?.usablePrescription ?? null)
+const blockers = computed(() => completion.value?.blockingPrescriptions ?? [])
+const canEndWithPrescription = computed(
+  () => Boolean(usablePrescription.value) && !blockers.value.length,
+)
+const canEndWithoutPrescription = computed(
+  () => Boolean(completion.value) && !usablePrescription.value && !blockers.value.length,
+)
+
+function endHint(noPrescription) {
+  if (completionError.value) return completionError.value
+  if (!completion.value) return '正在核对本次问诊的处方状态'
+  if (blockers.value.length) return '请先处理下方未决处方'
+  if (noPrescription && usablePrescription.value) return '本次问诊已有可用处方'
+  if (!noPrescription && !usablePrescription.value) return '需要一张未过期的待核销处方或已核销处方'
+  return ''
+}
 
 /** 待接诊 24 小时、待支付 30 分钟，都在列表上倒计时。 */
 function deadlineOf(order) {
@@ -116,9 +150,46 @@ async function loadMessages() {
   } catch { messages.value = [] } finally { chatLoading.value = false }
 }
 
+/** 最近处方用于展示；结束条件始终由服务端核对整单。 */
+async function loadPrescriptions() {
+  const order = selected.value
+  const request = ++completionRequest
+  if (!order || !['IN_CONSULTATION', 'COMPLETED'].includes(order.status)) {
+    prescriptions.value = []
+    completion.value = null
+    return
+  }
+  const [recent, status] = await Promise.allSettled([
+    prescriptionApi.listMine({ orderId: order.id, page: 1, size: 20 }),
+    orderApi.prescriptionCompletionStatus(order.id),
+  ])
+  if (request !== completionRequest || String(selected.value?.id) !== String(order.id)) return
+  if (recent.status === 'fulfilled') prescriptions.value = recent.value?.items || []
+  completion.value = status.status === 'fulfilled' ? status.value : null
+  completionError.value = completion.value ? '' : '处方状态加载失败，正在重试'
+}
+
+async function pollPrescriptions() {
+  if (document.visibilityState === 'hidden') return
+  if (!selected.value || selected.value.status !== 'IN_CONSULTATION') return
+  await loadPrescriptions()
+}
+
+/** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
+async function pollChat() {
+  if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
+  if (selected.value.status !== 'IN_CONSULTATION') return
+  try {
+    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
+    messages.value = data?.items || []
+  } catch {
+    // 轮询失败不打断当前会话。
+  }
+}
+
 async function send() {
   const text = chatInput.value.trim()
-  if (!text || !selected.value) return
+  if (!text || selected.value?.status !== 'IN_CONSULTATION') return
   try {
     await messageApi.sendText(selected.value.id, text)
     chatInput.value = ''
@@ -128,7 +199,7 @@ async function send() {
 
 /** 上传图片 → 发送一条 IMAGE 消息 → 刷新聊天。before-upload 返回 false，上传由业务接口完成。 */
 async function onPickImage(file) {
-  if (!file || !selected.value) return false
+  if (!file || selected.value?.status !== 'IN_CONSULTATION') return false
   const orderId = selected.value.id
   uploading.value = true
   actionError.value = ''
@@ -164,6 +235,7 @@ async function act(action, payload = {}) {
   } catch (e) {
     actionError.value = e.message
     message.error(e.message)
+    if (action === 'end') await loadPrescriptions()
   } finally { busy.value = '' }
 }
 
@@ -177,9 +249,15 @@ function openPrescription() {
   router.push({ path: '/doctor/prescriptions', query: { orderId: selected.value.id } })
 }
 
+/** 处方管理页支持按处方 ID 直达，驳回提示里的「去处理」用这个入口。 */
+function openPrescriptionById(id) {
+  router.push({ path: '/doctor/prescriptions', query: { prescriptionId: id } })
+}
+
 /** 结束问诊不可逆：有处方 / 无处方分别确认，确认后带乐观锁 version 调用后端。 */
 function confirmEnd(noPrescription) {
-  if (!selected.value) return
+  const orderId = selected.value?.id
+  if (!orderId) return
   Modal.confirm({
     title: noPrescription ? '无处方结束问诊' : '有处方结束问诊',
     content: noPrescription
@@ -188,7 +266,7 @@ function confirmEnd(noPrescription) {
     okText: '结束问诊',
     okType: noPrescription ? 'danger' : 'primary',
     cancelText: '取消',
-    onOk: () => act('end', { noPrescription }),
+    onOk: () => selected.value?.id === orderId && act('end', { noPrescription }),
   })
 }
 
@@ -197,6 +275,10 @@ watch(tab, () => {
 })
 watch(selectedId, (id) => {
   messages.value = []; actionError.value = ''; showRefuse.value = false
+  prescriptions.value = []
+  completion.value = null
+  completionError.value = ''
+  loadPrescriptions()
   if (id && panel.value === 'chat') loadMessages()
 })
 watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages() })
@@ -204,12 +286,18 @@ watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages()
 onMounted(() => {
   load()
   ticker = setInterval(() => { now.value = Date.now() }, 1000)
+  chatTimer = setInterval(pollChat, 3000)
+  prescriptionTimer = setInterval(pollPrescriptions, 4000)
 })
-onUnmounted(() => clearInterval(ticker))
+onUnmounted(() => {
+  clearInterval(ticker)
+  clearInterval(chatTimer)
+  clearInterval(prescriptionTimer)
+})
 </script>
 
 <template>
-  <div class="page">
+  <div class="page workbench">
     <div class="page-head">
       <div>
         <h1 class="page-title">接诊工作台</h1>
@@ -280,7 +368,10 @@ onUnmounted(() => clearInterval(ticker))
                       <a-tag v-if="String(order.id) === String(selectedId)" color="processing">当前</a-tag>
                     </a-space>
                   </div>
-                  <a-typography-text strong class="mono queue-no">{{ order.orderNo }}</a-typography-text>
+                  <div class="queue-patient">{{ order.patientName || `患者 ${order.patientId}` }}</div>
+                  <a-typography-text type="secondary" class="queue-order-no mono">
+                    订单 {{ order.orderNo }}
+                  </a-typography-text>
                   <a-typography-paragraph
                     type="secondary"
                     :ellipsis="{ rows: 2 }"
@@ -288,7 +379,7 @@ onUnmounted(() => clearInterval(ticker))
                     :content="order.illnessDescription || '患者未填写病情描述'"
                   />
                   <div class="queue-foot">
-                    <a-typography-text type="secondary">患者 {{ order.patientId }}</a-typography-text>
+                    <a-typography-text type="secondary">问诊费</a-typography-text>
                     <a-typography-text strong>¥{{ order.consultationFee }}</a-typography-text>
                   </div>
                 </a-list-item>
@@ -318,7 +409,12 @@ onUnmounted(() => clearInterval(ticker))
                     {{ restOf(selected).text }}
                   </a-tag>
                 </a-space>
-                <a-typography-title :level="4" class="detail-title mono">{{ selected.orderNo }}</a-typography-title>
+                <a-typography-title :level="4" class="detail-title">
+                  {{ selected.patientName || `患者 ${selected.patientId}` }}
+                </a-typography-title>
+                <a-typography-text type="secondary" class="mono detail-order-no">
+                  订单 {{ selected.orderNo }}
+                </a-typography-text>
                 <a-typography-text type="secondary" class="detail-meta">
                   下单 {{ timeOf(selected.createdAt) }} · 支付 {{ timeOf(selected.paidAt) }} · 接诊 {{ timeOf(selected.acceptedAt) }}
                 </a-typography-text>
@@ -341,11 +437,79 @@ onUnmounted(() => clearInterval(ticker))
                 <template v-else-if="selected.status === 'IN_CONSULTATION'">
                   <a-button :disabled="Boolean(busy)" @click="openPrescription">
                     <template #icon><FileTextOutlined /></template>
-                    开处方
+                    {{ prescriptions.length ? '处方管理' : '开处方' }}
                   </a-button>
-                  <a-button type="primary" :disabled="Boolean(busy)" @click="confirmEnd(false)">有处方结束</a-button>
-                  <a-button danger :disabled="Boolean(busy)" @click="confirmEnd(true)">无处方结束</a-button>
+                  <a-tooltip :title="endHint(false)">
+                    <span>
+                      <a-button
+                        type="primary"
+                        :disabled="Boolean(busy) || !canEndWithPrescription"
+                        @click="confirmEnd(false)"
+                      >
+                        有处方结束
+                      </a-button>
+                    </span>
+                  </a-tooltip>
+                  <a-tooltip :title="endHint(true)">
+                    <span>
+                      <a-button
+                        danger
+                        :disabled="Boolean(busy) || !canEndWithoutPrescription"
+                        @click="confirmEnd(true)"
+                      >
+                        无处方结束
+                      </a-button>
+                    </span>
+                  </a-tooltip>
                 </template>
+              </a-space>
+            </div>
+
+            <a-alert
+              v-if="selected.status === 'IN_CONSULTATION' && blockers.length"
+              type="warning"
+              show-icon
+              message="请先处理未决处方，再结束问诊"
+              class="detail-alert"
+            >
+              <template #description>
+                <ul class="rx-blockers">
+                  <li v-for="rx in blockers" :key="rx.id">
+                    <a-button type="link" size="small" @click="openPrescriptionById(rx.id)">
+                      {{ RX_STATUS_LABEL[rx.status] }} · {{ rx.status === 'PENDING_REVIEW' ? '查看或撤回' : '修改或作废' }}
+                    </a-button>
+                    <span v-if="rx.rejectReason">{{ rx.rejectReason }}</span>
+                  </li>
+                </ul>
+              </template>
+            </a-alert>
+            <a-alert
+              v-else-if="usablePrescription"
+              :type="usablePrescription.status === 'DISPENSED' ? 'success' : 'info'"
+              show-icon
+              :message="usablePrescription.status === 'DISPENSED' ? '处方已核销' : '处方已通过审核，待核销'"
+              class="detail-alert"
+            >
+              <template #action>
+                <a-button size="small" @click="openPrescriptionById(usablePrescription.id)">查看处方</a-button>
+              </template>
+            </a-alert>
+
+            <div v-if="prescriptions.length" class="rx-strip">
+              <a-typography-text type="secondary" class="rx-strip-label">
+                本次问诊最近处方
+              </a-typography-text>
+              <a-space :size="[6, 6]" wrap>
+                <a-tag
+                  v-for="rx in prescriptions"
+                  :key="String(rx.id)"
+                  :color="RX_STATUS_COLOR[rx.status] || 'default'"
+                  class="rx-tag"
+                  @click="openPrescriptionById(rx.id)"
+                >
+                  {{ RX_STATUS_LABEL[rx.status] || rx.status }}
+                  <span class="rx-tag-time">{{ timeOf(rx.updatedAt) }}</span>
+                </a-tag>
               </a-space>
             </div>
 
@@ -355,7 +519,9 @@ onUnmounted(() => clearInterval(ticker))
               <a-tab-pane key="patient" tab="患者与病情">
                 <div class="panel">
                   <a-descriptions :column="{ xs: 1, sm: 2 }" size="small" bordered>
-                    <a-descriptions-item label="患者">ID {{ selected.patientId }}</a-descriptions-item>
+                    <a-descriptions-item label="患者">
+                      {{ selected.patientName || `ID ${selected.patientId}` }}
+                    </a-descriptions-item>
                     <a-descriptions-item label="问诊费">¥{{ selected.consultationFee }}</a-descriptions-item>
                     <a-descriptions-item label="状态版本">
                       <span class="mono">v{{ selected.version }}</span>
@@ -404,7 +570,7 @@ onUnmounted(() => clearInterval(ticker))
                     </div>
                   </a-spin>
 
-                  <div class="composer">
+                  <div v-if="selected.status === 'IN_CONSULTATION'" class="composer">
                     <a-textarea
                       v-model:value="chatInput"
                       :rows="2"
@@ -424,6 +590,9 @@ onUnmounted(() => clearInterval(ticker))
                       <a-button type="primary" :disabled="!chatInput.trim()" @click="send">发送</a-button>
                     </div>
                   </div>
+                  <a-typography-text v-else type="secondary">
+                    {{ selected.status === 'PENDING_ACCEPT' ? '接诊后可以发送消息' : '会话已结束，历史消息可查看' }}
+                  </a-typography-text>
                 </div>
               </a-tab-pane>
             </a-tabs>
@@ -466,6 +635,205 @@ onUnmounted(() => clearInterval(ticker))
 </template>
 
 <style scoped>
+.rx-blockers {
+  max-height: 7rem;
+  margin: 0;
+  padding-left: 1rem;
+  overflow: auto;
+}
+
+/* =========================================================================
+ * 整屏工作台：高度锁在视口内，左右两栏各自内部滚动，聊天输入框永远可见。
+ * 之前用 100vh - 340px 的固定聊天高度，窗口变矮/缩放后会把输入框顶出屏幕，
+ * 滑动到底部也看不全，这里改为 flex 分配剩余高度。
+ * ========================================================================= */
+.workbench {
+  height: calc(100vh - 112px);
+  min-height: 560px;
+  overflow: hidden;
+}
+
+.workbench > .page-head {
+  flex: none;
+}
+
+.workbench :deep(.ant-row) {
+  flex: 1;
+  min-height: 0;
+}
+
+.workbench :deep(.ant-col) {
+  height: 100%;
+}
+
+.queue-card,
+.detail-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.queue-card :deep(.ant-card-body),
+.detail-card :deep(.ant-card-body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.queue-card :deep(.ant-tabs) {
+  flex: none;
+}
+
+.queue-card :deep(.ant-tabs-content-holder) {
+  display: none;
+}
+
+.queue-card :deep(.ant-spin-nested-loading),
+.queue-card :deep(.ant-spin-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.queue-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.detail-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.detail-tabs :deep(.ant-tabs-nav) {
+  flex: none;
+}
+
+.detail-tabs :deep(.ant-tabs-content-holder) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-tabs :deep(.ant-tabs-content) {
+  height: 100%;
+}
+
+.detail-tabs :deep(.ant-tabs-tabpane) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.chat-pane {
+  height: 100%;
+  min-height: 0;
+}
+
+.chat-pane :deep(.ant-spin-nested-loading) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-pane :deep(.ant-spin-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 覆盖全局 .chat-body 的固定高度：只占聊天面板剩余空间，内部滚动。
+ * min-height 必须为 0：空间不足时宁可让聊天区变矮，也不能把它撑出父容器
+ * 压到输入框上（那正是“滑到底仍看不全”的根因之一）。 */
+.chat-pane .chat-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.rx-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.rx-strip-label {
+  font-size: 12px;
+}
+
+.rx-tag {
+  margin-inline-end: 0;
+  cursor: pointer;
+}
+
+.rx-tag-time {
+  margin-left: 6px;
+  opacity: 0.7;
+  font-size: 11px;
+}
+
+/* 矮屏优先保证聊天与输入框：收起处方标签条、压缩标题区，把高度让给消息区 */
+@media (max-height: 860px) {
+  .rx-strip {
+    display: none;
+  }
+
+  .detail-title {
+    margin: 4px 0 2px;
+  }
+
+  .detail-meta {
+    display: none;
+  }
+
+  .chat-pane {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 991px) {
+  .workbench {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .workbench :deep(.ant-col) {
+    height: auto;
+  }
+
+  .queue-card,
+  .detail-card {
+    height: auto;
+  }
+
+  .queue-list {
+    max-height: 420px;
+  }
+
+  .detail-tabs :deep(.ant-tabs-tabpane) {
+    height: auto;
+  }
+
+  .chat-pane .chat-body {
+    max-height: 60vh;
+  }
+}
+
 .queue-alert {
   margin-bottom: 16px;
 }
@@ -488,9 +856,20 @@ onUnmounted(() => clearInterval(ticker))
   margin-bottom: 4px;
 }
 
-.queue-no {
+.queue-patient {
   display: block;
-  font-size: 15px;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.queue-order-no {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .queue-illness {
@@ -517,6 +896,13 @@ onUnmounted(() => clearInterval(ticker))
   margin: 8px 0 4px;
 }
 
+.detail-order-no {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
 .detail-meta {
   font-size: 12px;
 }
@@ -530,7 +916,10 @@ onUnmounted(() => clearInterval(ticker))
 }
 
 .panel {
+  height: 100%;
+  overflow-y: auto;
   padding-top: 4px;
+  padding-right: 4px;
 }
 
 .section-title {

@@ -46,6 +46,9 @@ public class Prescription {
     private Long orderId;
     private Long doctorId;
     private Long patientId;
+    /** 仅供读模型展示，由 Mapper 子查询回填，不参与状态迁移。 */
+    private String patientName;
+    private String doctorName;
     private String diagnosis;
     private PrescriptionStatus status;
     private String rejectReason;
@@ -92,6 +95,14 @@ public class Prescription {
         prescription.updatedAt = now;
         prescription.replaceItems(items, false);
         return prescription;
+    }
+
+    /**
+     * 为读模型补患者/医生展示名，不参与业务规则、不落库。
+     */
+    public void attachDisplayNames(String patientName, String doctorName) {
+        this.patientName = patientName;
+        this.doctorName = doctorName;
     }
 
     /**

@@ -35,13 +35,28 @@ public class DrugAppService {
     public Drug createDrug(CurrentUser currentUser, String code, String name, String specification,
                            BigDecimal unitPrice, boolean prescriptionRequired) {
         assertMaintainer(currentUser);
-        if (drugQueryPort.findByCode(code).isPresent()) {
+        String finalCode = (code == null || code.isBlank()) ? generateCode() : code.trim();
+        if (drugQueryPort.findByCode(finalCode).isPresent()) {
             throw new BizException(ErrorCode.DUPLICATE_DRUG_CODE);
         }
-        Drug drug = Drug.create(code, name, specification, unitPrice, prescriptionRequired,
+        Drug drug = Drug.create(finalCode, name, specification, unitPrice, prescriptionRequired,
                 LocalDateTime.now());
         drugRepository.insert(drug);
         return drug;
+    }
+
+    /**
+     * 未传编码时自动生成 DRUG001、DRUG002……；跳过已被占用的编码。
+     * 前端不再要求管理员手填编码，避免手滑重复或漏填。
+     */
+    private String generateCode() {
+        for (int number = 1; number <= 9999; number++) {
+            String candidate = String.format("DRUG%03d", number);
+            if (drugQueryPort.findByCode(candidate).isEmpty()) {
+                return candidate;
+            }
+        }
+        throw new BizException(ErrorCode.CONFLICT.getCode(), "药品编码已用尽，请联系管理员处理");
     }
 
     /**

@@ -57,6 +57,12 @@ class RolePermissionRegistryTest {
         grant(Permission.PRESCRIPTION_REVIEW_ALL, Role.PHARMACIST);
         grant(Permission.PRESCRIPTION_DISPENSE_ALL, Role.PHARMACIST);
 
+        grant(Permission.REVIEW_CREATE_OWN, Role.PATIENT);
+        grant(Permission.REVIEW_READ_OWN, Role.PATIENT);
+        grant(Permission.REVIEW_READ_ASSIGNED, Role.DOCTOR);
+        grant(Permission.REVIEW_READ_ALL, Role.ADMIN);
+        grant(Permission.REVIEW_MODERATE_ALL, Role.ADMIN);
+
         grant(Permission.STATS_READ_ALL, Role.ADMIN);
         grant(Permission.AUDIT_READ_ALL, Role.ADMIN);
     }

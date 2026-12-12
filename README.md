@@ -169,3 +169,28 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 > 排障：处方相关接口若返回 `50000 服务器内部错误`，绝大多数是漏执行 `V7`/`V8`——缺列时 MySQL 会报 `Unknown column`。补跑上面两个脚本即可，无需重启后端或重新登录。
 
 问诊图片保存在后端启动目录下的 `storage/messages/{orderId}/`，已在 `.gitignore` 中忽略，无需额外建表。
+# S5 医生评价
+
+患者对已完成问诊提交五星评价（含 7 个可选分类星级、标签、文字、匿名），医生目录展示平均分，并支持按姓名/擅长/科室/医院搜索、职称/在线/医院等级筛选与价格/评分排序：
+
+```
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V9__s5_doctor_review.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V10__s5_doctor_search.sql"
+```
+
+- 一单一评，由 `doctor_review.order_id` 唯一键兜底；
+- 患者提交后默认 `VISIBLE`，管理员可隐藏违规评价，不物理删除；
+- 电子处方、评价均以真实订单/用户/医生归属为准，不信任前端传 ID。
+
+
+
+# 一键部署
+
+```bash
+cd deploy
+cp .env.example .env
+# 修改 MYSQL_ROOT_PASSWORD / JWT_SECRET
+docker compose up --build -d
+```
+
+打开 `http://localhost:8088`。详见 [deploy/README.md](deploy/README.md)。

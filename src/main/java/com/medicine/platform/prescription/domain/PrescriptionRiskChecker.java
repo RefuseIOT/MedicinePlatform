@@ -30,6 +30,8 @@ public final class PrescriptionRiskChecker {
     public static final String RULE_ANTIBIOTIC = "ANTIBIOTIC_LEVEL";
     public static final String RULE_VARIETY = "VARIETY_LIMIT";
     public static final String RULE_ONLINE_FORBIDDEN = "ONLINE_FORBIDDEN";
+    public static final String RULE_ABNORMAL_QUANTITY = "ABNORMAL_QUANTITY";
+    public static final String RULE_ABNORMAL_FREQUENCY = "ABNORMAL_FREQUENCY";
 
     private PrescriptionRiskChecker() {
     }
@@ -45,6 +47,7 @@ public final class PrescriptionRiskChecker {
             return risks;
         }
         for (PrescriptionItem item : items) {
+            checkAbnormalUsage(item, risks);
             DrugSafety drug = drugs == null ? null : drugs.get(item.getDrugId());
             if (drug == null) {
                 continue;
@@ -60,6 +63,23 @@ public final class PrescriptionRiskChecker {
 
     public static boolean hasRed(List<PrescriptionRisk> risks) {
         return risks != null && risks.stream().anyMatch(risk -> risk.level() == RiskLevel.RED);
+    }
+
+    /**
+     * 通用异常用量提示：不按单个药品设规则，只拦截明显像“多输一个 0”的数字。
+     * 992 个最小单位、每天 99 次这类值即使没有超过 999/数据库上限，也应该让医生核对。
+     */
+    private static void checkAbnormalUsage(PrescriptionItem item, List<PrescriptionRisk> risks) {
+        if (item.getQuantity() > 99) {
+            risks.add(new PrescriptionRisk(RULE_ABNORMAL_QUANTITY, RiskLevel.AMBER,
+                    item.getDrugNameSnapshot() + " 数量 " + item.getQuantity()
+                            + "，疑似多输一个 0（单张处方常规不超过 99 个最小单位）"));
+        }
+        if (item.getFrequencyPerDay() != null && item.getFrequencyPerDay() > 6) {
+            risks.add(new PrescriptionRisk(RULE_ABNORMAL_FREQUENCY, RiskLevel.AMBER,
+                    item.getDrugNameSnapshot() + " 每日 " + item.getFrequencyPerDay()
+                            + " 次，超出常规频率（通常不超过 6 次）"));
+        }
     }
 
     private static void checkDailyDose(PrescriptionItem item, DrugSafety drug,

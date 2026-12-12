@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.medicine.platform.catalog.domain.Doctor;
+import com.medicine.platform.catalog.domain.DoctorDetail;
 import com.medicine.platform.catalog.domain.DoctorProfile;
 import com.medicine.platform.catalog.domain.DoctorProfileRepository;
 
@@ -32,6 +33,11 @@ public class DoctorProfileRepositoryImpl implements DoctorProfileRepository {
     }
 
     @Override
+    public Optional<DoctorDetail> findDoctorDetail(Long userId) {
+        return Optional.ofNullable(doctorProfileMapper.findDoctorDetail(userId));
+    }
+
+    @Override
     public Long insert(DoctorProfile profile) {
         doctorProfileMapper.insert(profile);
         return profile.getUserId();
@@ -43,12 +49,15 @@ public class DoctorProfileRepositoryImpl implements DoctorProfileRepository {
     }
 
     @Override
-    public List<Doctor> findDoctors(Long departmentId, int offset, int limit) {
-        return doctorProfileMapper.findDoctors(departmentId, offset, limit);
+    public List<Doctor> findDoctors(Long departmentId, String keyword, String title, Boolean online,
+                                    String hospitalLevel, String sort, int offset, int limit) {
+        return doctorProfileMapper.findDoctors(departmentId, keyword, title, online,
+                hospitalLevel, sort, offset, limit);
     }
 
     @Override
-    public long countDoctors(Long departmentId) {
-        return doctorProfileMapper.countDoctors(departmentId);
+    public long countDoctors(Long departmentId, String keyword, String title, Boolean online,
+                             String hospitalLevel) {
+        return doctorProfileMapper.countDoctors(departmentId, keyword, title, online, hospitalLevel);
     }
 }

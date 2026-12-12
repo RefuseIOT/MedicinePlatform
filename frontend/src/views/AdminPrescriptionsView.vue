@@ -39,9 +39,8 @@ const detailOpen = ref(false)
 const SIZE = 20
 
 const columns = [
-  { title: '处方号', dataIndex: 'prescriptionNo', key: 'prescriptionNo', width: 200 },
-  { title: '患者', dataIndex: 'patientId', key: 'patientId', width: 140 },
-  { title: '医生', dataIndex: 'doctorId', key: 'doctorId', width: 140 },
+  { title: '患者 / 处方号', dataIndex: 'patientName', key: 'patientName', width: 230 },
+  { title: '开方医生', dataIndex: 'doctorName', key: 'doctorName', width: 150 },
   { title: '诊断', dataIndex: 'diagnosis', key: 'diagnosis', ellipsis: true },
   { title: '金额', dataIndex: 'totalAmount', key: 'totalAmount', width: 120, align: 'right' },
   { title: '状态', dataIndex: 'status', key: 'status', width: 110 },
@@ -78,7 +77,8 @@ const filteredItems = computed(() => {
   const [from, to] = range.value || []
   return items.value.filter((row) => {
     if (kw) {
-      const haystack = [row.prescriptionNo, row.patientId, row.doctorId, row.diagnosis]
+      const haystack = [row.prescriptionNo, row.patientId, row.patientName,
+        row.doctorId, row.doctorName, row.diagnosis]
         .map((value) => String(value ?? '').toLowerCase())
         .join(' ')
       if (!haystack.includes(kw)) return false
@@ -224,14 +224,12 @@ onMounted(() => load())
         @change="onTableChange"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'prescriptionNo'">
-            <b>{{ record.prescriptionNo }}</b>
+          <template v-if="column.key === 'patientName'">
+            <b>{{ record.patientName || `患者 ${record.patientId}` }}</b>
+            <div class="rx-no-small mono">{{ record.prescriptionNo }}</div>
           </template>
-          <template v-else-if="column.key === 'patientId'">
-            <span class="mono">{{ record.patientId }}</span>
-          </template>
-          <template v-else-if="column.key === 'doctorId'">
-            <span class="mono">{{ record.doctorId }}</span>
+          <template v-else-if="column.key === 'doctorName'">
+            {{ record.doctorName || `ID ${record.doctorId}` }}
           </template>
           <template v-else-if="column.key === 'diagnosis'">
             {{ record.diagnosis || '—' }}
@@ -268,10 +266,10 @@ onMounted(() => load())
         <a-spin :spinning="detailBusy">
           <a-descriptions bordered size="small" :column="2">
             <a-descriptions-item label="患者">
-              <span class="mono">{{ selected.patientId }}</span>
+              {{ selected.patientName || `ID ${selected.patientId}` }}
             </a-descriptions-item>
             <a-descriptions-item label="医生">
-              <span class="mono">{{ selected.doctorId }}</span>
+              {{ selected.doctorName || `ID ${selected.doctorId}` }}
             </a-descriptions-item>
             <a-descriptions-item label="诊断">{{ selected.diagnosis || '未填写' }}</a-descriptions-item>
             <a-descriptions-item label="总额"><b>¥{{ selected.totalAmount }}</b></a-descriptions-item>
@@ -342,6 +340,13 @@ onMounted(() => load())
   gap: 8px;
   align-items: center;
   margin-bottom: 16px;
+}
+
+.rx-no-small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .detail-no {

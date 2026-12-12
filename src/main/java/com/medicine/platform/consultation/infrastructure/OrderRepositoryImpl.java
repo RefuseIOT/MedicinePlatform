@@ -29,12 +29,22 @@ public class OrderRepositoryImpl implements OrderRepository {
 
     @Override
     public Optional<ConsultationOrder> findByIdAndPatientId(Long id, Long patientId) {
-        return Optional.ofNullable(consultationOrderMapper.findByIdAndPatientId(id, patientId));
+        return Optional.ofNullable(consultationOrderMapper.findByIdAndPatientId(id, patientId, false));
     }
 
     @Override
     public Optional<ConsultationOrder> findByIdAndDoctorId(Long id, Long doctorId) {
-        return Optional.ofNullable(consultationOrderMapper.findByIdAndDoctorId(id, doctorId));
+        return Optional.ofNullable(consultationOrderMapper.findByIdAndDoctorId(id, doctorId, false));
+    }
+
+    @Override
+    public Optional<ConsultationOrder> findByIdAndDoctorIdForUpdate(Long id, Long doctorId) {
+        return Optional.ofNullable(consultationOrderMapper.findByIdAndDoctorId(id, doctorId, true));
+    }
+
+    @Override
+    public Optional<ConsultationOrder> findByIdAndPatientIdForUpdate(Long id, Long patientId) {
+        return Optional.ofNullable(consultationOrderMapper.findByIdAndPatientId(id, patientId, true));
     }
 
     @Override

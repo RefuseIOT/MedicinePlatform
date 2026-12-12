@@ -63,6 +63,7 @@ public class SecurityConfig {
             /* 基础数据 */
             new ApiRule(HttpMethod.GET, "/api/v1/departments", Permission.CATALOG_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/doctors", Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*", Permission.CATALOG_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/drugs", Permission.DRUG_READ_ALL.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/drugs", Permission.DRUG_MANAGE_ALL.code()),
             new ApiRule(HttpMethod.PUT, "/api/v1/drugs/*", Permission.DRUG_MANAGE_ALL.code()),
@@ -79,6 +80,8 @@ public class SecurityConfig {
                     Permission.ORDER_ACCEPT_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/refuse",
                     Permission.ORDER_REJECT_ASSIGNED.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/prescription-completion-status",
+                    Permission.ORDER_FINISH_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/end",
                     Permission.ORDER_FINISH_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/refund",
@@ -102,6 +105,20 @@ public class SecurityConfig {
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/messages",
                     Permission.MESSAGE_SEND_ORDER.code()),
 
+            /* 医生评价 */
+            new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/review",
+                    Permission.REVIEW_CREATE_OWN.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/review",
+                    Permission.REVIEW_READ_OWN.code(),
+                    Permission.REVIEW_READ_ASSIGNED.code(),
+                    Permission.REVIEW_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*/reviews",
+                    Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/doctors/*/rating",
+                    Permission.CATALOG_READ_ALL.code()),
+            new ApiRule(HttpMethod.PATCH, "/api/v1/admin/reviews/*/status",
+                    Permission.REVIEW_MODERATE_ALL.code()),
+
             /* 处方 */
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/prescriptions",
                     Permission.PRESCRIPTION_CREATE_ASSIGNED.code()),
@@ -117,6 +134,8 @@ public class SecurityConfig {
                     Permission.PRESCRIPTION_READ_OWN.code(),
                     Permission.PRESCRIPTION_READ_REVIEW.code(),
                     Permission.PRESCRIPTION_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/prescriptions",
+                    Permission.PRESCRIPTION_READ_OWN.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/prescriptions/*",
                     Permission.PRESCRIPTION_READ_OWN.code(),
                     Permission.PRESCRIPTION_READ_REVIEW.code(),
@@ -168,6 +187,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     // 匿名接口：登录、注册、接口文档
                     auth.requestMatchers("/api/v1/auth/login", "/api/v1/auth/register").permitAll();
+                    auth.requestMatchers("/api/v1/health").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     // 第 2 道闸门：URL 规则 → 权限点
                     RULES.forEach(rule -> auth.requestMatchers(rule.method(), rule.pattern())

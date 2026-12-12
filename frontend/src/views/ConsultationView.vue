@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { messageApi, orderApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -25,6 +25,7 @@ const sending = ref(false)
 const sendError = ref('')
 const failedText = ref('')
 const uploading = ref(false)
+let pollTimer = null
 
 const STATUS_LABEL = {
   PENDING_PAYMENT: '待支付',
@@ -51,9 +52,15 @@ const sortedMessages = computed(() =>
 const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
 const counterpartLabel = computed(() =>
   auth.user.role === 'PATIENT'
-    ? `医生 ID ${selected.value?.doctorId || '-'}`
-    : `患者 ID ${selected.value?.patientId || '-'}`,
+    ? (selected.value?.doctorName || `医生 ID ${selected.value?.doctorId || '-'}`)
+    : (selected.value?.patientName || `患者 ID ${selected.value?.patientId || '-'}`),
 )
+
+function counterpartOf(order) {
+  return auth.user.role === 'PATIENT'
+    ? (order.doctorName || `医生 ${order.doctorId}`)
+    : (order.patientName || `患者 ${order.patientId}`)
+}
 
 function statusLabel(value) {
   return STATUS_LABEL[value] || value
@@ -191,7 +198,35 @@ async function onPickImage(file) {
   return false
 }
 
-onMounted(loadOrders)
+/** 3 秒轮询最新消息：满足 NFR-04「消息发送后 3 秒内对方可见」。 */
+async function pollLatest() {
+  if (document.visibilityState === 'hidden' || !selectedId.value || loading.value) return
+  if (!canSend.value) return
+  const version = conversationVersion
+  try {
+    const first = await messageApi.list(selectedId.value, { page: 1, size: PAGE_SIZE })
+    if (version !== conversationVersion) return
+    let latest = first
+    const total = Number(first.total || 0)
+    if (total > PAGE_SIZE) {
+      latest = await messageApi.list(selectedId.value, { page: Math.ceil(total / PAGE_SIZE), size: PAGE_SIZE })
+    }
+    if (version !== conversationVersion) return
+    const merged = new Map(messages.value.map((message) => [String(message.id), message]))
+    for (const message of latest.items || []) merged.set(String(message.id), message)
+    messages.value = [...merged.values()]
+  } catch {
+    // 轮询失败不打断当前会话，下一轮或手动刷新继续。
+  }
+}
+
+onMounted(async () => {
+  await loadOrders()
+  pollTimer = window.setInterval(pollLatest, 3000)
+})
+onUnmounted(() => {
+  if (pollTimer) window.clearInterval(pollTimer)
+})
 </script>
 
 <template>
@@ -243,9 +278,10 @@ onMounted(loadOrders)
                 <a-button type="text" block class="order-link" @click="choose(item.id)">
                   <span class="order-body">
                     <span class="order-line">
-                      <a-typography-text strong class="mono">{{ item.orderNo }}</a-typography-text>
+                      <a-typography-text strong>{{ counterpartOf(item) }}</a-typography-text>
                       <a-tag :color="statusColor(item.status)">{{ statusLabel(item.status) }}</a-tag>
                     </span>
+                    <span class="order-no-small mono">{{ item.orderNo }}</span>
                     <span class="order-desc">{{ item.illnessDescription || '暂无病情描述' }}</span>
                     <span class="order-time muted mono">{{ shortTime(item.createdAt) }}</span>
                     <span v-if="String(item.id) === selectedId" class="order-current">
@@ -263,9 +299,10 @@ onMounted(loadOrders)
         <a-card v-if="selected" :bordered="false" class="chat-card">
           <template #title>
             <div class="chat-title">
-              <span class="mono">{{ selected.orderNo }}</span>
+              <span class="chat-counterpart">{{ counterpartLabel }}</span>
+              <small class="mono order-no-small">订单 {{ selected.orderNo }}</small>
               <a-typography-text type="secondary">
-                {{ auth.user.name }} · {{ counterpartLabel }}
+                {{ auth.user.name }} · {{ selected.patientName || '患者' }} / {{ selected.doctorName || '医生' }}
               </a-typography-text>
             </div>
           </template>
@@ -279,9 +316,9 @@ onMounted(loadOrders)
                 {{ selected.illnessDescription || '暂无病情描述' }}
               </a-descriptions-item>
               <a-descriptions-item label="订单信息">
-                <span class="mono">
-                  订单 ID {{ selected.id }} · 患者 {{ selected.patientId }} · 医生 {{ selected.doctorId }}
-                </span>
+                患者 {{ selected.patientName || `ID ${selected.patientId}` }} ·
+                医生 {{ selected.doctorName || `ID ${selected.doctorId}` }}
+                <span class="mono order-id-small"> · 订单 ID {{ selected.id }}</span>
               </a-descriptions-item>
             </a-descriptions>
 
@@ -367,7 +404,7 @@ onMounted(loadOrders)
                 </a-button>
               </div>
               <a-typography-text v-if="!canSend" type="secondary">
-                仅 IN_CONSULTATION 状态允许发送，其他状态只读。
+                问诊中可以发送消息；问诊结束或取消后可查看历史。
               </a-typography-text>
               <a-alert v-if="sendError" type="error" show-icon :message="sendError">
                 <template #action>
@@ -416,6 +453,20 @@ onMounted(loadOrders)
   gap: 8px;
 }
 
+.order-no-small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.chat-counterpart {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
+}
+
 .order-desc {
   display: block;
   margin-top: 4px;
@@ -438,6 +489,12 @@ onMounted(loadOrders)
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.order-id-small {
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .chat-inner {

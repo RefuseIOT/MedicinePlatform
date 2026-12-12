@@ -64,6 +64,18 @@ class DrugAppServiceTest {
     }
 
     @Test
+    void createDrugGeneratesCodeWhenMissing() {
+        CurrentUser pharmacist = pharmacist();
+        when(drugQueryPort.findByCode(anyString())).thenReturn(Optional.empty());
+
+        Drug result = drugAppService.createDrug(pharmacist, null, "阿莫西林胶囊",
+                "0.25g×24粒", new BigDecimal("18.50"), true);
+
+        assertThat(result.getCode()).isEqualTo("DRUG001");
+        verify(drugRepository).insert(result);
+    }
+
+    @Test
     void createDrugRejectsDuplicateCode() {
         CurrentUser pharmacist = pharmacist();
         when(drugQueryPort.findByCode("DRUG001")).thenReturn(Optional.of(drug()));

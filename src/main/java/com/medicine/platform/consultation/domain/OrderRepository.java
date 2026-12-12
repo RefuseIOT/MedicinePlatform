@@ -18,6 +18,11 @@ public interface OrderRepository {
 
     Optional<ConsultationOrder> findByIdAndDoctorId(Long id, Long doctorId);
 
+    /** 在事务内锁定订单，与结束问诊、创建处方和发送消息串行。 */
+    Optional<ConsultationOrder> findByIdAndDoctorIdForUpdate(Long id, Long doctorId);
+
+    Optional<ConsultationOrder> findByIdAndPatientIdForUpdate(Long id, Long patientId);
+
     /**
      * 插入新订单，返回数据库生成的主键。
      */

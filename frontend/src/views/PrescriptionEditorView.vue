@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   DeleteOutlined,
+  EditOutlined,
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons-vue'
@@ -12,122 +13,503 @@ import { message } from 'ant-design-vue'
 import { drugApi, orderApi, prescriptionApi } from '@/services/api'
 
 const route = useRoute()
-const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false), pending = ref(''), lookupBusy = ref(false)
-const error = ref(''), lookupId = ref('')
-const form = reactive({ id: '', prescriptionNo: '', orderId: '', patientId: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
-const statusLabel = { DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回', PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废' }
-const statusColor = { DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error', PENDING_DISPENSING: 'warning', DISPENSED: 'success', CANCELLED: 'default' }
+const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false), pending = ref('')
+const error = ref('')
+const editorRef = ref(null)
+
+const form = reactive({
+  id: '',
+  prescriptionNo: '',
+  orderId: '',
+  patientId: '',
+  patientName: '',
+  status: 'DRAFT',
+  version: '',
+  diagnosis: '',
+  rejectReason: '',
+  totalAmount: '',
+  items: [],
+})
+
+const statusLabel = {
+  DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回',
+  PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废',
+}
+const statusColor = {
+  DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error',
+  PENDING_DISPENSING: 'warning', DISPENSED: 'success', CANCELLED: 'default',
+}
+const statusOptions = [
+  { value: '', label: '全部状态' },
+  ...Object.entries(statusLabel).map(([value, label]) => ({ value, label })),
+]
+const showCancel = ref(false)
+const cancelReason = ref('')
 const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.status))
+
+/* ----------------------------- 处方列表（按患者姓名查找） ----------------------------- */
+
+const list = ref([])
+const listLoading = ref(false)
+const listTotal = ref(0)
+const listPage = ref(1)
+const listSize = 8
+const listKeyword = ref('')
+const listStatus = ref('')
+const listTotalPages = computed(() => Math.max(1, Math.ceil(listTotal.value / listSize)))
+
+const listColumns = [
+  { title: '患者', key: 'patient', width: 140 },
+  { title: '状态', key: 'status', width: 130 },
+  { title: '诊断', key: 'diagnosis', ellipsis: true },
+  { title: '明细', key: 'items', width: 130 },
+  { title: '总额', key: 'total', width: 110, align: 'right' },
+  { title: '更新时间', key: 'updatedAt', width: 160 },
+  { title: '操作', key: 'actions', width: 120, align: 'right' },
+]
+
+async function loadList(page = listPage.value) {
+  listLoading.value = true
+  try {
+    const data = await prescriptionApi.listMine({
+      page,
+      size: listSize,
+      status: listStatus.value || undefined,
+      patientName: listKeyword.value.trim() || undefined,
+    })
+    list.value = data?.items || []
+    listTotal.value = Number(data?.total || 0)
+    listPage.value = Number(data?.page || page)
+    // 当前页被筛空时自动退回上一页，避免停在空白页
+    if (!list.value.length && listPage.value > 1) await loadList(listPage.value - 1)
+  } catch (e) {
+    error.value = `处方列表加载失败：${e.message}`
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function searchList() {
+  listPage.value = 1
+  loadList(1)
+}
+
+function resetSearch() {
+  listKeyword.value = ''
+  listStatus.value = ''
+  searchList()
+}
+
+function goPage(delta) {
+  const next = listPage.value + delta
+  if (next < 1 || next > listTotalPages.value) return
+  listPage.value = next
+  loadList(next)
+}
+
+/** 从列表打开处方：加载详情后滚动到编辑区，医生不需要记处方 ID。 */
+async function openPrescription(id) {
+  busy.value = true
+  error.value = ''
+  try {
+    hydrate(await prescriptionApi.detail(id))
+    await nextTick()
+    editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (e) {
+    error.value = e.status === 403 ? '该处方不属于当前医生' : e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+/* ----------------------------- 结构化剂量与单位联动 ----------------------------- */
+
+const MASS_FACTOR = { g: 1, mg: 0.001, ug: 0.000001 }
+const COUNT_UNITS = new Set(['粒', '片', '袋', '支', '丸', '滴', '贴', '瓶'])
+const UNIT_LABEL = {
+  g: '克', mg: '毫克', ug: '微克', ml: '毫升',
+  粒: '粒', 片: '片', 袋: '袋', 支: '支', 丸: '丸', 滴: '滴', 贴: '贴', 瓶: '瓶',
+}
+
+function normalizeUnit(unit) {
+  const value = String(unit || '').trim().toLowerCase()
+  if (['克', 'g', 'gram'].includes(value)) return 'g'
+  if (['毫克', 'mg'].includes(value)) return 'mg'
+  if (['微克', 'μg', 'ug', 'mcg'].includes(value)) return 'ug'
+  if (['毫升', 'ml'].includes(value)) return 'ml'
+  return String(unit || '').trim()
+}
+
+function unitLabel(unit) {
+  return UNIT_LABEL[normalizeUnit(unit)] || unit || ''
+}
+
+function drugById(drugId) {
+  return drugs.value.find((drug) => String(drug.id) === String(drugId)) || null
+}
+
+/** 从规格（如 0.25g×24粒）里解析最小包装单位，决定“粒/片/袋”这类单位选项。 */
+function packagingUnit(drug) {
+  const matched = String(drug?.specification || '').match(/[×x*]\s*\d+\s*(粒|片|袋|支|丸|滴|贴|瓶)/)
+  return matched ? matched[1] : ''
+}
+
+const isMassUnit = (unit) => ['g', 'mg', 'ug'].includes(normalizeUnit(unit))
+
+function unitOptionsFor(record) {
+  const options = ['g', 'mg', 'ug']
+  const pack = packagingUnit(drugById(record.drugId))
+  if (pack && !options.includes(pack)) options.push(pack)
+  if (normalizeUnit(drugById(record.drugId)?.doseUnit) === 'ml') options.push('ml')
+  const current = normalizeUnit(record.doseUnit)
+  if (current && !options.includes(current)) options.push(current)
+  return options.map((value) => ({ value, label: UNIT_LABEL[value] || value }))
+}
+
+/**
+ * 单次剂量 → 药品最小单位数（粒/片/袋）。
+ *
+ * 与后端 DoseCalculator 同一套规则：质量单位按 drug.strength 折算，
+ * 粒/片/袋按最小单位直接计数，无法换算时保留手填数量。
+ */
+function unitsPerDose(record) {
+  const dose = Number(record.singleDose)
+  if (!(dose > 0)) return null
+  const unit = normalizeUnit(record.doseUnit)
+  const drug = drugById(record.drugId)
+  if (isMassUnit(unit)) {
+    const doseGram = dose * MASS_FACTOR[unit]
+    const strength = Number(drug?.strength)
+    const strengthUnit = normalizeUnit(drug?.doseUnit)
+    if (strength > 0 && isMassUnit(strengthUnit)) {
+      return doseGram / (strength * MASS_FACTOR[strengthUnit])
+    }
+    return null
+  }
+  if (unit === 'ml') {
+    const strength = Number(drug?.strength)
+    if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return dose / strength
+  }
+  return COUNT_UNITS.has(unit) ? dose : null
+}
+
+function structuredComplete(record) {
+  return Number(record.singleDose) > 0
+    && Number(record.frequencyPerDay) > 0
+    && Number(record.days) > 0
+    && Boolean(record.doseUnit)
+}
+
+function formatNumber(value) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return ''
+  return String(Number(number.toFixed(3)))
+}
+
+function dosageText(record) {
+  if (!structuredComplete(record)) return record.dosage || ''
+  return `每次 ${formatNumber(record.singleDose)}${unitLabel(record.doseUnit)}，每日 ${record.frequencyPerDay} 次，共 ${record.days} 天`
+}
+
+/** 天数/剂量/次数/单位变化 → 自动重算总量与用法用量（向上取整到最小单位）。 */
+function recalcFromDose(record) {
+  const perDose = unitsPerDose(record)
+  const frequency = Number(record.frequencyPerDay)
+  const days = Number(record.days)
+  if (perDose > 0 && frequency > 0 && days > 0) {
+    // 减 1e-9 再向上取整，避免 500mg 折算成 2.0000000001 粒后被进成 3 粒
+    const total = Math.ceil(perDose * frequency * days - 1e-9)
+    record.quantity = Math.min(999, Math.max(1, total))
+  }
+  record.dosage = dosageText(record)
+}
+
+/** 直接改数量时，用数量反推天数，保证「总量 = 单次 × 每日次数 × 天数」不脱节。 */
+function onQuantityChange(record) {
+  const perDose = unitsPerDose(record)
+  const frequency = Number(record.frequencyPerDay)
+  const quantity = Number(record.quantity)
+  if (quantity > 0 && perDose > 0 && frequency > 0) {
+    record.days = Math.min(30, Math.max(1, Math.ceil(quantity / (perDose * frequency) - 1e-9)))
+  }
+  recalcFromDose(record)
+}
+
+function onUnitChange(record) {
+  recalcFromDose(record)
+  const drug = drugById(record.drugId)
+  const strength = Number(drug?.strength)
+  if (strength > 0 && isMassUnit(record.doseUnit)) {
+    message.info(`已切换为「${unitLabel(record.doseUnit)}」，总量与金额按药品含量重新折算`)
+  }
+}
+
+const estimatedTotal = computed(() => {
+  const total = form.items.reduce((sum, item) => {
+    const price = Number(drugById(item.drugId)?.unitPrice)
+    const quantity = Number(item.quantity)
+    if (!Number.isFinite(price) || !Number.isFinite(quantity)) return sum
+    return sum + price * quantity
+  }, 0)
+  return total.toFixed(2)
+})
+
+/* ----------------------------- 药品与订单选项 ----------------------------- */
 
 const orderOptions = computed(() => {
   const options = orders.value.map((order) => ({
     value: String(order.id),
-    label: `${order.orderNo} · 患者 ${order.patientId}`,
+    label: `${order.patientName || `患者 ${order.patientId}`} · ${order.orderNo}`,
   }))
-  // 已加载的处方可能属于已结束的订单，补一条只读回显，避免下拉框显示空白
   if (form.orderId && !options.some((item) => item.value === String(form.orderId))) {
     options.unshift({
       value: String(form.orderId),
-      label: `订单 #${form.orderId} · 患者 ${form.patientId || '—'}`,
+      label: `患者 ${form.patientName || form.patientId || '—'} · 订单 #${form.orderId}`,
     })
   }
   return options
 })
+
 const drugOptions = computed(() => drugs.value.map((drug) => ({
   value: String(drug.id),
   label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
 })))
 
+const doseWarnings = computed(() => {
+  const warnings = []
+  form.items.forEach((item, index) => {
+    const name = drugById(item.drugId)?.name || `第 ${index + 1} 行`
+    const quantity = Number(item.quantity)
+    const frequency = item.frequencyPerDay === null || item.frequencyPerDay === ''
+      ? null : Number(item.frequencyPerDay)
+    const singleDose = item.singleDose === null || item.singleDose === ''
+      ? null : Number(item.singleDose)
+    if (quantity > 99) warnings.push(`${name}：数量 ${quantity}，疑似多输一个 0（常规不超过 99）`)
+    if (frequency != null && frequency > 6) warnings.push(`${name}：每日 ${frequency} 次，常规不超过 6 次`)
+    if (singleDose != null && singleDose > 100) {
+      // 毫克/微克换算成克后再判断，避免 500 毫克被误报成 500 克
+      const massUnit = isMassUnit(item.doseUnit) ? normalizeUnit(item.doseUnit) : null
+      const doseInGram = massUnit ? singleDose * MASS_FACTOR[massUnit] : null
+      if (doseInGram === null || doseInGram > 100) {
+        warnings.push(`${name}：单次剂量 ${singleDose}${unitLabel(item.doseUnit)}，请核对单位和剂量`)
+      }
+    }
+  })
+  return warnings
+})
+
 const columns = [
-  { title: '#', key: 'index', width: 56, align: 'center' },
-  { title: '药品', key: 'drugId', width: 260 },
-  { title: '数量', key: 'quantity', width: 100 },
-  { title: '单次剂量', key: 'singleDose', width: 120 },
+  { title: '#', key: 'index', width: 48, align: 'center' },
+  { title: '药品', key: 'drugId', width: 230 },
+  { title: '数量', key: 'quantity', width: 90 },
+  { title: '单次剂量', key: 'singleDose', width: 100 },
   { title: '单位', key: 'doseUnit', width: 96 },
-  { title: '每日次数', key: 'frequencyPerDay', width: 110 },
+  { title: '每日次数', key: 'frequencyPerDay', width: 96 },
+  { title: '天数', key: 'days', width: 84 },
   { title: '用法用量', key: 'dosage', width: 240 },
-  { title: '天数', key: 'days', width: 96 },
   { title: '操作', key: 'actions', width: 120, fixed: 'right', align: 'center' },
 ]
 
-/** 明细行没有后端 ID，用本地递增 key 保证表格行的稳定渲染（不会进入 payload）。 */
 let itemSeq = 0
 function nextKey() { itemSeq += 1; return itemSeq }
 
 function addItem() {
-  if (form.items.length < 5) form.items.push({ key: nextKey(), drugId: '', quantity: 1, dosage: '', days: 1, singleDose: null, doseUnit: 'g', frequencyPerDay: null })
-}
-/** 结构化剂量填全时，自动算数量并拼出「用法用量」文本，两者不脱节。 */
-function syncItem(item) {
-  const dose = Number(item.singleDose)
-  const freq = Number(item.frequencyPerDay)
-  const days = Number(item.days)
-  if (dose > 0 && freq > 0 && days > 0) {
-    item.quantity = Math.ceil(dose * freq * days)
-    item.dosage = `每次 ${dose}${item.doseUnit || ''}，每日 ${freq} 次，共 ${days} 天`
+  if (form.items.length < 5) {
+    form.items.push({
+      key: nextKey(), drugId: '', quantity: 1, dosage: '', days: 1,
+      singleDose: null, doseUnit: 'g', frequencyPerDay: null,
+    })
   }
 }
-function move(index, offset) { const next = index + offset; if (next < 0 || next >= form.items.length) return; [form.items[index], form.items[next]] = [form.items[next], form.items[index]] }
-function payload() { return { diagnosis: form.diagnosis.trim(), items: form.items.map((item) => ({ drugId: String(item.drugId), quantity: Number(item.quantity), dosage: item.dosage.trim(), days: Number(item.days), singleDose: item.singleDose === '' || item.singleDose === null ? null : Number(item.singleDose), doseUnit: item.doseUnit || null, frequencyPerDay: item.frequencyPerDay === '' || item.frequencyPerDay === null ? null : Number(item.frequencyPerDay) })) } }
+function move(index, offset) {
+  const next = index + offset
+  if (next < 0 || next >= form.items.length) return
+  ;[form.items[index], form.items[next]] = [form.items[next], form.items[index]]
+}
+
+function payload() {
+  return {
+    diagnosis: form.diagnosis.trim(),
+    items: form.items.map((item) => ({
+      drugId: String(item.drugId),
+      quantity: Number(item.quantity),
+      dosage: (item.dosage || '').trim(),
+      days: Number(item.days),
+      singleDose: item.singleDose === '' || item.singleDose === null ? null : Number(item.singleDose),
+      doseUnit: item.doseUnit || null,
+      frequencyPerDay: item.frequencyPerDay === '' || item.frequencyPerDay === null
+        ? null : Number(item.frequencyPerDay),
+    })),
+  }
+}
+
 function validate({ forSubmit = false } = {}) {
-  if (!form.id && !form.orderId) return '请选择 IN_CONSULTATION 订单'
+  if (!form.id && !form.orderId) return '请选择问诊中订单'
+  if (!form.id && !orders.value.some((order) => String(order.id) === String(form.orderId))) {
+    return '请选择当前问诊中的订单；已结束订单不能再新建处方'
+  }
   if (form.diagnosis.length > 500) return '诊断最多 500 字'
   if (forSubmit && !form.diagnosis.trim()) return '提交审核前必须填写诊断'
-  if (form.items.length < 1 || form.items.length > 5) return '处方明细需要 1–5 条'
-  if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) return '同一药品不能重复添加'
-  if (form.items.some((item) => !item.drugId || item.quantity < 1 || item.quantity > 999 || !item.dosage.trim() || item.dosage.length > 255 || item.days < 1 || item.days > 30)) return '请完整填写药品、数量 1–999、用法用量和用药天数 1–30'
+  if (forSubmit && !form.items.length) return '提交审核前至少需要 1 条处方明细'
+  if (form.items.length > 5) return '处方明细最多 5 条'
+  if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) {
+    return '同一药品不能重复添加'
+  }
+  if (form.items.some((item) => !item.drugId || item.quantity < 1 || item.quantity > 999
+    || !String(item.dosage || '').trim() || item.dosage.length > 255
+    || item.days < 1 || item.days > 30)) {
+    return '请完整填写药品、数量 1–999、用法用量和用药天数 1–30'
+  }
+  if (form.items.some((item) => item.frequencyPerDay !== null && item.frequencyPerDay !== ''
+    && (Number(item.frequencyPerDay) < 1 || Number(item.frequencyPerDay) > 6))) {
+    return '每日次数需在 1–6 次之间，请核对是否多输了一个 0'
+  }
   return ''
 }
+
 function hydrate(data) {
-  Object.assign(form, { id: String(data.id), prescriptionNo: data.prescriptionNo, orderId: String(data.orderId), patientId: String(data.patientId), status: data.status, version: data.version, diagnosis: data.diagnosis || '', rejectReason: data.rejectReason || '', totalAmount: String(data.totalAmount || '0.00'), items: (data.items || []).map((item) => ({ key: nextKey(), drugId: String(item.drugId), quantity: item.quantity, dosage: item.dosage ?? '', days: item.days, singleDose: item.singleDose ?? null, doseUnit: item.doseUnit ?? 'g', frequencyPerDay: item.frequencyPerDay ?? null })) })
-  lookupId.value = String(data.id)
+  Object.assign(form, {
+    id: String(data.id),
+    prescriptionNo: data.prescriptionNo,
+    orderId: String(data.orderId),
+    patientId: String(data.patientId),
+    patientName: data.patientName || '',
+    status: data.status,
+    version: data.version,
+    diagnosis: data.diagnosis || '',
+    rejectReason: data.rejectReason || '',
+    totalAmount: String(data.totalAmount || '0.00'),
+    items: (data.items || []).map((item) => ({
+      key: nextKey(),
+      drugId: String(item.drugId),
+      quantity: item.quantity,
+      dosage: item.dosage ?? '',
+      days: item.days,
+      singleDose: item.singleDose ?? null,
+      doseUnit: normalizeUnit(item.doseUnit ?? 'g') || 'g',
+      frequencyPerDay: item.frequencyPerDay ?? null,
+    })),
+  })
 }
-function newDraft() {
-  Object.assign(form, { id: '', prescriptionNo: '', orderId: '', patientId: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '', totalAmount: '', items: [] })
-  error.value = ''; lookupId.value = ''; addItem()
+
+function newDraft(orderId = '') {
+  Object.assign(form, {
+    id: '', prescriptionNo: '', orderId: orderId ? String(orderId) : '', patientId: '',
+    patientName: '', status: 'DRAFT', version: '', diagnosis: '', rejectReason: '',
+    totalAmount: '', items: [],
+  })
+  error.value = ''
 }
-async function loadExisting() {
-  if (!/^\d+$/.test(lookupId.value.trim())) return (error.value = '请输入数字处方 ID')
-  busy.value = true; lookupBusy.value = true; error.value = ''
-  try { hydrate(await prescriptionApi.detail(lookupId.value.trim())); message.success('处方详情已加载') }
-  catch (e) { error.value = e.status === 404 ? '处方不存在或不属于当前医生' : e.message }
-  finally { busy.value = false; lookupBusy.value = false }
+
+/** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
+async function openFromWorkbench(orderId) {
+  try {
+    hydrate(await prescriptionApi.byOrder(orderId))
+  } catch (e) {
+    if (e.status === 403 || e.status === 404) newDraft(orderId)
+    else error.value = e.message
+  }
 }
+
 async function saveDraft() {
   error.value = validate()
   if (error.value) return
-  busy.value = true; pending.value = 'save'
+  busy.value = true
+  pending.value = 'save'
   try {
     const isUpdate = Boolean(form.id)
     const data = isUpdate
       ? await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
       : await prescriptionApi.createDraft(form.orderId, payload())
     hydrate(data)
-    message.success(isUpdate ? '处方草稿已保存' : '处方草稿已创建')
-  } catch (e) { error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message }
-  finally { busy.value = false; pending.value = '' }
+    message.success(isUpdate ? '处方草稿已保存，可在上方列表按患者姓名再次打开' : '处方草稿已创建，可在上方列表按患者姓名再次打开')
+    await loadList(isUpdate ? listPage.value : 1)
+  } catch (e) {
+    error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
+  } finally {
+    busy.value = false
+    pending.value = ''
+  }
 }
+
 async function submit() {
   error.value = validate({ forSubmit: true })
   if (error.value) return
-  if (!form.id) { error.value = '请先保存草稿，再提交审核'; return }
-  busy.value = true; pending.value = 'submit'
-  try { hydrate(await prescriptionApi.submit(form.id, form.version)); message.success('处方已提交药师审核') }
-  catch (e) { error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message }
-  finally { busy.value = false; pending.value = '' }
+  if (!form.id) {
+    error.value = '请先保存草稿，再提交审核'
+    return
+  }
+  busy.value = true
+  pending.value = 'submit'
+  try {
+    const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
+    hydrate(saved)
+    hydrate(await prescriptionApi.submit(form.id, form.version))
+    message.success('处方已提交药师审核')
+    await loadList()
+  } catch (e) {
+    error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
+  } finally {
+    busy.value = false
+    pending.value = ''
+  }
 }
+
+async function resolvePrescription(action) {
+  const reason = cancelReason.value.trim()
+  if (action === 'cancel' && reason.length < 2) {
+    return
+  }
+  busy.value = true
+  pending.value = action
+  error.value = ''
+  try {
+    const result = action === 'withdraw'
+      ? await prescriptionApi.withdraw(form.id, form.version)
+      : await prescriptionApi.cancel(form.id, form.version, reason)
+    hydrate(result)
+    showCancel.value = false
+    message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
+    await loadList()
+  } catch (e) {
+    showCancel.value = false
+    error.value = e.message
+  } finally {
+    busy.value = false
+    pending.value = ''
+  }
+}
+
 async function load() {
-  loading.value = true; error.value = ''
-  try { const data = await orderApi.doctorList({ status: 'IN_CONSULTATION', page: 1, size: 100 }); orders.value = data?.items || [] } catch (e) { error.value = `订单加载失败：${e.message}` }
-  try { const data = await drugApi.list({ status: 'ENABLED', page: 1, size: 100 }); drugs.value = data?.items || [] } catch (e) { error.value = `药品加载失败：${e.message}` }
-  finally { loading.value = false }
-  if (!form.items.length) addItem()
+  loading.value = true
+  error.value = ''
+  try {
+    const data = await orderApi.doctorList({ status: 'IN_CONSULTATION', page: 1, size: 100 })
+    orders.value = data?.items || []
+  } catch (e) {
+    error.value = `订单加载失败：${e.message}`
+  }
+  try {
+    const data = await drugApi.list({ status: 'ENABLED', page: 1, size: 100 })
+    drugs.value = data?.items || []
+  } catch (e) {
+    error.value = `药品加载失败：${e.message}`
+  } finally {
+    loading.value = false
+  }
 }
+
 onMounted(async () => {
   await load()
-  // 从接诊工作台带过来的订单：自动选中，不用再在下拉里找一遍
-  const fromWorkbench = route.query.orderId
-  if (fromWorkbench && !form.id) form.orderId = String(fromWorkbench)
+  await loadList(1)
+  const prescriptionId = route.query.prescriptionId
+  if (prescriptionId) {
+    await openPrescription(String(prescriptionId))
+  } else if (route.query.orderId) {
+    await openFromWorkbench(String(route.query.orderId))
+  } else {
+    newDraft()
+  }
 })
 </script>
 
@@ -135,9 +517,9 @@ onMounted(async () => {
   <div class="page">
     <div class="page-head">
       <div>
-        <h1 class="page-title">处方草稿</h1>
+        <h1 class="page-title">处方管理</h1>
         <p class="page-sub">
-          创建、编辑、查询和提交均使用最新 S2 后端接口，version 原样回传用于乐观锁。
+          按患者姓名就能找回草稿、驳回单和待审核处方；保存后不用再记处方 ID。
         </p>
       </div>
       <div class="page-actions">
@@ -145,26 +527,104 @@ onMounted(async () => {
           <template #icon><ReloadOutlined /></template>
           刷新数据
         </a-button>
-        <a-button type="primary" @click="newDraft">
+        <a-button type="primary" @click="newDraft()">
           <template #icon><PlusOutlined /></template>
           新建草稿
         </a-button>
       </div>
     </div>
 
-    <div class="toolbar">
-      <a-input-search
-        v-model:value="lookupId"
-        class="lookup"
-        placeholder="输入处方 ID 加载已有草稿或查看状态"
-        enter-button="加载处方"
-        :loading="lookupBusy"
-        :disabled="busy"
-        @search="loadExisting"
-      />
-    </div>
-
     <a-alert v-if="error" type="error" show-icon :message="error" class="page-alert" />
+
+    <!-- 我的处方：用患者姓名 / 状态查找，不再要求医生记住处方 ID -->
+    <a-card :bordered="false" class="list-card">
+      <template #title>
+        <a-space :size="12" wrap>
+          <span>我的处方</span>
+          <a-typography-text type="secondary" class="section-hint">
+            共 {{ listTotal }} 张，按更新时间倒序
+          </a-typography-text>
+        </a-space>
+      </template>
+
+      <div class="toolbar list-toolbar">
+        <a-input-search
+          v-model:value="listKeyword"
+          class="lookup"
+          placeholder="输入患者姓名查找处方，如：张"
+          enter-button="查询"
+          allow-clear
+          :loading="listLoading"
+          @search="searchList"
+        />
+        <a-select
+          v-model:value="listStatus"
+          class="status-select"
+          :options="statusOptions"
+          @change="searchList"
+        />
+        <a-button :disabled="listLoading" @click="resetSearch">重置</a-button>
+      </div>
+
+      <a-table
+        :columns="listColumns"
+        :data-source="list"
+        :loading="listLoading"
+        row-key="id"
+        size="small"
+        :pagination="false"
+        :scroll="{ x: 900 }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'patient'">
+            <a-typography-text strong>{{ record.patientName || `患者 ${record.patientId}` }}</a-typography-text>
+            <div class="mono list-rx-no">{{ record.prescriptionNo }}</div>
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag :color="statusColor[record.status] || 'default'">
+              {{ statusLabel[record.status] || record.status }}
+            </a-tag>
+            <div v-if="record.status === 'REJECTED'" class="list-reason" :title="record.rejectReason">
+              {{ record.rejectReason || '未填写驳回原因' }}
+            </div>
+          </template>
+          <template v-else-if="column.key === 'diagnosis'">
+            {{ record.diagnosis || '未填写诊断' }}
+          </template>
+          <template v-else-if="column.key === 'items'">
+            {{ (record.items || []).length }} 种药品
+          </template>
+          <template v-else-if="column.key === 'total'">¥{{ record.totalAmount }}</template>
+          <template v-else-if="column.key === 'updatedAt'">
+            <span class="mono">{{ String(record.updatedAt || '').replace('T', ' ').slice(0, 16) }}</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <a-button
+              type="link"
+              size="small"
+              :disabled="busy"
+              @click="openPrescription(record.id)"
+            >
+              <template #icon><EditOutlined /></template>
+              {{ ['DRAFT', 'REJECTED'].includes(record.status) ? '继续编辑' : '查看' }}
+            </a-button>
+          </template>
+        </template>
+        <template #emptyText>
+          <a-empty :description="listKeyword || listStatus ? '没有符合条件的处方' : '还没有处方，先新建一张草稿'" />
+        </template>
+      </a-table>
+
+      <div class="list-pager">
+        <a-typography-text type="secondary">
+          第 {{ listPage }} / {{ listTotalPages }} 页
+        </a-typography-text>
+        <a-space>
+          <a-button size="small" :disabled="listPage <= 1 || listLoading" @click="goPage(-1)">上一页</a-button>
+          <a-button size="small" :disabled="listPage >= listTotalPages || listLoading" @click="goPage(1)">下一页</a-button>
+        </a-space>
+      </div>
+    </a-card>
 
     <div v-if="loading" class="loading-block">
       <a-typography-text type="secondary">正在加载订单和药品…</a-typography-text>
@@ -172,6 +632,8 @@ onMounted(async () => {
     </div>
 
     <template v-else>
+      <div ref="editorRef" class="editor-anchor" />
+
       <a-alert
         v-if="form.status === 'REJECTED'"
         type="error"
@@ -185,12 +647,24 @@ onMounted(async () => {
         </template>
       </a-alert>
 
+      <a-alert
+        v-if="doseWarnings.length"
+        type="warning"
+        show-icon
+        message="检测到疑似异常用药参数，请核对"
+        :description="doseWarnings.join('；')"
+        class="page-alert"
+      />
+
       <!-- 基本信息 -->
       <a-card :bordered="false" title="基本信息">
         <template #extra>
-          <a-tag :color="statusColor[form.status] || 'default'">
-            {{ statusLabel[form.status] || form.status }}
-          </a-tag>
+          <a-space :size="8" wrap>
+            <a-tag v-if="form.id" color="processing">处 ID {{ form.id }}</a-tag>
+            <a-tag :color="statusColor[form.status] || 'default'">
+              {{ statusLabel[form.status] || form.status }}
+            </a-tag>
+          </a-space>
         </template>
 
         <a-form layout="vertical" :model="form" @submit.prevent>
@@ -198,12 +672,15 @@ onMounted(async () => {
             <a-select
               v-model:value="form.orderId"
               :options="orderOptions"
-              placeholder="请选择订单"
+              placeholder="请选择问诊中的订单"
               show-search
               option-filter-prop="label"
               allow-clear
               :disabled="Boolean(form.id)"
             />
+            <template #extra>
+              <span v-if="form.id">已保存的处方不能更换订单；需要换单请新建草稿。</span>
+            </template>
           </a-form-item>
 
           <a-descriptions
@@ -216,11 +693,11 @@ onMounted(async () => {
             <a-descriptions-item label="处方号">
               <span class="mono">{{ form.prescriptionNo }}</span>
             </a-descriptions-item>
-            <a-descriptions-item label="处方 ID">{{ form.id }}</a-descriptions-item>
+            <a-descriptions-item label="患者">{{ form.patientName || `ID ${form.patientId}` }}</a-descriptions-item>
             <a-descriptions-item label="状态版本">
               <span class="mono">v{{ form.version }}</span>
             </a-descriptions-item>
-            <a-descriptions-item label="总额">¥{{ form.totalAmount }}</a-descriptions-item>
+            <a-descriptions-item label="保存后总额">¥{{ form.totalAmount }}</a-descriptions-item>
           </a-descriptions>
 
           <a-form-item label="诊断">
@@ -236,21 +713,26 @@ onMounted(async () => {
         </a-form>
       </a-card>
 
-      <!-- 处方明细：1–5 条，行内可编辑 -->
+      <!-- 处方明细：1–5 条，行内可编辑；天数放在用法用量前，所有剂量字段联动 -->
       <a-card :bordered="false">
         <template #title>
           <a-space :size="12" wrap>
             <span>处方明细</span>
             <a-typography-text type="secondary" class="section-hint">
-              1–5 条；名称、规格和价格快照由后端生成
+              1–5 条；数量按最小单位自动折算，金额按单价 × 数量计算
             </a-typography-text>
           </a-space>
         </template>
         <template #extra>
-          <a-button :disabled="!editable || form.items.length >= 5" @click="addItem">
-            <template #icon><PlusOutlined /></template>
-            添加药品
-          </a-button>
+          <a-space>
+            <a-typography-text type="secondary" class="estimate">
+              预计总额 <strong>¥{{ estimatedTotal }}</strong>
+            </a-typography-text>
+            <a-button :disabled="!editable || form.items.length >= 5" @click="addItem">
+              <template #icon><PlusOutlined /></template>
+              添加药品
+            </a-button>
+          </a-space>
         </template>
 
         <a-table
@@ -258,7 +740,7 @@ onMounted(async () => {
           :data-source="form.items"
           row-key="key"
           :pagination="false"
-          :scroll="{ x: 1200 }"
+          :scroll="{ x: 1100 }"
           size="small"
           bordered
         >
@@ -274,6 +756,7 @@ onMounted(async () => {
                 option-filter-prop="label"
                 placeholder="请选择药品"
                 :disabled="!editable"
+                @change="recalcFromDose(record)"
               />
             </template>
 
@@ -284,6 +767,7 @@ onMounted(async () => {
                 :min="1"
                 :max="999"
                 :disabled="!editable"
+                @change="onQuantityChange(record)"
               />
             </template>
 
@@ -295,18 +779,17 @@ onMounted(async () => {
                 :step="0.001"
                 placeholder="如 0.5"
                 :disabled="!editable"
-                @change="syncItem(record)"
+                @change="recalcFromDose(record)"
               />
             </template>
 
             <template v-else-if="column.key === 'doseUnit'">
-              <a-input
+              <a-select
                 v-model:value="record.doseUnit"
                 class="w-full"
-                :maxlength="10"
-                placeholder="g / mg"
+                :options="unitOptionsFor(record)"
                 :disabled="!editable"
-                @change="syncItem(record)"
+                @change="onUnitChange(record)"
               />
             </template>
 
@@ -318,16 +801,7 @@ onMounted(async () => {
                 :max="6"
                 placeholder="如 3"
                 :disabled="!editable"
-                @change="syncItem(record)"
-              />
-            </template>
-
-            <template v-else-if="column.key === 'dosage'">
-              <a-input
-                v-model:value="record.dosage"
-                :maxlength="255"
-                placeholder="用法用量"
-                :disabled="!editable"
+                @change="recalcFromDose(record)"
               />
             </template>
 
@@ -337,6 +811,20 @@ onMounted(async () => {
                 class="w-full"
                 :min="1"
                 :max="30"
+                :disabled="!editable"
+                @change="recalcFromDose(record)"
+              />
+            </template>
+
+            <template v-else-if="column.key === 'dosage'">
+              <span v-if="structuredComplete(record)" class="dosage-preview">
+                {{ dosageText(record) }}
+              </span>
+              <a-input
+                v-else
+                v-model:value="record.dosage"
+                :maxlength="255"
+                placeholder="如：口服，一次 1 粒，每日 3 次"
                 :disabled="!editable"
               />
             </template>
@@ -366,7 +854,7 @@ onMounted(async () => {
                   size="small"
                   danger
                   aria-label="删除"
-                  :disabled="!editable || form.items.length === 1"
+                  :disabled="!editable"
                   @click="form.items.splice(index, 1)"
                 >
                   <template #icon><DeleteOutlined /></template>
@@ -379,6 +867,11 @@ onMounted(async () => {
             <a-empty description="还没有明细，先添加一条药品" />
           </template>
         </a-table>
+
+        <a-typography-paragraph type="secondary" class="form-tip">
+          有可换算的药品含量时自动计算最小单位数量；缺少含量或单位不兼容时，请手工核对数量。
+          保存后以后端返回的金额为准。
+        </a-typography-paragraph>
       </a-card>
 
       <div class="form-actions">
@@ -395,13 +888,36 @@ onMounted(async () => {
           :loading="pending === 'submit'"
           @click="submit"
         >
-          提交药师审核
+          保存并提交药师审核
+        </a-button>
+        <a-button
+          v-if="form.status === 'PENDING_REVIEW'"
+          :disabled="busy"
+          :loading="pending === 'withdraw'"
+          @click="resolvePrescription('withdraw')"
+        >
+          撤回审核
+        </a-button>
+        <a-button
+          v-if="form.id && editable"
+          danger
+          :disabled="busy"
+          @click="cancelReason = ''; showCancel = true"
+        >
+          {{ form.status === 'REJECTED' ? '废弃驳回处方' : '作废草稿' }}
         </a-button>
       </div>
-
-      <a-typography-paragraph type="secondary" class="form-tip">
-        当前后端只提供按 ID 查询，尚无医生处方列表接口；已驳回处方可保存修改并重新提交审核。
-      </a-typography-paragraph>
+      <a-modal
+        v-model:open="showCancel"
+        title="作废处方"
+        ok-text="确认作废"
+        cancel-text="取消"
+        :ok-button-props="{ danger: true, disabled: cancelReason.trim().length < 2 }"
+        :confirm-loading="pending === 'cancel'"
+        @ok="resolvePrescription('cancel')"
+      >
+        <a-textarea v-model:value="cancelReason" :maxlength="255" aria-label="作废原因" placeholder="请输入 2–255 字作废原因" />
+      </a-modal>
     </template>
   </div>
 </template>
@@ -409,7 +925,46 @@ onMounted(async () => {
 <style scoped>
 .lookup {
   width: 100%;
-  max-width: 420px;
+  max-width: 360px;
+}
+
+.status-select {
+  width: 150px;
+}
+
+.list-card {
+  margin-bottom: 4px;
+}
+
+.list-toolbar {
+  margin-bottom: 12px;
+}
+
+.list-rx-no {
+  margin-top: 2px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+}
+
+.list-reason {
+  margin-top: 2px;
+  overflow: hidden;
+  max-width: 160px;
+  color: #cf1322;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.editor-anchor {
+  scroll-margin-top: 80px;
 }
 
 .page-alert {
@@ -429,6 +984,19 @@ onMounted(async () => {
   font-size: 12px;
 }
 
+.estimate {
+  font-size: 12px;
+}
+
+.estimate strong {
+  color: #cf1322;
+}
+
+.dosage-preview {
+  display: inline-block;
+  color: rgba(0, 0, 0, 0.75);
+}
+
 .w-full {
   width: 100%;
 }
@@ -446,7 +1014,7 @@ onMounted(async () => {
 }
 
 .form-tip {
-  margin: 0;
+  margin: 12px 0 0;
   font-size: 12px;
 }
 </style>

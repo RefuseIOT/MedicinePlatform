@@ -14,6 +14,8 @@
 | 6 | `V6__s3_review_guards.sql` | S3 增补 | 驳回理由 10～500 字、待核销/已核销必须有 `valid_until`；禁止 UPDATE 流转记录 |
 | 7 | `V7__s4_drug_safety.sql` | S4 增补 | `drug` 补 `strength/dose_unit/max_daily_dose/max_days/allergen/antibiotic_level`，并补演示药品上限 |
 | 8 | `V8__s4_item_dose.sql` | S4 增补 | `prescription_item` 补 `single_dose/dose_unit/frequency_per_day`（机器预审用） |
+| 9 | `V9__s5_doctor_review.sql` | S5 增补 | `doctor_review` 医生五星评价表（一单一评，分类星级/标签/匿名/隐藏） |
+| 10 | `V10__s5_doctor_search.sql` | S5 增补 | `doctor_profile` 补医院/医院等级，追加 5 名演示医生（共 8 名） |
 | — | `seed/S2__dev_seed.sql` | S2 联调（可选） | 3 个进行中订单、4 条消息、草稿/待审核/已驳回处方各 1 张 |
 | — | `seed/S3__review_seed.sql` | S3 联调（可选） | 待审核、已驳回、重提后待审核、审核通过待核销处方各 1 张 |
 
@@ -39,6 +41,8 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V6__s3_review_guards.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V7__s4_drug_safety.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V9__s5_doctor_review.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V10__s5_doctor_search.sql"
 ```
 
 联调种子（可选，仅开发/演示库，可重复执行）：
@@ -55,13 +59,13 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 ### 3. 验证
 
 ```sql
--- 10 张表（干净库；只统计本项目表，避免旧库其他表干扰）
+-- 11 张表（干净库；只统计本项目表，避免旧库其他表干扰）
 SELECT COUNT(*) FROM information_schema.tables
 WHERE table_schema = 'medicine'
   AND table_name IN ('sys_user', 'department', 'doctor_profile', 'consultation_order',
                      'consultation_message', 'drug', 'prescription', 'prescription_item',
-                     'prescription_flow_record', 'operation_log');
--- 应为 10
+                     'prescription_flow_record', 'operation_log', 'doctor_review');
+-- 应为 11
 
 -- 处方 6 状态、订单 5 状态
 SELECT status, COUNT(*) FROM prescription GROUP BY status;
