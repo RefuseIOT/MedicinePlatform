@@ -345,7 +345,7 @@ onMounted(() => load())
 .rx-no-small {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 

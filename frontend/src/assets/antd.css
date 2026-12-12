@@ -48,7 +48,7 @@ body {
 
 .page-sub {
   margin: 4px 0 0;
-  color: rgba(0, 0, 0, 0.45);
+  color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
 }
 
@@ -74,7 +74,7 @@ body {
 }
 
 .muted {
-  color: rgba(0, 0, 0, 0.45);
+  color: rgba(0, 0, 0, 0.65);
 }
 
 /* 会话区（问诊、审方等两栏/三栏工作台共用） */
@@ -114,7 +114,7 @@ body {
 
 .chat-meta {
   margin-top: 4px;
-  color: rgba(0, 0, 0, 0.45);
+  color: rgba(0, 0, 0, 0.65);
   font-size: 12px;
 }
 

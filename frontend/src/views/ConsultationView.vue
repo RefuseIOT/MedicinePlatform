@@ -383,7 +383,7 @@ onUnmounted(() => {
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
@@ -419,7 +419,7 @@ onUnmounted(() => {
 
 .order-id-small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 

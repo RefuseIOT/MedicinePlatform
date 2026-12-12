@@ -312,7 +312,7 @@ async function onUserMenu({ key }) {
 
 .account-chevron {
   color: rgba(0, 0, 0, 0.35);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .avatar {
@@ -331,7 +331,7 @@ async function onUserMenu({ key }) {
 
 .account-name small {
   color: rgba(0, 0, 0, 0.45);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .content {

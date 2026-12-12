@@ -785,7 +785,7 @@ onUnmounted(() => {
 .rx-tag-time {
   margin-left: 6px;
   opacity: 0.7;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* 矮屏优先保证聊天与输入框：收起处方标签条、压缩标题区，把高度让给消息区 */
@@ -870,7 +870,7 @@ onUnmounted(() => {
 .queue-order-no {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
@@ -901,7 +901,7 @@ onUnmounted(() => {
 .detail-order-no {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 

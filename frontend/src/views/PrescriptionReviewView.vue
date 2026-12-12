@@ -522,13 +522,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 }
 
 .queue-rx-no {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
 .detail-rx-no {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 

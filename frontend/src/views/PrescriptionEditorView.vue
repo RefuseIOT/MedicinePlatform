@@ -1000,7 +1000,7 @@ onMounted(async () => {
 .list-rx-no {
   margin-top: 2px;
   color: rgba(0, 0, 0, 0.45);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .list-reason {
@@ -1008,7 +1008,7 @@ onMounted(async () => {
   overflow: hidden;
   max-width: 160px;
   color: #cf1322;
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1029,6 +1029,7 @@ onMounted(async () => {
 }
 
 .reject-reason {
+  font-size: 14px;
   margin: 0 0 4px;
   white-space: pre-wrap;
 }
@@ -1072,6 +1073,6 @@ onMounted(async () => {
 
 .form-tip {
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 </style>
