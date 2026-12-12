@@ -350,9 +350,7 @@ onMounted(load)
   <div class="page">
     <div class="page-head">
       <a-space direction="vertical" :size="4" align="start">
-        <a-tag color="blue">MY CONSULTATIONS</a-tag>
         <h1 class="page-title">我的问诊</h1>
-        <p class="page-sub">从下单、支付、接诊到完成，一条时间线看全；问诊结束后可以查看并保存电子处方。</p>
       </a-space>
       <div class="page-actions">
         <a-button type="primary" @click="router.push({ name: 'patient-doctors' })">发起问诊</a-button>
@@ -395,7 +393,7 @@ onMounted(load)
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'orderNo'">
           <a-typography-text strong>{{ record.doctorName || `医生 ${record.doctorId}` }}</a-typography-text>
-          <div class="order-no-small mono">{{ record.orderNo }} · v{{ record.version }}</div>
+          <div class="order-no-small mono">{{ record.orderNo }}</div>
         </template>
         <template v-else-if="column.key === 'illnessDescription'">
           <span>{{ record.illnessDescription }}</span>
@@ -470,9 +468,6 @@ onMounted(load)
         <a-typography-title :level="4" class="detail-title">
           {{ selected.orderNo }}
         </a-typography-title>
-        <a-typography-text type="secondary" class="mono">
-          订单 ID {{ selected.id }} · 版本 v{{ selected.version }}
-        </a-typography-text>
 
         <a-divider orientation="left">病情描述</a-divider>
         <a-typography-paragraph>{{ selected.illnessDescription }}</a-typography-paragraph>
@@ -713,7 +708,7 @@ onMounted(load)
 .order-no-small {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 

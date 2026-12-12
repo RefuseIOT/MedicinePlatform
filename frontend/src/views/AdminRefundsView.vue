@@ -84,7 +84,7 @@ function changePage(pagination) {
 function confirmRefund(order) {
   Modal.confirm({
     title: `确认订单 ${order.orderNo} 已退款？`,
-    content: `将把 ¥${order.consultationFee} 标记为“已退款”。本期为模拟支付，线下退款完成后请再确认。`,
+    content: `将把 ¥${order.consultationFee} 标记为“已退款”。请在线下退款完成后确认。`,
     okText: '确认已退款',
     cancelText: '取消',
     onOk: () => doRefund(order),
@@ -115,9 +115,6 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1 class="page-title">退款登记</h1>
-        <p class="page-sub">
-          患者取消已支付订单、医生拒诊或系统超时后进入待退款；管理员确认线下退款后在此登记。
-        </p>
       </div>
       <div class="page-actions">
         <a-button :loading="loading" @click="load">

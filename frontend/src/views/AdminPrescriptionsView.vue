@@ -155,7 +155,6 @@ onMounted(() => load())
     <div class="page-head">
       <div>
         <h1 class="page-title">处方监管</h1>
-        <p class="page-sub">按状态检索全量处方，点开看药品明细与完整流转轨迹（谁、何时、从哪到哪）。</p>
       </div>
       <div class="page-actions">
         <a-button :loading="busy" @click="load(page)">刷新</a-button>
@@ -197,7 +196,7 @@ onMounted(() => load())
           </a-space>
         </a-form-item>
       </a-form>
-      <p class="muted filter-hint">状态与分页由后端队列接口查询；关键字与提交日期在当前页内筛选。</p>
+      <p class="muted filter-hint">关键词和提交日期仅筛选当前页。</p>
     </a-card>
 
     <a-alert v-if="error" type="error" show-icon :message="error">
@@ -345,7 +344,7 @@ onMounted(() => load())
 .rx-no-small {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 

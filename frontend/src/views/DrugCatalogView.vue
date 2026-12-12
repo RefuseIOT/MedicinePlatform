@@ -292,7 +292,6 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1 class="page-title">药品目录</h1>
-        <p class="page-sub">仅展示后端真实字段，不展示库存、库存预警或生产企业。</p>
       </div>
       <div class="page-actions">
         <a-button v-if="canMaintain" type="primary" @click="openCreate">

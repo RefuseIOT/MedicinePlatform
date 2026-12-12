@@ -288,9 +288,6 @@ onUnmounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">接诊工作台</h1>
-        <p class="page-sub">
-          待接诊、问诊中、已完成都在这一屏；点开右侧可以直接聊天、看病情、开处方、结束问诊。
-        </p>
       </div>
       <div class="page-actions">
         <a-button :loading="loading" :disabled="loading" @click="load">
@@ -317,7 +314,7 @@ onUnmounted(() => {
             v-if="error"
             type="error"
             show-icon
-            message="订单接口暂不可用"
+            message="暂时无法加载订单"
             :description="error"
             class="queue-alert"
           >
@@ -785,7 +782,7 @@ onUnmounted(() => {
 .rx-tag-time {
   margin-left: 6px;
   opacity: 0.7;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* 矮屏优先保证聊天与输入框：收起处方标签条、压缩标题区，把高度让给消息区 */
@@ -870,7 +867,7 @@ onUnmounted(() => {
 .queue-order-no {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
@@ -901,7 +898,7 @@ onUnmounted(() => {
 .detail-order-no {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
