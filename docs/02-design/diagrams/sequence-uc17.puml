@@ -1,0 +1,24 @@
+@startuml sequence-uc17
+title UC-17 统计与操作日志 序列图
+actor 管理员
+participant "管理统计接口\nAdminStatsController" as Ctl <<boundary>>
+participant "统计服务\nAdminStatsService" as Svc <<control>>
+participant "统计查询端口\nStatQueryPort" as Stat <<entity>>
+participant "审计查询端口\nAuditLogQueryPort" as Audit <<entity>>
+database "MySQL" as DB
+管理员 -> Ctl : GET /admin/stats/overview?from&to
+Ctl -> Svc : 查询统计概览
+Svc -> Stat : 聚合订单/处方状态计数
+Stat -> DB : SELECT 业务表
+Svc --> Ctl : 总量/状态分布/驳回率/核销率
+管理员 -> Ctl : GET /admin/audit-logs?action&actorRole&from&to
+Ctl -> Svc : 分页查询审计日志
+Svc -> Audit : 按条件查询
+Audit -> DB : SELECT operation_log
+Svc --> Ctl : 日志分页
+Ctl --> 管理员 : 200 OK
+note over Svc
+  默认最近 30 天；分母为 0 时比率为 0；
+  比率保留 4 位小数。
+end note
+@enduml

@@ -1,19 +1,30 @@
 @startuml sequence-uc02
+title UC-02 账号与基础数据维护 序列图
 actor 管理员
-participant "账号管理接口" as AccountController <<boundary>>
-participant "账号管理服务" as AccountAppService <<control>>
-participant "用户仓储" as UserRepository <<entity>>
-database "关系数据库" as MySQL
-管理员 -> AccountController : 创建账号(dto)
-AccountController -> AccountAppService : 创建账号(账号信息, 当前管理员)
-AccountAppService -> UserRepository : 检查手机号是否存在
+participant "账号管理接口\nAdminUserController" as Ctl <<boundary>>
+participant "账号管理服务\nUserAdminService" as Svc <<control>>
+participant "用户仓储\nUserRepository" as UserRepo <<entity>>
+participant "医生档案仓储\nDoctorProfileRepository" as DocRepo <<entity>>
+participant "科室仓储\nDepartmentRepository" as DeptRepo <<entity>>
+database "MySQL" as DB
+管理员 -> Ctl : POST /admin/users(角色, 手机号, 姓名, 初始密码, 医生资料)
+Ctl -> Svc : 创建账号/维护医生档案/维护科室
+Svc -> UserRepo : 检查手机号是否存在
 alt 手机号重复
-  UserRepository --> AccountAppService : 手机号已存在
-  AccountAppService --> AccountController : 40902
+  Svc --> Ctl : 40904
 else 可创建
-  AccountAppService -> AccountAppService : 加密密码并校验角色
-  AccountAppService -> UserRepository : 保存用户
-  UserRepository -> MySQL : 写入用户数据
-  AccountAppService --> AccountController : 返回账号编号
+  Svc -> Svc : 校验角色与医生必填项；加密密码
+  Svc -> UserRepo : 保存用户
+  UserRepo -> DB : INSERT sys_user
+  alt 角色=医生
+    Svc -> DocRepo : 保存医生档案
+    DocRepo -> DB : INSERT doctor_profile
+  end
+  Svc -> Svc : 写审计 USER_CREATE
+  Svc --> Ctl : 账号编号
 end
+note over Svc
+  当前代码支持账号创建/启停/重置密码；
+  医生档案更新与科室维护为设计意图，见 Known Gaps D-04。
+end note
 @enduml

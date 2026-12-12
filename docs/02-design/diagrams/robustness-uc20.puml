@@ -1,0 +1,20 @@
+@startuml robustness-uc20
+title UC-20 退款登记 鲁棒图
+left to right direction
+actor "管理员" as A
+boundary "退款登记页" as B1
+boundary "订单接口\nConsultationOrderController" as B2
+control "订单应用服务\nConsultationOrderAppService" as C
+entity "问诊订单\nConsultationOrder" as E1
+entity "订单仓储\nOrderRepository" as E2
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> B2 : 已退款
+note right of E1
+  仅“已取消 + 待退款”可登记；
+  本期只做状态登记，不发起真实转账。
+end note
+@enduml

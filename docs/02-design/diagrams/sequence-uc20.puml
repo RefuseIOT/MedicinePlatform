@@ -1,0 +1,27 @@
+@startuml sequence-uc20
+title UC-20 退款登记 序列图
+actor 管理员
+participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
+participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
+participant "订单仓储\nOrderRepository" as Repo <<entity>>
+database "MySQL" as DB
+管理员 -> Ctl : POST /consultation-orders/{id}/refund(version)
+Ctl -> Svc : 退款登记(管理员, 订单, version)
+Svc -> Repo : 查询订单
+alt 非管理员
+  Svc --> Ctl : 40301
+else 订单不是“已取消+待退款”
+  Svc --> Ctl : 40901
+else 可登记
+  Svc -> Svc : 校验版本，退款状态置 REFUNDED
+  Svc -> Repo : 按版本更新
+  Repo -> DB : UPDATE consultation_order
+  Svc -> Svc : 写审计 ORDER_REFUND
+  Svc --> Ctl : 已退款
+  Ctl --> 管理员 : 200 OK
+end
+note over Svc
+  本期退款为全额、线下完成；
+  系统只做状态登记，不发起真实转账。
+end note
+@enduml

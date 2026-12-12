@@ -1,0 +1,16 @@
+@startuml robustness-uc01
+title UC-01 注册与登录 鲁棒图
+left to right direction
+actor "患者/用户" as A
+boundary "登录/注册页" as B1
+boundary "认证接口\nAuthController" as B2
+control "认证服务\nAuthAppService" as C
+entity "用户\nUser" as E1
+entity "用户仓储\nUserRepository" as E2
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> B2 : 登录凭证/错误码
+@enduml

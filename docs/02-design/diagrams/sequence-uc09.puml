@@ -1,0 +1,26 @@
+@startuml sequence-uc09
+title UC-09 开具处方 序列图
+actor 医生
+participant "处方接口\nPrescriptionController" as Ctl <<boundary>>
+participant "处方应用服务\nPrescriptionAppService" as Svc <<control>>
+participant "处方仓储\nPrescriptionRepository" as PreRepo <<entity>>
+participant "药品仓储\nDrugRepository" as DrugRepo <<entity>>
+database "MySQL" as DB
+医生 -> Ctl : 创建/编辑处方草稿(诊断, 明细)
+Ctl -> Svc : 创建/更新草稿(医生, 订单, 明细)
+Svc -> Svc : 校验订单属于本人且问诊中
+Svc -> DrugRepo : 查询药品
+alt 药品停用/重复/超过 5 条
+  Svc --> Ctl : 40001 具体原因
+else 可保存
+  Svc -> Svc : 保存名称/规格/单价快照与结构化剂量
+  Svc -> PreRepo : 保存草稿
+  PreRepo -> DB : INSERT/UPDATE prescription, prescription_item
+  Svc --> Ctl : 草稿结果
+  Ctl --> 医生 : 200 OK
+end
+note over Svc
+  草稿允许 0 条明细、诊断可为空；
+  提交审核时才要求 1–5 条明细。
+end note
+@enduml

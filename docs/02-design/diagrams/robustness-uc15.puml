@@ -1,12 +1,12 @@
 @startuml robustness-uc15
-title 图 3-9  UC-15 结束问诊鲁棒图
+title UC-15 结束问诊鲁棒图
 left to right direction
 actor "医生" as A
 boundary "问诊室" as B1
-boundary "订单接口" as B2
+boundary "订单接口\nConsultationOrderController" as B2
 control "ConsultationOrderAppService" as C
-entity "ConsultationOrder" as E1
-entity "PrescriptionLookupPort" as E2
+entity "问诊订单\nConsultationOrder" as E1
+entity "处方查询端口\nPrescriptionLookupPort" as E2
 A --> B1
 B1 --> B2
 B2 --> C

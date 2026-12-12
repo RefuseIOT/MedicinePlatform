@@ -1,0 +1,21 @@
+@startuml activity-order-cancel
+title 取消问诊订单 活动图
+|患者|
+start
+:打开订单详情;
+:点击取消并填写原因;
+|系统|
+:校验归属、状态与版本;
+if (待支付或待接诊?) then (是)
+  :订单状态改为已取消;
+  if (已支付?) then (是)
+    :退款状态=待退款;
+  else (否)
+    :退款状态=无需退款;
+  endif
+  :写审计 ORDER_CANCEL;
+else (否)
+  :返回冲突，提示联系医生结束问诊;
+endif
+stop
+@enduml

@@ -1,0 +1,20 @@
+@startuml robustness-uc13
+title UC-13 修改并重提处方 鲁棒图
+left to right direction
+actor "医生" as A
+boundary "处方详情/编辑页" as B1
+boundary "处方接口\nPrescriptionController" as B2
+control "处方应用服务\nPrescriptionAppService" as C
+entity "处方\nPrescription" as E1
+entity "处方明细\nPrescriptionItem" as E2
+entity "处方流转记录\nPrescriptionFlowRecord" as E3
+entity "处方仓储\nPrescriptionRepository" as E4
+A --> B1
+B1 --> B2
+B2 --> C
+C --> E1
+C --> E2
+C --> E3
+C --> E4
+C --> B2 : 待审核/已作废
+@enduml

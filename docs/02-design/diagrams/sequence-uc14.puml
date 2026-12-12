@@ -1,16 +1,27 @@
 @startuml sequence-uc14
+title UC-14 核销处方 序列图
 actor 药师
-participant "核销接口" as DispenseController <<boundary>>
-participant "处方核销服务" as DispenseAppService <<control>>
-participant "处方状态机" as PrescriptionStateMachine <<control>>
-participant "处方仓储" as PrescriptionRepository <<entity>>
-participant "流转记录仓储" as FlowRecordRepository <<entity>>
-药师 -> DispenseController : 提交处方核销（版本号）
-DispenseController -> DispenseAppService : 核销(处方编号, 药师, 版本)
-DispenseAppService -> PrescriptionRepository : 查询处方
-DispenseAppService -> DispenseAppService : 校验待核销且未过期
-DispenseAppService -> PrescriptionStateMachine : 执行核销迁移
-DispenseAppService -> PrescriptionRepository : 按版本更新为已核销
-DispenseAppService -> FlowRecordRepository : 追加核销记录
-DispenseAppService --> DispenseController : 返回成功或冲突
+participant "处方接口\nPrescriptionController" as Ctl <<boundary>>
+participant "处方应用服务\nPrescriptionAppService" as Svc <<control>>
+participant "处方状态机\nPrescriptionStateMachine" as SM <<control>>
+participant "处方仓储\nPrescriptionRepository" as Repo <<entity>>
+participant "流转记录仓储\nPrescriptionFlowRecordRepository" as Flow <<entity>>
+database "MySQL" as DB
+药师 -> Ctl : POST /prescriptions/{id}/dispense(voucherNo, version)
+Ctl -> Svc : 核销(药师, 处方, voucherNo, version)
+Svc -> Repo : 查询处方
+alt 已是已核销
+  Svc --> Ctl : 返回首次核销结果（幂等）
+else 超过有效期
+  Svc --> Ctl : 40901 已过期
+else 非待核销
+  Svc --> Ctl : 40901
+else 成功
+  Svc -> SM : 执行 T8
+  Svc -> Repo : 按 version 更新为已核销
+  Repo -> DB : UPDATE prescription
+  Svc -> Flow : 追加 T8 记录
+  Svc -> Svc : 记录核销人/时间/凭证号；写审计
+  Svc --> Ctl : 已核销
+end
 @enduml

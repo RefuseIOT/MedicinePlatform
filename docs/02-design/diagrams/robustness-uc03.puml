@@ -1,0 +1,22 @@
+@startuml robustness-uc03
+title UC-03 药品目录与安全参数维护 鲁棒图
+left to right direction
+actor "药师/管理员" as A
+boundary "药品目录页" as B1
+boundary "药品接口\nDrugController" as B2
+control "药品应用服务\nDrugAppService" as C1
+control "药品安全参数服务\nDrugSafetyAdminService" as C2
+entity "药品\nDrug" as E1
+entity "药品安全参数\nDrugSafety" as E2
+entity "药品仓储\nDrugRepository" as E3
+A --> B1
+B1 --> B2
+B2 --> C1
+B2 --> C2
+C1 --> E1
+C1 --> E3
+C2 --> E2
+C2 --> E3
+C1 --> B2 : 药品结果
+C2 --> B2 : 安全参数结果
+@enduml

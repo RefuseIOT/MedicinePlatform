@@ -1,12 +1,12 @@
 @startuml robustness-uc07
-title 图 3-3  UC-07 接诊与拒诊鲁棒图
+title UC-07 接诊与拒诊鲁棒图
 left to right direction
 actor "医生" as A
 boundary "待接诊页" as B1
-boundary "订单接口" as B2
+boundary "订单接口\nConsultationOrderController" as B2
 control "ConsultationOrderAppService" as C
-entity "ConsultationOrder" as E1
-entity "OrderRepository" as E2
+entity "问诊订单\nConsultationOrder" as E1
+entity "订单仓储\nOrderRepository" as E2
 A --> B1
 B1 --> B2
 B2 --> C

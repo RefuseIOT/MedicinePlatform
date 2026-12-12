@@ -1,0 +1,67 @@
+@startuml class-design-identity-admin
+title 账号与审计设计类图
+hide empty members
+
+class "用户\nUser" as User {
+  - id : Long
+  - phone : String
+  - password : String
+  - name : String
+  - role : Role
+  - status : UserStatus
+  - lastLoginAt : LocalDateTime
+  - version : int
+}
+
+enum "角色\nRole" as Role {
+  PATIENT 患者
+  DOCTOR 医生
+  PHARMACIST 药师
+  ADMIN 管理员
+}
+
+enum "账号状态\nUserStatus" as UserStatus {
+  ACTIVE 正常
+  DISABLED 停用
+}
+
+class "操作日志\nOperationLog" as OperationLog <<record>> {
+  + id : Long
+  + traceId : String
+  + operatorId : Long
+  + actorRole : String
+  + action : String
+  + targetType / targetId : String/Long
+  + result : OperationResult
+  + clientIp / userAgent : String
+  + detail : Map~String,Object~
+  + createdAt : LocalDateTime
+}
+
+enum "操作结果\nOperationResult" as OperationResult {
+  SUCCESS 成功
+  FAILURE 失败
+}
+
+interface "用户仓储\nUserRepository" as UserRepository
+interface "审计写入端口\nAuditPort" as AuditPort
+interface "日志查询端口\nOperationLogQueryPort" as OperationLogQueryPort
+
+class "认证服务\nAuthAppService" as AuthAppService <<application service>>
+class "账号管理服务\nUserAdminService" as UserAdminService <<application service>>
+class "管理统计服务\nAdminStatsService" as AdminStatsService <<application service>>
+
+User ..> Role
+User ..> UserStatus
+UserRepository ..> User
+AuditPort ..> OperationLog
+OperationLogQueryPort ..> OperationLog
+AuthAppService ..> UserRepository
+UserAdminService ..> UserRepository
+AdminStatsService ..> OperationLogQueryPort
+
+note bottom of OperationLog
+  operation_log 只追加；traceId 可空。
+  当前 traceId 未与审计关联，见 Known Gaps D-05。
+end note
+@enduml

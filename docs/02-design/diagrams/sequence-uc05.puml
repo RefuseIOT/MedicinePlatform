@@ -1,0 +1,25 @@
+@startuml sequence-uc05
+title UC-05 提交问诊订单 序列图
+actor 患者
+participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
+participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
+participant "医生档案仓储\nDoctorProfileRepository" as DocRepo <<entity>>
+participant "订单仓储\nOrderRepository" as OrderRepo <<entity>>
+database "MySQL" as DB
+患者 -> Ctl : POST /consultation-orders(doctorId, illnessDescription)
+Ctl -> Svc : 创建订单(患者, 医生, 病情描述)
+Svc -> DocRepo : 查询医生档案
+alt 医生不存在
+  Svc --> Ctl : 40401 医生不存在
+else 医生离线
+  Svc --> Ctl : 40901 医生当前不在线
+else 可下单
+  Svc -> OrderRepo : 检查同医生未完成订单
+  Svc -> Svc : 校验病情描述 10–500 字
+  Svc -> Svc : 生成订单号与问诊费快照
+  Svc -> OrderRepo : 保存待支付订单
+  OrderRepo -> DB : INSERT consultation_order
+  Svc --> Ctl : 待支付订单
+  Ctl --> 患者 : 200 OK
+end
+@enduml

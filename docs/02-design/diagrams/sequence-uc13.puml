@@ -1,0 +1,27 @@
+@startuml sequence-uc13
+title UC-13 修改并重提处方 序列图
+actor 医生
+participant "处方接口\nPrescriptionController" as Ctl <<boundary>>
+participant "处方应用服务\nPrescriptionAppService" as Svc <<control>>
+participant "处方仓储\nPrescriptionRepository" as PreRepo <<entity>>
+participant "流转记录仓储\nPrescriptionFlowRecordRepository" as FlowRepo <<entity>>
+database "MySQL" as DB
+医生 -> Ctl : 查看已驳回处方
+Ctl -> Svc : 查询处方详情
+Svc --> Ctl : 驳回理由/上一版明细/时间线
+医生 -> Ctl : 修改并重提 或 废弃(原因)
+Ctl -> Svc : 更新草稿 / 提交 / 废弃
+Svc -> PreRepo : 查询聚合
+Svc -> Svc : 校验状态/版本/明细/药品启用
+alt 重提
+  Svc -> PreRepo : 按版本更新为待审核
+  Svc -> FlowRepo : 追加 T5 流转记录
+  Svc --> Ctl : 待审核
+else 废弃
+  Svc -> PreRepo : 按版本更新为已作废
+  Svc -> FlowRepo : 追加 T6 流转记录
+  Svc --> Ctl : 已作废
+else 版本冲突
+  Svc --> Ctl : 40902
+end
+@enduml

@@ -1,9 +1,8 @@
 @startuml architecture-package
-title 图 2-2  系统分层包图（模块化单体 + 前后端分离）
-
+title 系统逻辑架构包图（模块化单体 + 前后端分离）
 skinparam {
   DefaultFontName Microsoft YaHei
-  DefaultFontSize 13
+  DefaultFontSize 12
   packageStyle rectangle
   shadowing false
   ArrowColor #2563EB
@@ -11,34 +10,43 @@ skinparam {
   nodesep 30
   ranksep 40
 }
-
 top to bottom direction
 
-package "表示层" as UI #EFF6FF
-package "接入层" as GW #F8FAFC
-package "应用层" as APP #F5F3FF {
-  package "interfaces" as IF #FFFFFF
-  package "application" as AP #FFFFFF
-  package "domain" as DM #FFFFFF
-  package "infrastructure" as INF #FFFFFF
-  package "common" as CM #F8FAFC
+package "表示层\nVue 3 + Ant Design Vue" as UI #EFF6FF
+package "接入层\nSpring MVC /api/v1\nSecurityConfig" as API #F8FAFC
+
+package "业务模块（模块化单体）" as MOD #F5F3FF {
+  package "identity\n账号/认证" as ID #FFFFFF
+  package "catalog\n科室/医生/药品" as CAT #FFFFFF
+  package "consultation\n订单/消息" as CON #FFFFFF
+  package "prescription\n处方/审方/预审" as PRE #FFFFFF
+  package "admin\n账号维护/统计/审计" as ADM #FFFFFF
+  package "pharmacy\n空包/设计意图" as PHA #F1F5F9
 }
-package "数据层" as DATA #ECFDF5
 
-UI ..> GW : HTTP/HTTPS
-GW ..> IF : /api/v1
-IF ..> AP
-AP ..> DM
-INF ..> DM : 实现端口
-AP ..> CM
-IF ..> CM
-INF ..> DATA : JDBC / 文件 IO
+package "公共内核\ncommon" as CM #F8FAFC
+package "基础设施" as INF #ECFDF5
+database "MySQL 8.0" as DB
+folder "本地图片存储" as FS
 
-note right of APP
-  应用层内每个业务模块（identity / catalog /
-  consultation / prescription / pharmacy / admin）
-  都按 interfaces → application → domain
-  ← infrastructure 组织；模块依赖见图 2-1。
+UI ..> API : HTTP/HTTPS
+API ..> MOD : /api/v1 路由到业务模块
+MOD --> CM
+MOD --> INF
+INF --> DB : JDBC / MyBatis
+INF --> FS : 问诊图片
+CON ..> PRE : PrescriptionLookupPort（反向端口）
+PRE --> CON
+PRE --> CAT
+CON --> CAT
+CON --> ID
+ADM --> ID
+ADM --> CAT
+ADM --> CON
+ADM --> PRE
+
+note right of MOD
+  每个业务模块内部按 interfaces → application → domain ← infrastructure 组织；
+  admin 无 domain；pharmacy 当前为空包，药师队列在 prescription.interfaces。
 end note
-
 @enduml

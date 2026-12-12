@@ -1,5 +1,5 @@
 @startuml robustness-uc06
-title 图 3-2  UC-06 支付问诊费鲁棒图
+title UC-06 支付问诊费鲁棒图
 left to right direction
 actor "患者" as A
 boundary "支付页" as B1

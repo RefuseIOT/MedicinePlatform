@@ -1,17 +1,26 @@
 @startuml sequence-uc07
+title UC-07 接诊与拒诊 序列图
 actor 医生
-participant "医生工作台接口" as DoctorWorklistController <<boundary>>
-participant "问诊订单服务" as ConsultationOrderAppService <<control>>
-participant "问诊订单仓储" as OrderRepository <<entity>>
-医生 -> DoctorWorklistController : 提交接诊决定（动作、理由、版本号）
-DoctorWorklistController -> ConsultationOrderAppService : 处理接诊决定
-ConsultationOrderAppService -> OrderRepository : 查询订单
-ConsultationOrderAppService -> ConsultationOrderAppService : 校验医生归属和待接诊状态
+participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
+participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
+participant "订单仓储\nOrderRepository" as Repo <<entity>>
+database "MySQL" as DB
+医生 -> Ctl : POST /consultation-orders/{id}/accept 或 /refuse(理由, version)
+Ctl -> Svc : 处理接诊决定(医生, 订单, 动作, 理由, version)
+Svc -> Repo : 按医生归属查询订单
+Svc -> Svc : 校验待接诊、24 小时内、版本
 alt 接诊
-  ConsultationOrderAppService -> OrderRepository : 更新为问诊中
+  Svc -> Repo : 更新为问诊中并记录接诊时间
+  Repo -> DB : UPDATE consultation_order
+  Svc -> Svc : 写审计 ORDER_ACCEPT
+  Svc --> Ctl : 问诊中
 else 拒诊
-  ConsultationOrderAppService -> ConsultationOrderAppService : 校验拒诊理由
-  ConsultationOrderAppService -> OrderRepository : 更新为已取消并标记待退款
+  Svc -> Svc : 校验理由 5–255 字
+  Svc -> Repo : 更新为已取消；退款状态=待退款
+  Repo -> DB : UPDATE consultation_order
+  Svc -> Svc : 写审计 ORDER_REJECT
+  Svc --> Ctl : 已取消
+else 状态或版本不符
+  Svc --> Ctl : 40901/40902
 end
-ConsultationOrderAppService --> DoctorWorklistController : 返回处理结果或错误
 @enduml

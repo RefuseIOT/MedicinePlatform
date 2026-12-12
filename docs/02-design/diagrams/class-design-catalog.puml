@@ -1,0 +1,88 @@
+@startuml class-design-catalog
+title 基础数据设计类图（科室/医生/药品/安全参数）
+hide empty members
+
+class "科室\nDepartment" as Department {
+  - id : Long
+  - code / name : String
+  - sortNo : int
+  - status : String
+}
+
+class "医生档案\nDoctorProfile" as DoctorProfile {
+  - userId : Long
+  - departmentId : Long
+  - title / specialty : String
+  - consultationFee : BigDecimal
+  - introduction : String
+  - online : boolean
+  - version : int
+  + updateProfile(...)
+  + changeOnlineStatus(online, expectedVersion, now)
+}
+
+class "医生读模型\nDoctor" as Doctor {
+  - id : Long
+  - name : String
+  - departmentId : Long
+  - departmentName : String
+  - title / specialty : String
+  - consultationFee : BigDecimal
+  - online : boolean
+}
+
+class "药品\nDrug" as Drug {
+  - id : Long
+  - code / name / specification : String
+  - unitPrice : BigDecimal
+  - prescriptionRequired : boolean
+  - status : DrugStatus
+  - strength / maxDailyDose : BigDecimal
+  - doseUnit / allergen / antibioticLevel : String
+  - maxDays : int
+  - version : int
+  + assertEnabled()
+  + changePrice(...)
+  + updateCatalog(...)
+  + changeStatus(...)
+}
+
+class "药品安全参数\nDrugSafety" as DrugSafety <<read model>> {
+  + drugId : Long
+  + strength : BigDecimal
+  + doseUnit : String
+  + maxDailyDose : BigDecimal
+  + maxDays : int
+  + allergen : String
+  + antibioticLevel : String
+}
+
+enum "药品状态\nDrugStatus" as DrugStatus {
+  ENABLED 启用
+  DISABLED 停用
+}
+
+interface "科室仓储\nDepartmentRepository" as DepartmentRepository
+interface "医生档案仓储\nDoctorProfileRepository" as DoctorProfileRepository
+interface "药品仓储\nDrugRepository" as DrugRepository
+interface "药品安全参数端口\nDrugSafetyPort" as DrugSafetyPort
+
+Department "1" -- "0..*" DoctorProfile : 归属
+Department "1" -- "0..*" Doctor : 目录读模型
+Drug "1" -- "0..*" DrugSafety : 安全参数读模型
+DepartmentRepository ..> Department
+DoctorProfileRepository ..> DoctorProfile
+DrugRepository ..> Drug
+DrugSafetyPort ..> DrugSafety
+
+note right of DoctorProfile
+  当前代码支持创建时写入在线状态与档案；
+  医生自助切换在线、管理员更新档案为设计意图，
+  见 Known Gaps D-02/D-04。
+end note
+
+note bottom of DrugSafety
+  安全参数只影响机器预审，不参与开方合法性；
+  V7 只加列，DB 层没有 CHECK。
+end note
+@enduml

@@ -1,5 +1,5 @@
 @startuml permission-model
-title 图 6-1  权限模型（角色 · 权限点 · 归属 · 状态）
+title 权限模型（角色 · 权限点 · 归属 · 状态）
 
 skinparam {
   DefaultFontName Microsoft YaHei
