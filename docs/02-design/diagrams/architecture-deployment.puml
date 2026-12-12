@@ -70,6 +70,6 @@ end note
 
 note bottom of HOST
   当前仓库只提供开发环境与单机运行；
-  Docker Compose / Nginx / health 为设计目标态，见 Known Gaps D-06。
+  Docker Compose 统一启动 Nginx、应用与数据库；健康检查为 GET /api/v1/health。
 end note
 @enduml

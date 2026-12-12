@@ -39,7 +39,7 @@ note right of CANCELLED
   REJECTED_ABANDON（驳回后废弃）/ EXPIRED（过期作废）。
 end note
 note bottom of PENDING_DISPENSING
-  T9 过期作废的领域方法已存在，
-  但当前未接入定时任务，见 Known Gaps G-01。
+  PrescriptionExpiryTask 按批执行 T9，
+  校验状态和版本，记录处方流转与审计。
 end note
 @enduml

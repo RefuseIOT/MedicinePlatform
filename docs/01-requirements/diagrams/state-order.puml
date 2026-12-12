@@ -19,7 +19,7 @@ PENDING_ACCEPT --> IN_CONSULTATION : 医生接诊\n[24 小时内]
 PENDING_ACCEPT --> CANCELLED : 医生拒诊\n[理由 5–255 字；退款状态=待退款]
 PENDING_ACCEPT --> CANCELLED : 患者取消\n[退款状态=待退款]
 PENDING_ACCEPT --> CANCELLED : 超时关闭\n[超过 24 小时；退款状态=待退款]
-IN_CONSULTATION --> COMPLETED : 医生结束问诊\n[无待提交/待审核/已驳回处方；且有待核销/已核销处方或勾选无需处方]
+IN_CONSULTATION --> COMPLETED : 医生结束问诊\n[无待提交/待审核/已驳回处方；且有未过期的待核销处方或已核销处方或勾选无需处方]
 
 COMPLETED --> [*]
 CANCELLED --> [*]

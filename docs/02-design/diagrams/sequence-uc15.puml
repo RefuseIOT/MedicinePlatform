@@ -1,29 +1,30 @@
 @startuml sequence-uc15
 title UC-15 结束问诊 序列图
 actor 医生
+participant "接诊工作台" as UI <<boundary>>
 participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
 participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
 participant "订单仓储\nOrderRepository" as OrderRepo <<entity>>
 participant "处方查询端口\nPrescriptionLookupPort" as Lookup <<entity>>
-participant "处方仓储\nPrescriptionRepository" as PreRepo <<entity>>
-医生 -> Ctl : POST /consultation-orders/{id}/end(noPrescription, version)
-Ctl -> Svc : 结束问诊(医生, 订单, noPrescription, version)
-Svc -> OrderRepo : 按医生归属查询订单
-Svc -> Lookup : 查询是否存在未决处方
-Svc -> PreRepo : 查询是否存在可用处方
+医生 -> UI : 查看本次问诊的处方状态
+UI -> Ctl : GET /consultation-orders/{id}/prescription-completion-status
+Ctl -> Svc : 查询结束条件
+Svc -> OrderRepo : 按归属查询订单
+Svc -> Lookup : 查询可用处方与全部未决处方
+Svc --> UI : 可用处方摘要与阻塞列表
+医生 -> UI : 确认结束问诊
+UI -> Ctl : POST /consultation-orders/{id}/end(noPrescription, version)
+Ctl -> Svc : 结束问诊
+Svc -> OrderRepo : 按医生归属锁定订单
+Svc -> Lookup : 重新查询整单处方状态
 alt 存在待提交/待审核/已驳回处方
   Svc --> Ctl : 40901 先处理处方
-else 已有待核销/已核销且 noPrescription=true
+else 可用处方与无需处方未满足二选一
   Svc --> Ctl : 40901 二选一
-else 既无可用处方且未勾选无需处方
-  Svc --> Ctl : 40901
 else 可结束
   Svc -> OrderRepo : 按 version 更新为已完成
   Svc -> Svc : 记录完成时间与无需处方标记；写审计
   Svc --> Ctl : 已完成
 end
-note over Svc
-  检查“未决处方”是需求 v2.0 的强化规则；
-  当前代码只检查可用处方，见 Known Gaps D-10。
-end note
+Ctl --> UI : 返回结束结果
 @enduml

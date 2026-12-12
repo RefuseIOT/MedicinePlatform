@@ -207,7 +207,7 @@ package "consultation 问诊上下文" as consultation {
   }
 
   interface "处方可用性端口\nPrescriptionLookupPort" as PrescriptionLookupPort {
-    + hasPrescriptionForFinish(orderId) : boolean
+    + getCompletionStatus(orderId, now) : PrescriptionCompletionStatus
   }
 }
 
