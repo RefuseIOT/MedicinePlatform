@@ -122,6 +122,8 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
 | 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊；存在待提交、待审核或已驳回处方时拒绝。没有未决处方时，未过期的待核销或已核销处方与 `noPrescription=true` 必须二选一 | 40001、40901/2 |
 | 6.8a | `GET /consultation-orders/{id}/prescription-completion-status` | 指定 DOCTOR | 返回一张可用处方 `usablePrescription`（可为 `null`）和整单未决处方 `blockingPrescriptions`，摘要含 `id`、`status`、`rejectReason`、`dispensedAt` | 40301 |
+| 6.10a | `GET /consultation-orders/refunds?status=&keyword=&page=&size=` | ADMIN | 已取消订单分页，按退款状态及订单号、患者、医生、取消原因检索 | 40301 |
+| 6.10b | `GET /consultation-orders/refunds/summary` | ADMIN | 全部已取消订单的 pending、refunded、none 笔数及 pendingAmount 金额 | 40301 |
 | 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
 
 创建请求：

@@ -90,6 +90,8 @@ public class SecurityConfig {
                     Permission.ORDER_READ_OWN.code(),
                     Permission.ORDER_READ_ASSIGNED.code(),
                     Permission.ORDER_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/refunds", Permission.ORDER_READ_ALL.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/refunds/summary", Permission.ORDER_READ_ALL.code()),
             new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*",
                     Permission.ORDER_READ_OWN.code(),
                     Permission.ORDER_READ_ASSIGNED.code(),
