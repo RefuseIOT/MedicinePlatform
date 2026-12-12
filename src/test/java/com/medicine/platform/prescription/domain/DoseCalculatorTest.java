@@ -45,12 +45,13 @@ class DoseCalculatorTest {
     }
 
     @Test
-    @DisplayName("缺含量时克剂量退化为 1:1，兼容历史药品")
-    void missingStrengthFallsBackToRawNumber() {
+    @DisplayName("缺含量时无法换算，由应用层保留手填量")
+    void missingStrengthLeavesQuantityToCaller() {
         BigDecimal perDose = DoseCalculator.unitsPerDose(new BigDecimal("0.5"), "g", null, null);
 
-        assertThat(perDose).isEqualByComparingTo("0.5");
-        assertThat(DoseCalculator.quantity(perDose, 3, 3)).isEqualTo(5);
+        assertThat(perDose).isNull();
+        assertThat(DoseCalculator.unitsPerDose(new BigDecimal("500"), "mg", null, null)).isNull();
+        assertThat(DoseCalculator.unitsPerDose(BigDecimal.ONE, "ml", null, null)).isNull();
     }
 
     @Test

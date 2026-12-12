@@ -7,6 +7,7 @@ import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.consultation.application.ConsultationOrderAppService;
 import com.medicine.platform.consultation.application.ConsultationOrderQueryService;
+import com.medicine.platform.consultation.application.PrescriptionCompletionStatus;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.interfaces.dto.AcceptOrderRequest;
 import com.medicine.platform.consultation.interfaces.dto.CancelOrderRequest;
@@ -116,6 +117,12 @@ public class ConsultationOrderController {
         ConsultationOrder order = consultationOrderAppService.rejectOrder(
                 currentUser, id, request.version(), request.reason());
         return ApiResponse.ok(ConsultationOrderVO.from(order));
+    }
+
+    @GetMapping("/{id}/prescription-completion-status")
+    public ApiResponse<PrescriptionCompletionStatus> getPrescriptionCompletionStatus(
+            @PathVariable Long id, @AuthenticationPrincipal CurrentUser currentUser) {
+        return ApiResponse.ok(consultationOrderAppService.getPrescriptionCompletionStatus(currentUser, id));
     }
 
     /**

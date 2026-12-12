@@ -49,14 +49,7 @@ const sortedMessages = computed(() =>
     return time || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })
   }),
 )
-const canSend = computed(() => {
-  const status = selected.value?.status
-  if (!status) return false
-  if (auth.user.role === 'PATIENT') {
-    return ['PENDING_PAYMENT', 'PENDING_ACCEPT', 'IN_CONSULTATION'].includes(status)
-  }
-  return ['PENDING_ACCEPT', 'IN_CONSULTATION'].includes(status)
-})
+const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
 const counterpartLabel = computed(() =>
   auth.user.role === 'PATIENT'
     ? (selected.value?.doctorName || `医生 ID ${selected.value?.doctorId || '-'}`)
@@ -411,7 +404,7 @@ onUnmounted(() => {
                 </a-button>
               </div>
               <a-typography-text v-if="!canSend" type="secondary">
-                问诊已完成或已取消后只读；患者下单后、医生接诊前也可以先发消息。
+                问诊中可以发送消息；问诊结束或取消后可查看历史。
               </a-typography-text>
               <a-alert v-if="sendError" type="error" show-icon :message="sendError">
                 <template #action>

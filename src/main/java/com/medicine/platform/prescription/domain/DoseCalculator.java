@@ -15,8 +15,7 @@ import java.util.Set;
  * 总量与金额会放大 1000 倍；单位切换后金额就“对不上”了。这里统一折算到最小单位，
  * 保证 0.5 g、500 mg、2 粒（0.25 g/粒）得到同一个总量和同一笔金额。</p>
  *
- * <p>药品没有维护含量（strength）时无法做质量↔最小单位换算，退化为按数值 1:1 处理，
- * 保持历史行为；医生仍可手工调整数量。</p>
+ * <p>药品没有维护含量（strength）时无法做质量或体积到最小单位的换算，由调用方保留医生填写的数量。</p>
  */
 public final class DoseCalculator {
 
@@ -88,18 +87,15 @@ public final class DoseCalculator {
             if (strengthGram != null && strengthGram.signum() > 0) {
                 return doseGram.divide(strengthGram, 6, RoundingMode.HALF_UP);
             }
-            // 没有含量：只能把克数当成最小单位数，保持历史行为
-            return doseGram;
+            return null;
         }
         if ("ml".equals(unit)) {
             BigDecimal volumePerUnit = "ml".equals(normalizeUnit(strengthUnit)) ? strength : null;
             if (volumePerUnit != null && volumePerUnit.signum() > 0) {
                 return singleDose.divide(volumePerUnit, 6, RoundingMode.HALF_UP);
             }
-            return singleDose;
         }
-        // 未知单位：按 1:1 处理，交由人工核对
-        return singleDose;
+        return null;
     }
 
     /**

@@ -16,10 +16,7 @@ import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
-import com.medicine.platform.consultation.domain.ConsultationMessage;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
-import com.medicine.platform.consultation.domain.MessageRepository;
-import com.medicine.platform.consultation.domain.MessageType;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
 import com.medicine.platform.identity.domain.User;
@@ -47,22 +44,19 @@ public class ConsultationOrderAppService {
     private final PasswordEncoder passwordEncoder;
     private final PrescriptionLookupPort prescriptionLookupPort;
     private final AuditPort auditPort;
-    private final MessageRepository messageRepository;
 
     public ConsultationOrderAppService(OrderRepository orderRepository,
                                        DoctorProfileRepository doctorProfileRepository,
                                        UserRepository userRepository,
                                        PasswordEncoder passwordEncoder,
                                        PrescriptionLookupPort prescriptionLookupPort,
-                                       AuditPort auditPort,
-                                       MessageRepository messageRepository) {
+                                       AuditPort auditPort) {
         this.orderRepository = orderRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.prescriptionLookupPort = prescriptionLookupPort;
         this.auditPort = auditPort;
-        this.messageRepository = messageRepository;
     }
 
     /**
@@ -92,9 +86,6 @@ public class ConsultationOrderAppService {
         order.attachDisplayNames(currentUser.name(), doctorUser.getName());
         Long orderId = orderRepository.insert(order);
         order.assignId(orderId);
-        // 下单填写的病情描述自动成为给医生的第一条私聊消息，医生接诊前也能看到。
-        messageRepository.append(ConsultationMessage.create(orderId, currentUser.userId(),
-                MessageType.TEXT, order.getIllnessDescription(), now));
         auditOrder("ORDER_CREATE", currentUser, order.getId(), null);
         return order;
     }
@@ -169,23 +160,37 @@ public class ConsultationOrderAppService {
     }
 
     /**
-     * 医生结束问诊：问诊中订单置为已完成。
+     * 查询接诊医生名下订单的处方结束条件。
      */
+    public PrescriptionCompletionStatus getPrescriptionCompletionStatus(CurrentUser currentUser, Long orderId) {
+        if (currentUser.role() != Role.DOCTOR) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        orderRepository.findByIdAndDoctorId(orderId, currentUser.userId())
+                .orElseThrow(BizException::accessDenied);
+        return prescriptionLookupPort.getCompletionStatus(orderId, LocalDateTime.now());
+    }
+
+    /** 医生结束问诊。 */
     @Transactional
     public ConsultationOrder endOrder(CurrentUser currentUser, Long orderId, boolean noPrescription, int version) {
         if (currentUser.role() != Role.DOCTOR) {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可结束问诊");
         }
         Long doctorId = currentUser.userId();
-        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+        ConsultationOrder order = orderRepository.findByIdAndDoctorIdForUpdate(orderId, doctorId)
                 .orElseThrow(BizException::accessDenied);
-        if (order.getStatus() == OrderStatus.IN_CONSULTATION
-                && prescriptionLookupPort.hasUnresolvedPrescription(orderId)) {
-            throw new BizException(ErrorCode.CONFLICT.getCode(),
-                    "存在待提交、待审核或已驳回的处方，请先处理处方后再结束问诊");
+        LocalDateTime now = LocalDateTime.now();
+        boolean hasUsablePrescription = false;
+        if (order.getStatus() == OrderStatus.IN_CONSULTATION) {
+            PrescriptionCompletionStatus completion = prescriptionLookupPort.getCompletionStatus(orderId, now);
+            if (!completion.blockingPrescriptions().isEmpty()) {
+                throw new BizException(ErrorCode.CONFLICT.getCode(),
+                        "存在待提交、待审核或已驳回的处方，请先处理处方后再结束问诊");
+            }
+            hasUsablePrescription = completion.usablePrescription() != null;
         }
-        boolean hasPrescriptionForFinish = prescriptionLookupPort.hasPrescriptionForFinish(orderId);
-        order.finish(doctorId, noPrescription, hasPrescriptionForFinish, version, LocalDateTime.now());
+        order.finish(doctorId, noPrescription, hasUsablePrescription, version, now);
         if (!orderRepository.updateWithVersion(order, OrderStatus.IN_CONSULTATION, version)) {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }

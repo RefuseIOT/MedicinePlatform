@@ -39,6 +39,7 @@ public interface ConsultationOrderMapper {
      * 按主键与患者查询订单（归属校验进 SQL）。
      */
     @Select("""
+            <script>
             SELECT id, order_no, patient_id, doctor_id,
                    (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
                    (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
@@ -47,13 +48,17 @@ public interface ConsultationOrderMapper {
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
             WHERE id = #{id} AND patient_id = #{patientId}
+            <if test="forUpdate">FOR UPDATE</if>
+            </script>
             """)
-    ConsultationOrder findByIdAndPatientId(@Param("id") Long id, @Param("patientId") Long patientId);
+    ConsultationOrder findByIdAndPatientId(@Param("id") Long id, @Param("patientId") Long patientId,
+                                              @Param("forUpdate") boolean forUpdate);
 
     /**
      * 按主键与医生查询订单（归属校验进 SQL）。
      */
     @Select("""
+            <script>
             SELECT id, order_no, patient_id, doctor_id,
                    (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
                    (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
@@ -62,8 +67,11 @@ public interface ConsultationOrderMapper {
                    no_prescription, version, created_at, updated_at
             FROM consultation_order
             WHERE id = #{id} AND doctor_id = #{doctorId}
+            <if test="forUpdate">FOR UPDATE</if>
+            </script>
             """)
-    ConsultationOrder findByIdAndDoctorId(@Param("id") Long id, @Param("doctorId") Long doctorId);
+    ConsultationOrder findByIdAndDoctorId(@Param("id") Long id, @Param("doctorId") Long doctorId,
+                                              @Param("forUpdate") boolean forUpdate);
 
     /**
      * 插入订单并回填自增主键。

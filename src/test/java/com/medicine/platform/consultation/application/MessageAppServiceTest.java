@@ -54,7 +54,7 @@ class MessageAppServiceTest {
     @Test
     void patientSendsTextMessage() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
 
         ConsultationMessage message = messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "医生您好", null);
 
@@ -68,7 +68,7 @@ class MessageAppServiceTest {
     @Test
     void doctorSendsImageMessage() {
         CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
 
         ConsultationMessage message = messageAppService.sendMessage(doctor, 10L, MessageType.IMAGE, null, "/uploads/1.jpg");
 
@@ -93,7 +93,7 @@ class MessageAppServiceTest {
     @Test
     void sendMessageRejectsWhenPatientDoesNotOwnOrder() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.empty());
 
         BizException exception = catchThrowableOfType(
                 () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "你好", null),
@@ -104,33 +104,35 @@ class MessageAppServiceTest {
     }
 
     @Test
-    void patientCanSendBeforeDoctorAccepts() {
+    void patientCannotSendWhilePaymentPending() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(pendingOrder()));
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.of(pendingOrder()));
 
-        ConsultationMessage message = messageAppService.sendMessage(
-                patient, 10L, MessageType.TEXT, "医生我很不舒服，先说明一下情况", null);
+        BizException exception = catchThrowableOfType(
+                () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "你好", null),
+                BizException.class);
 
-        assertThat(message.getSenderId()).isEqualTo(1L);
-        verify(messageRepository).append(message);
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(messageRepository, never()).append(any());
     }
 
     @Test
-    void doctorCanReplyBeforeAccepting() {
+    void doctorCannotSendBeforeAccepting() {
         CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(pendingAcceptOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(pendingAcceptOrder()));
 
-        ConsultationMessage message = messageAppService.sendMessage(
-                doctor, 10L, MessageType.TEXT, "先不要紧张，请描述目前症状", null);
+        BizException exception = catchThrowableOfType(
+                () -> messageAppService.sendMessage(doctor, 10L, MessageType.TEXT, "你好", null),
+                BizException.class);
 
-        assertThat(message.getSenderId()).isEqualTo(2L);
-        verify(messageRepository).append(message);
+        assertThat(exception.getCode()).isEqualTo(40901);
+        verify(messageRepository, never()).append(any());
     }
 
     @Test
     void sendMessageRejectsWhenOrderCompleted() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(completedOrder()));
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.of(completedOrder()));
 
         BizException exception = catchThrowableOfType(
                 () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT, "你好", null),
@@ -143,7 +145,7 @@ class MessageAppServiceTest {
     @Test
     void sendMessageRejectsTextTooLong() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
         String tooLong = "x".repeat(ConsultationMessage.TEXT_MAX_LENGTH + 1);
 
         BizException exception = catchThrowableOfType(
@@ -157,7 +159,7 @@ class MessageAppServiceTest {
     @Test
     void sendMessageRejectsPrivateContactInfo() {
         CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
-        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndPatientIdForUpdate(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
 
         BizException exception = catchThrowableOfType(
                 () -> messageAppService.sendMessage(patient, 10L, MessageType.TEXT,

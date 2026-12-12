@@ -120,7 +120,8 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 6.5 | `POST /consultation-orders/{id}/accept` | 指定 DOCTOR | 接诊 | 40301、40901/3 |
 | 6.6 | `POST /consultation-orders/{id}/refuse` | 指定 DOCTOR | 拒诊，reason 必填 | 40001、40901/3 |
 | 6.7 | `POST /consultation-orders/{id}/cancel` | 所属 PATIENT | 待支付/待接诊取消 | 40901/3 |
-| 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊 | 40001、40901/3 |
+| 6.8 | `POST /consultation-orders/{id}/end` | 指定 DOCTOR | 结束问诊；存在待提交、待审核或已驳回处方时拒绝。没有未决处方时，未过期的待核销或已核销处方与 `noPrescription=true` 必须二选一 | 40001、40901/2 |
+| 6.8a | `GET /consultation-orders/{id}/prescription-completion-status` | 指定 DOCTOR | 返回一张可用处方 `usablePrescription`（可为 `null`）和整单未决处方 `blockingPrescriptions`，摘要含 `id`、`status`、`rejectReason`、`dispensedAt` | 40301 |
 | 6.10 | `POST /consultation-orders/{id}/refund` | ADMIN | 退款登记：待退款 → 已退款 | 40301、40401、40901 |
 
 创建请求：
@@ -136,7 +137,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 方法与路径 | 权限 | 说明 |
 |---|---|---|
 | `GET /consultation-orders/{id}/messages?page=&size=` | 订单双方 | 分页获取消息，按 sentAt、id 升序；结束后仍可读 |
-| `POST /consultation-orders/{id}/messages` | 订单双方 | 发送文字/图片消息；结束后禁止；文字含手机号/微信号/QQ/外链返回 40002 |
+| `POST /consultation-orders/{id}/messages` | 订单双方 | 仅问诊中发送文字/图片消息；病情描述通过订单详情查看；文字含手机号/微信号/QQ/外链返回 40002 |
 | `POST /consultation-orders/{id}/messages/images` | 订单双方 | multipart 上传 jpg/png/webp，最大 5 MB；返回 `{"imagePath":"<uuid>.png"}` |
 | `GET /consultation-orders/{id}/messages/images/{fileName}` | 订单双方 | 鉴权读取图片；非参与者 403 |
 
@@ -146,9 +147,9 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 | 编号 | 方法与路径 | 权限 | 状态约束 | 说明 |
 |---|---|---|---|---|
-| 8.1 | `POST /consultation-orders/{id}/prescriptions` | 所属 DOCTOR | 订单问诊中 | 创建 DRAFT |
-| 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 1～5 条明细 |
-| 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT | T1 提交 |
+| 8.1 | `POST /consultation-orders/{id}/prescriptions` | 所属 DOCTOR | 订单问诊中 | 创建 DRAFT，允许 0～5 条明细 |
+| 8.2 | `PUT /prescriptions/{id}` | 开方 DOCTOR | DRAFT/REJECTED | 编辑诊断与 0～5 条明细 |
+| 8.3 | `POST /prescriptions/{id}/submit` | 开方 DOCTOR | DRAFT/REJECTED | T1 提交或 T5 重提，要求诊断和 1～5 条有效明细 |
 | 8.4 | `POST /prescriptions/{id}/withdraw` | 开方 DOCTOR | PENDING_REVIEW | T2 撤回 |
 | 8.5 | `POST /prescriptions/{id}/approve` | PHARMACIST | PENDING_REVIEW | T3 通过，有效期 +3 天；命中机器预审红线（RED）时必须带 `comment` 放行理由（≥5 字），否则 40001 |
 | 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
@@ -165,7 +166,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 
 处方写请求均携带 `version`。药品名称、规格和单价在明细中保存快照；药品后续调整不改变历史处方。
 
-结构化剂量换算：明细的 `singleDose + doseUnit + frequencyPerDay + days` 会按药品 `strength / dose_unit` 折算成最小单位数作为 `quantity`（例如 0.25 g/粒的药品：0.5 g = 500 mg = 2 粒），总额按「单价 × 最小单位数」计算。医生在克/毫克/粒之间切换单位时，等价剂量的总量与金额保持一致；没有维护含量的历史药品退化为 1:1，仍可手工调整数量。
+结构化剂量换算：明细的 `singleDose + doseUnit + frequencyPerDay + days` 会按药品 `strength / dose_unit` 折算成最小单位数作为 `quantity`（例如 0.25 g/粒的药品：0.5 g = 500 mg = 2 粒），总额按「单价 × 最小单位数」计算。医生在克/毫克/粒之间切换单位时，等价剂量的总量与金额保持一致；缺少可换算的含量、单位不兼容或结构化字段不完整时保留手填数量。
 
 ## 9 管理
 

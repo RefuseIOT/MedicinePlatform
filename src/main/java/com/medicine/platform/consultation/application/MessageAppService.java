@@ -7,7 +7,6 @@ import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
-import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationMessage;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.MessageRepository;
@@ -66,10 +65,7 @@ public class MessageAppService {
     @Transactional
     public ConsultationMessage sendMessage(CurrentUser currentUser, Long orderId,
                                            MessageType messageType, String content, String imagePath) {
-        ConsultationOrder order = findParticipantOrder(currentUser, orderId);
-        if (!canSend(order, currentUser.role())) {
-            throw new BizException(ErrorCode.CONFLICT.getCode(), "当前订单状态不能发送消息");
-        }
+        requireInConsultation(findParticipantOrder(currentUser, orderId, true));
         String value = messageType == MessageType.TEXT ? content : imagePath;
         if (messageType == MessageType.TEXT && content != null
                 && PRIVATE_CONTACT.matcher(content).find()) {
@@ -101,35 +97,27 @@ public class MessageAppService {
      */
     public ConsultationOrder requireWritableOrder(CurrentUser currentUser, Long orderId) {
         ConsultationOrder order = findParticipantOrder(currentUser, orderId);
-        if (!canSend(order, currentUser.role())) {
-            throw new BizException(ErrorCode.CONFLICT.getCode(), "当前订单状态不能发送图片");
-        }
+        requireInConsultation(order);
         return order;
     }
 
-    /**
-     * 患者下单后、医生接诊前也可以先发消息（急症场景）；
-     * 医生在待接诊阶段可直接回复，双方都不必等到“问诊中”。
-     * 已完成/已取消订单只读。
-     */
-    private boolean canSend(ConsultationOrder order, Role role) {
-        return switch (role) {
-            case PATIENT -> order.getStatus() == OrderStatus.PENDING_PAYMENT
-                    || order.getStatus() == OrderStatus.PENDING_ACCEPT
-                    || order.getStatus() == OrderStatus.IN_CONSULTATION;
-            case DOCTOR -> order.getStatus() == OrderStatus.PENDING_ACCEPT
-                    || order.getStatus() == OrderStatus.IN_CONSULTATION;
-            default -> false;
-        };
+    private void requireInConsultation(ConsultationOrder order) {
+        if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
+            throw new BizException(ErrorCode.CONFLICT.getCode(), "仅问诊中可以发送消息");
+        }
     }
 
     private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId) {
+        return findParticipantOrder(currentUser, orderId, false);
+    }
+
+    private ConsultationOrder findParticipantOrder(CurrentUser currentUser, Long orderId, boolean forUpdate) {
+        Long userId = currentUser.userId();
         return switch (currentUser.role()) {
-            case PATIENT -> orderRepository.findByIdAndPatientId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
-            case DOCTOR -> orderRepository.findByIdAndDoctorId(orderId, currentUser.userId())
-                    .orElseThrow(BizException::accessDenied);
-            // 药师与管理员不是问诊参与者，同样按归属越权处理，不再返回 404。
+            case PATIENT -> (forUpdate ? orderRepository.findByIdAndPatientIdForUpdate(orderId, userId)
+                    : orderRepository.findByIdAndPatientId(orderId, userId)).orElseThrow(BizException::accessDenied);
+            case DOCTOR -> (forUpdate ? orderRepository.findByIdAndDoctorIdForUpdate(orderId, userId)
+                    : orderRepository.findByIdAndDoctorId(orderId, userId)).orElseThrow(BizException::accessDenied);
             default -> throw BizException.accessDenied();
         };
     }

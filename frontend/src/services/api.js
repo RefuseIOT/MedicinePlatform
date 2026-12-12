@@ -29,6 +29,7 @@ export const orderApi = {
   doctorList: (query) => request('/consultation-orders', { query }),
   accept: (id, body) => request(`/consultation-orders/${id}/accept`, { method: 'POST', body }),
   refuse: (id, body) => request(`/consultation-orders/${id}/refuse`, { method: 'POST', body }),
+  prescriptionCompletionStatus: (id) => request(`/consultation-orders/${id}/prescription-completion-status`),
   end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
 }
 export const messageApi = {
@@ -70,6 +71,8 @@ export const prescriptionApi = {
   createDraft: (orderId, body) => request(`/consultation-orders/${orderId}/prescriptions`, { method: 'POST', body }),
   updateDraft: (id, body) => request(`/prescriptions/${id}`, { method: 'PUT', body }),
   submit: (id, version) => request(`/prescriptions/${id}/submit`, { method: 'POST', body: { version } }),
+  withdraw: (id, version) => request(`/prescriptions/${id}/withdraw`, { method: 'POST', body: { version } }),
+  cancel: (id, version, reason) => request(`/prescriptions/${id}/cancel`, { method: 'POST', body: { version, reason } }),
   detail: (id) => request(`/prescriptions/${id}`),
   listMine: (query) => request('/prescriptions', { query }),
   byOrder: (orderId) => request(`/consultation-orders/${orderId}/prescriptions`),

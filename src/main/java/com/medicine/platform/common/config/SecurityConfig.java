@@ -80,6 +80,8 @@ public class SecurityConfig {
                     Permission.ORDER_ACCEPT_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/refuse",
                     Permission.ORDER_REJECT_ASSIGNED.code()),
+            new ApiRule(HttpMethod.GET, "/api/v1/consultation-orders/*/prescription-completion-status",
+                    Permission.ORDER_FINISH_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/end",
                     Permission.ORDER_FINISH_ASSIGNED.code()),
             new ApiRule(HttpMethod.POST, "/api/v1/consultation-orders/*/refund",

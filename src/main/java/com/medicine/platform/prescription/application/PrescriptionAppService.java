@@ -43,7 +43,6 @@ import com.medicine.platform.prescription.domain.PrescriptionStatus;
 public class PrescriptionAppService {
 
     private static final DateTimeFormatter PRESCRIPTION_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final int MIN_ITEMS = 1;
 
     private final PrescriptionRepository prescriptionRepository;
     private final PrescriptionFlowRecordRepository flowRecordRepository;
@@ -70,13 +69,13 @@ public class PrescriptionAppService {
     }
 
     /**
-     * 创建处方草稿：订单必须属于当前医生且处于问诊中，明细 1～5 条且药品均启用。
+     * 创建处方草稿：订单必须属于当前医生且处于问诊中，明细 0～5 条，已填写药品均启用。
      */
     @Transactional
     public Prescription createDraft(CurrentUser currentUser, Long orderId, String diagnosis,
                                     List<PrescriptionItemCommand> items) {
         Long doctorId = requireDoctor(currentUser);
-        ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
+        ConsultationOrder order = orderRepository.findByIdAndDoctorIdForUpdate(orderId, doctorId)
                 .orElseThrow(BizException::accessDenied);
         if (order.getStatus() != OrderStatus.IN_CONSULTATION) {
             throw new BizException(ErrorCode.CONFLICT);
@@ -311,9 +310,9 @@ public class PrescriptionAppService {
     }
 
     private List<PrescriptionItem> buildItems(List<PrescriptionItemCommand> commands) {
-        if (commands == null || commands.size() < MIN_ITEMS || commands.size() > Prescription.MAX_ITEMS) {
+        if (commands == null || commands.size() > Prescription.MAX_ITEMS) {
             throw new BizException(ErrorCode.BAD_REQUEST.getCode(),
-                    "处方明细需为 " + MIN_ITEMS + "～" + Prescription.MAX_ITEMS + " 条");
+                    "处方明细需为 0～" + Prescription.MAX_ITEMS + " 条");
         }
         List<PrescriptionItem> items = new ArrayList<>();
         int sortNo = 1;
@@ -370,6 +369,9 @@ public class PrescriptionAppService {
         List<Long> drugIds = prescription.getItems().stream()
                 .map(PrescriptionItem::getDrugId)
                 .toList();
+        if (drugIds.isEmpty()) {
+            return Set.of();
+        }
         return drugRepository.findEnabledByIds(drugIds).stream()
                 .map(Drug::getId)
                 .collect(Collectors.toSet());

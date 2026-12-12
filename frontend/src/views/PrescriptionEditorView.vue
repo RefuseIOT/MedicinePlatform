@@ -43,6 +43,8 @@ const statusOptions = [
   { value: '', label: '全部状态' },
   ...Object.entries(statusLabel).map(([value, label]) => ({ value, label })),
 ]
+const showCancel = ref(false)
+const cancelReason = ref('')
 const editable = computed(() => !form.id || ['DRAFT', 'REJECTED'].includes(form.status))
 
 /* ----------------------------- 处方列表（按患者姓名查找） ----------------------------- */
@@ -123,9 +125,10 @@ async function openPrescription(id) {
 /* ----------------------------- 结构化剂量与单位联动 ----------------------------- */
 
 const MASS_FACTOR = { g: 1, mg: 0.001, ug: 0.000001 }
+const COUNT_UNITS = new Set(['粒', '片', '袋', '支', '丸', '滴', '贴', '瓶'])
 const UNIT_LABEL = {
   g: '克', mg: '毫克', ug: '微克', ml: '毫升',
-  粒: '粒', 片: '片', 袋: '袋', 支: '支', 丸: '丸', 滴: '滴', 瓶: '瓶',
+  粒: '粒', 片: '片', 袋: '袋', 支: '支', 丸: '丸', 滴: '滴', 贴: '贴', 瓶: '瓶',
 }
 
 function normalizeUnit(unit) {
@@ -147,7 +150,7 @@ function drugById(drugId) {
 
 /** 从规格（如 0.25g×24粒）里解析最小包装单位，决定“粒/片/袋”这类单位选项。 */
 function packagingUnit(drug) {
-  const matched = String(drug?.specification || '').match(/[×x*]\s*\d+\s*(粒|片|袋|支|丸|滴|瓶)/)
+  const matched = String(drug?.specification || '').match(/[×x*]\s*\d+\s*(粒|片|袋|支|丸|滴|贴|瓶)/)
   return matched ? matched[1] : ''
 }
 
@@ -167,8 +170,7 @@ function unitOptionsFor(record) {
  * 单次剂量 → 药品最小单位数（粒/片/袋）。
  *
  * 与后端 DoseCalculator 同一套规则：质量单位按 drug.strength 折算，
- * 粒/片/袋按 1:1；没有含量时退化为数值本身。这样 0.5g / 500mg / 2粒
- * 会得到同一个总量与同一笔金额。
+ * 粒/片/袋按最小单位直接计数，无法换算时保留手填数量。
  */
 function unitsPerDose(record) {
   const dose = Number(record.singleDose)
@@ -178,19 +180,17 @@ function unitsPerDose(record) {
   if (isMassUnit(unit)) {
     const doseGram = dose * MASS_FACTOR[unit]
     const strength = Number(drug?.strength)
-    const strengthUnit = normalizeUnit(drug?.doseUnit || 'g')
+    const strengthUnit = normalizeUnit(drug?.doseUnit)
     if (strength > 0 && isMassUnit(strengthUnit)) {
       return doseGram / (strength * MASS_FACTOR[strengthUnit])
     }
-    return doseGram
+    return null
   }
   if (unit === 'ml') {
     const strength = Number(drug?.strength)
     if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return dose / strength
-    return dose
   }
-  // 粒 / 片 / 袋 / 支：医生直接按最小单位填写
-  return dose
+  return COUNT_UNITS.has(unit) ? dose : null
 }
 
 function structuredComplete(record) {
@@ -350,7 +350,8 @@ function validate({ forSubmit = false } = {}) {
   }
   if (form.diagnosis.length > 500) return '诊断最多 500 字'
   if (forSubmit && !form.diagnosis.trim()) return '提交审核前必须填写诊断'
-  if (form.items.length < 1 || form.items.length > 5) return '处方明细需要 1–5 条'
+  if (forSubmit && !form.items.length) return '提交审核前至少需要 1 条处方明细'
+  if (form.items.length > 5) return '处方明细最多 5 条'
   if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) {
     return '同一药品不能重复添加'
   }
@@ -398,7 +399,6 @@ function newDraft(orderId = '') {
     totalAmount: '', items: [],
   })
   error.value = ''
-  addItem()
 }
 
 /** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
@@ -442,11 +442,38 @@ async function submit() {
   busy.value = true
   pending.value = 'submit'
   try {
+    const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
+    hydrate(saved)
     hydrate(await prescriptionApi.submit(form.id, form.version))
     message.success('处方已提交药师审核')
     await loadList()
   } catch (e) {
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
+  } finally {
+    busy.value = false
+    pending.value = ''
+  }
+}
+
+async function resolvePrescription(action) {
+  const reason = cancelReason.value.trim()
+  if (action === 'cancel' && reason.length < 2) {
+    return
+  }
+  busy.value = true
+  pending.value = action
+  error.value = ''
+  try {
+    const result = action === 'withdraw'
+      ? await prescriptionApi.withdraw(form.id, form.version)
+      : await prescriptionApi.cancel(form.id, form.version, reason)
+    hydrate(result)
+    showCancel.value = false
+    message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
+    await loadList()
+  } catch (e) {
+    showCancel.value = false
+    error.value = e.message
   } finally {
     busy.value = false
     pending.value = ''
@@ -470,7 +497,6 @@ async function load() {
   } finally {
     loading.value = false
   }
-  if (!form.items.length) addItem()
 }
 
 onMounted(async () => {
@@ -828,7 +854,7 @@ onMounted(async () => {
                   size="small"
                   danger
                   aria-label="删除"
-                  :disabled="!editable || form.items.length === 1"
+                  :disabled="!editable"
                   @click="form.items.splice(index, 1)"
                 >
                   <template #icon><DeleteOutlined /></template>
@@ -843,7 +869,7 @@ onMounted(async () => {
         </a-table>
 
         <a-typography-paragraph type="secondary" class="form-tip">
-          切换单位会按药品含量重新折算总量（0.5 克 = 500 毫克 = 2 粒），总额随最小单位数量变化；
+          有可换算的药品含量时自动计算最小单位数量；缺少含量或单位不兼容时，请手工核对数量。
           保存后以后端返回的金额为准。
         </a-typography-paragraph>
       </a-card>
@@ -862,9 +888,36 @@ onMounted(async () => {
           :loading="pending === 'submit'"
           @click="submit"
         >
-          提交药师审核
+          保存并提交药师审核
+        </a-button>
+        <a-button
+          v-if="form.status === 'PENDING_REVIEW'"
+          :disabled="busy"
+          :loading="pending === 'withdraw'"
+          @click="resolvePrescription('withdraw')"
+        >
+          撤回审核
+        </a-button>
+        <a-button
+          v-if="form.id && editable"
+          danger
+          :disabled="busy"
+          @click="cancelReason = ''; showCancel = true"
+        >
+          {{ form.status === 'REJECTED' ? '废弃驳回处方' : '作废草稿' }}
         </a-button>
       </div>
+      <a-modal
+        v-model:open="showCancel"
+        title="作废处方"
+        ok-text="确认作废"
+        cancel-text="取消"
+        :ok-button-props="{ danger: true, disabled: cancelReason.trim().length < 2 }"
+        :confirm-loading="pending === 'cancel'"
+        @ok="resolvePrescription('cancel')"
+      >
+        <a-textarea v-model:value="cancelReason" :maxlength="255" aria-label="作废原因" placeholder="请输入 2–255 字作废原因" />
+      </a-modal>
     </template>
   </div>
 </template>

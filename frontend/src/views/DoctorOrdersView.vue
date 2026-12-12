@@ -26,6 +26,9 @@ const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
 const prescriptions = ref([])
+const completion = ref(null)
+const completionError = ref('')
+let completionRequest = 0
 let ticker = null
 let chatTimer = null
 let prescriptionTimer = null
@@ -67,86 +70,21 @@ const emptyText = computed(() => `没有处于「${tabLabel.value}」的订单`)
 
 /* ---------------------------- 本次问诊的处方状态 ---------------------------- */
 
-const latestPrescription = computed(() => prescriptions.value[0] || null)
-const usablePrescription = computed(() => prescriptions.value.find(
-  (item) => ['PENDING_DISPENSING', 'DISPENSED'].includes(item.status),
-) || null)
-const unresolvedPrescription = computed(() => prescriptions.value.find(
-  (item) => ['DRAFT', 'PENDING_REVIEW', 'REJECTED'].includes(item.status),
-) || null)
-const latestRejected = computed(() => (
-  latestPrescription.value?.status === 'REJECTED' ? latestPrescription.value : null
-))
-
-/**
- * 医生最关心两件事：处方被驳回要改，处方核销完才能结束问诊。
- * 这里把最近一张处方与「已通过/已核销」的处方合成一条醒目提示。
- */
-const prescriptionAlert = computed(() => {
-  if (!selected.value || !prescriptions.value.length) return null
-  if (latestRejected.value) {
-    return {
-      type: 'error',
-      message: '处方已被药师驳回',
-      description: latestRejected.value.rejectReason || '药师未填写驳回原因，请查看处方详情。',
-      action: 'rejected',
-      prescriptionId: latestRejected.value.id,
-    }
-  }
-  const usable = usablePrescription.value
-  if (usable?.status === 'DISPENSED') {
-    return {
-      type: 'success',
-      message: '处方已核销，可以结束问诊',
-      description: `药师已于 ${timeOf(usable.dispensedAt)} 完成核销，可点击「有处方结束」。`,
-      action: 'view',
-      prescriptionId: usable.id,
-    }
-  }
-  if (usable) {
-    return {
-      type: 'info',
-      message: '处方已通过审核，等待药师核销',
-      description: '核销完成后这里会提示，再点击「有处方结束」。',
-      action: 'view',
-      prescriptionId: usable.id,
-    }
-  }
-  const latest = latestPrescription.value
-  if (latest?.status === 'PENDING_REVIEW') {
-    return {
-      type: 'info',
-      message: '处方已提交，等待药师审核',
-      description: '药师通过或驳回后，本页会自动刷新提示。',
-      action: 'view',
-      prescriptionId: latest.id,
-    }
-  }
-  if (latest?.status === 'DRAFT') {
-    return {
-      type: 'warning',
-      message: '处方草稿尚未提交审核',
-      description: '请继续编辑并提交药师审核，或作废草稿。',
-      action: 'edit',
-      prescriptionId: latest.id,
-    }
-  }
-  return null
-})
-
-const canEndWithPrescription = computed(() => Boolean(usablePrescription.value))
+const usablePrescription = computed(() => completion.value?.usablePrescription ?? null)
+const blockers = computed(() => completion.value?.blockingPrescriptions ?? [])
+const canEndWithPrescription = computed(
+  () => Boolean(usablePrescription.value) && !blockers.value.length,
+)
 const canEndWithoutPrescription = computed(
-  () => !usablePrescription.value && !unresolvedPrescription.value,
+  () => Boolean(completion.value) && !usablePrescription.value && !blockers.value.length,
 )
 
 function endHint(noPrescription) {
-  if (noPrescription) {
-    if (usablePrescription.value) return '本次问诊已有可用处方，不能选择无处方结束'
-    if (unresolvedPrescription.value) return '请先处理草稿/待审核/已驳回的处方，再结束问诊'
-    return ''
-  }
-  if (!latestPrescription.value) return '请先开具处方；如确实无需处方，请选择「无处方结束」'
-  if (!usablePrescription.value) return '处方通过审核后才能结束问诊'
+  if (completionError.value) return completionError.value
+  if (!completion.value) return '正在核对本次问诊的处方状态'
+  if (blockers.value.length) return '请先处理下方未决处方'
+  if (noPrescription && usablePrescription.value) return '本次问诊已有可用处方'
+  if (!noPrescription && !usablePrescription.value) return '需要一张未过期的待核销处方或已核销处方'
   return ''
 }
 
@@ -212,26 +150,23 @@ async function loadMessages() {
   } catch { messages.value = [] } finally { chatLoading.value = false }
 }
 
-/**
- * 读取本次问诊的全部处方（医生视角），用于展示驳回/待审核/已核销状态。
- * 药师操作后 4 秒轮询会自动刷新，医生不需要手动点刷新才知道处方已通过。
- */
+/** 最近处方用于展示；结束条件始终由服务端核对整单。 */
 async function loadPrescriptions() {
   const order = selected.value
+  const request = ++completionRequest
   if (!order || !['IN_CONSULTATION', 'COMPLETED'].includes(order.status)) {
     prescriptions.value = []
+    completion.value = null
     return
   }
-  const orderId = order.id
-  try {
-    const data = await prescriptionApi.listMine({ orderId, page: 1, size: 20 })
-    // 快速切换订单时丢弃上一次请求的迟到结果，避免把 A 单的处方显示到 B 单上
-    if (String(selected.value?.id) !== String(orderId)) return
-    prescriptions.value = data?.items || []
-  } catch {
-    // 处方列表失败不阻塞聊天与结束问诊，错误由后端操作兜底提示
-    if (String(selected.value?.id) === String(orderId)) prescriptions.value = []
-  }
+  const [recent, status] = await Promise.allSettled([
+    prescriptionApi.listMine({ orderId: order.id, page: 1, size: 20 }),
+    orderApi.prescriptionCompletionStatus(order.id),
+  ])
+  if (request !== completionRequest || String(selected.value?.id) !== String(order.id)) return
+  if (recent.status === 'fulfilled') prescriptions.value = recent.value?.items || []
+  completion.value = status.status === 'fulfilled' ? status.value : null
+  completionError.value = completion.value ? '' : '处方状态加载失败，正在重试'
 }
 
 async function pollPrescriptions() {
@@ -243,7 +178,7 @@ async function pollPrescriptions() {
 /** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
 async function pollChat() {
   if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
-  if (!['PENDING_ACCEPT', 'IN_CONSULTATION'].includes(selected.value.status)) return
+  if (selected.value.status !== 'IN_CONSULTATION') return
   try {
     const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
     messages.value = data?.items || []
@@ -254,7 +189,7 @@ async function pollChat() {
 
 async function send() {
   const text = chatInput.value.trim()
-  if (!text || !selected.value) return
+  if (!text || selected.value?.status !== 'IN_CONSULTATION') return
   try {
     await messageApi.sendText(selected.value.id, text)
     chatInput.value = ''
@@ -264,7 +199,7 @@ async function send() {
 
 /** 上传图片 → 发送一条 IMAGE 消息 → 刷新聊天。before-upload 返回 false，上传由业务接口完成。 */
 async function onPickImage(file) {
-  if (!file || !selected.value) return false
+  if (!file || selected.value?.status !== 'IN_CONSULTATION') return false
   const orderId = selected.value.id
   uploading.value = true
   actionError.value = ''
@@ -300,6 +235,7 @@ async function act(action, payload = {}) {
   } catch (e) {
     actionError.value = e.message
     message.error(e.message)
+    if (action === 'end') await loadPrescriptions()
   } finally { busy.value = '' }
 }
 
@@ -320,7 +256,8 @@ function openPrescriptionById(id) {
 
 /** 结束问诊不可逆：有处方 / 无处方分别确认，确认后带乐观锁 version 调用后端。 */
 function confirmEnd(noPrescription) {
-  if (!selected.value) return
+  const orderId = selected.value?.id
+  if (!orderId) return
   Modal.confirm({
     title: noPrescription ? '无处方结束问诊' : '有处方结束问诊',
     content: noPrescription
@@ -329,7 +266,7 @@ function confirmEnd(noPrescription) {
     okText: '结束问诊',
     okType: noPrescription ? 'danger' : 'primary',
     cancelText: '取消',
-    onOk: () => act('end', { noPrescription }),
+    onOk: () => selected.value?.id === orderId && act('end', { noPrescription }),
   })
 }
 
@@ -339,7 +276,9 @@ watch(tab, () => {
 watch(selectedId, (id) => {
   messages.value = []; actionError.value = ''; showRefuse.value = false
   prescriptions.value = []
-  if (id) loadPrescriptions()
+  completion.value = null
+  completionError.value = ''
+  loadPrescriptions()
   if (id && panel.value === 'chat') loadMessages()
 })
 watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages() })
@@ -526,25 +465,39 @@ onUnmounted(() => {
               </a-space>
             </div>
 
-            <!-- 处方状态：驳回要改、通过待核销、核销完可以结束，医生不用再去猜 -->
             <a-alert
-              v-if="prescriptionAlert"
-              :type="prescriptionAlert.type"
+              v-if="selected.status === 'IN_CONSULTATION' && blockers.length"
+              type="warning"
               show-icon
-              :message="prescriptionAlert.message"
-              :description="prescriptionAlert.description"
+              message="请先处理未决处方，再结束问诊"
+              class="detail-alert"
+            >
+              <template #description>
+                <ul class="rx-blockers">
+                  <li v-for="rx in blockers" :key="rx.id">
+                    <a-button type="link" size="small" @click="openPrescriptionById(rx.id)">
+                      {{ RX_STATUS_LABEL[rx.status] }} · {{ rx.status === 'PENDING_REVIEW' ? '查看或撤回' : '修改或作废' }}
+                    </a-button>
+                    <span v-if="rx.rejectReason">{{ rx.rejectReason }}</span>
+                  </li>
+                </ul>
+              </template>
+            </a-alert>
+            <a-alert
+              v-else-if="usablePrescription"
+              :type="usablePrescription.status === 'DISPENSED' ? 'success' : 'info'"
+              show-icon
+              :message="usablePrescription.status === 'DISPENSED' ? '处方已核销' : '处方已通过审核，待核销'"
               class="detail-alert"
             >
               <template #action>
-                <a-button size="small" @click="openPrescriptionById(prescriptionAlert.prescriptionId)">
-                  {{ ['edit', 'rejected'].includes(prescriptionAlert.action) ? '去修改' : '查看处方' }}
-                </a-button>
+                <a-button size="small" @click="openPrescriptionById(usablePrescription.id)">查看处方</a-button>
               </template>
             </a-alert>
 
             <div v-if="prescriptions.length" class="rx-strip">
               <a-typography-text type="secondary" class="rx-strip-label">
-                本次问诊处方（{{ prescriptions.length }}）
+                本次问诊最近处方
               </a-typography-text>
               <a-space :size="[6, 6]" wrap>
                 <a-tag
@@ -617,7 +570,7 @@ onUnmounted(() => {
                     </div>
                   </a-spin>
 
-                  <div class="composer">
+                  <div v-if="selected.status === 'IN_CONSULTATION'" class="composer">
                     <a-textarea
                       v-model:value="chatInput"
                       :rows="2"
@@ -637,6 +590,9 @@ onUnmounted(() => {
                       <a-button type="primary" :disabled="!chatInput.trim()" @click="send">发送</a-button>
                     </div>
                   </div>
+                  <a-typography-text v-else type="secondary">
+                    {{ selected.status === 'PENDING_ACCEPT' ? '接诊后可以发送消息' : '会话已结束，历史消息可查看' }}
+                  </a-typography-text>
                 </div>
               </a-tab-pane>
             </a-tabs>
@@ -679,6 +635,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.rx-blockers {
+  max-height: 7rem;
+  margin: 0;
+  padding-left: 1rem;
+  overflow: auto;
+}
+
 /* =========================================================================
  * 整屏工作台：高度锁在视口内，左右两栏各自内部滚动，聊天输入框永远可见。
  * 之前用 100vh - 340px 的固定聊天高度，窗口变矮/缩放后会把输入框顶出屏幕，

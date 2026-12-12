@@ -1,28 +1,39 @@
 package com.medicine.platform.prescription.infrastructure;
 
-import org.springframework.stereotype.Repository;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.medicine.platform.consultation.application.PrescriptionCompletionStatus;
+import com.medicine.platform.consultation.application.PrescriptionCompletionStatus.PrescriptionSummary;
 import com.medicine.platform.consultation.application.PrescriptionLookupPort;
 
-/**
- * 处方可用性查询端口实现：委托 Mapper 判断订单是否已有待核销/已核销处方。
- */
+import org.springframework.stereotype.Repository;
+
 @Repository
 public class PrescriptionLookupPortImpl implements PrescriptionLookupPort {
 
-    private final PrescriptionLookupMapper prescriptionLookupMapper;
+    private final PrescriptionLookupMapper mapper;
 
-    public PrescriptionLookupPortImpl(PrescriptionLookupMapper prescriptionLookupMapper) {
-        this.prescriptionLookupMapper = prescriptionLookupMapper;
+    public PrescriptionLookupPortImpl(PrescriptionLookupMapper mapper) {
+        this.mapper = mapper;
     }
 
     @Override
-    public boolean hasPrescriptionForFinish(Long orderId) {
-        return prescriptionLookupMapper.countUsableByOrderId(orderId) > 0;
-    }
-
-    @Override
-    public boolean hasUnresolvedPrescription(Long orderId) {
-        return prescriptionLookupMapper.countUnresolvedByOrderId(orderId) > 0;
+    public PrescriptionCompletionStatus getCompletionStatus(Long orderId, LocalDateTime now) {
+        PrescriptionSummary usable = null;
+        List<PrescriptionSummary> blockers = new ArrayList<>();
+        for (PrescriptionSummary summary : mapper.findForCompletion(orderId, now)) {
+            switch (summary.status()) {
+                case "DRAFT", "PENDING_REVIEW", "REJECTED" -> blockers.add(summary);
+                case "DISPENSED", "PENDING_DISPENSING" -> {
+                    if (usable == null) {
+                        usable = summary;
+                    }
+                }
+                default -> throw new IllegalStateException("Unexpected prescription status: " + summary.status());
+            }
+        }
+        return new PrescriptionCompletionStatus(usable, List.copyOf(blockers));
     }
 }

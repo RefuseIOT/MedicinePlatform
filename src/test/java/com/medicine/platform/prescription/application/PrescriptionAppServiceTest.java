@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -72,9 +73,32 @@ class PrescriptionAppServiceTest {
     }
 
     @Test
+    void createDraftAllowsEmptyItems() {
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+
+        Prescription result = appService.createDraft(doctor(), 10L, "", List.of());
+
+        assertThat(result.getItems()).isEmpty();
+        verify(prescriptionRepository).insert(result);
+    }
+
+    @Test
+    void submitEmptyDraftDoesNotQueryDrugCatalog() {
+        CurrentUser doctor = doctor();
+        Prescription draft = Prescription.createDraft("RX-EMPTY", 10L, 2L, 1L,
+                "联调用诊断", List.of(), LocalDateTime.now());
+        when(prescriptionRepository.findAggregateByIdAndDoctorId(11L, 2L)).thenReturn(Optional.of(draft));
+
+        BizException error = catchThrowableOfType(() -> appService.submit(doctor, 11L, 0), BizException.class);
+
+        assertThat(error.getMessage()).contains("至少需要 1 条药品明细");
+        verifyNoInteractions(drugRepository);
+    }
+
+    @Test
     void createDraftSucceedsWithItemSnapshots() {
         CurrentUser doctor = doctor();
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
 
         Prescription result = appService.createDraft(doctor, 10L, "上呼吸道感染",
@@ -94,7 +118,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftConvertsGramDoseIntoMinimumUnits() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
         when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.25", "g")));
 
@@ -107,7 +131,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftKeepsQuantityStableWhenDoseUnitChanges() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
         when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.25", "g")));
 
@@ -121,7 +145,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftRejectsWhenConvertedQuantityExceedsLimit() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         when(drugRepository.findById(100L)).thenReturn(Optional.of(drug()));
         when(drugSafetyPort.find(100L)).thenReturn(Optional.of(safety("0.001", "g")));
 
@@ -135,7 +159,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftRejectsWhenOrderNotOwnedByDoctor() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.empty());
 
         BizException exception = catchThrowableOfType(() -> appService.createDraft(
                 doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
@@ -146,7 +170,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftRejectsWhenOrderNotInConsultation() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(paidOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(paidOrder()));
 
         BizException exception = catchThrowableOfType(() -> appService.createDraft(
                 doctor(), 10L, "上呼吸道感染", List.of(command(100L))), BizException.class);
@@ -157,7 +181,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftRejectsWhenMoreThanFiveItems() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         List<PrescriptionItemCommand> sixItems = IntStream.rangeClosed(1, 6)
                 .mapToObj(i -> command(i))
                 .toList();
@@ -172,7 +196,7 @@ class PrescriptionAppServiceTest {
 
     @Test
     void createDraftRejectsWhenDrugDisabled() {
-        when(orderRepository.findByIdAndDoctorId(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
+        when(orderRepository.findByIdAndDoctorIdForUpdate(10L, 2L)).thenReturn(Optional.of(inConsultationOrder()));
         when(drugRepository.findById(100L)).thenReturn(Optional.of(disabledDrug()));
 
         BizException exception = catchThrowableOfType(() -> appService.createDraft(
