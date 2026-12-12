@@ -1,6 +1,7 @@
 package com.medicine.platform.identity.application;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 import com.medicine.platform.common.audit.AuditPort;
 import com.medicine.platform.common.audit.OperationLog;
@@ -71,6 +72,33 @@ public class AuthAppService {
     public User me(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BizException(ErrorCode.UNAUTHORIZED));
+    }
+
+    /**
+     * 患者自助找回密码：按手机号定位患者账号并重置密码。
+     *
+     * <p>医生、药师和管理员账号不开放匿名重置，避免知道手机号即可接管内部账号；
+     * 这些账号仍由管理员在账号管理中重置。</p>
+     */
+    public void resetPasswordByPhone(String phone, String newPassword, String confirmPassword) {
+        if (!Objects.equals(newPassword, confirmPassword)) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "两次输入的密码不一致");
+        }
+        User user = userRepository.findByPhone(phone.trim())
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND.getCode(), "该手机号未注册"));
+        if (user.getRole() != Role.PATIENT) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(),
+                    "仅患者可自助找回密码，医生、药师和管理员请联系管理员重置");
+        }
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BizException(ErrorCode.FORBIDDEN.getCode(), "账号已停用，请联系管理员");
+        }
+        if (userRepository.updatePassword(user.getId(), passwordEncoder.encode(newPassword)) == 0) {
+            throw new BizException(ErrorCode.NOT_FOUND.getCode(), "账号不存在");
+        }
+        auditPort.record(new OperationLog(null, null, user.getId(), user.getRole().name(),
+                "PASSWORD_RESET", "USER", user.getId(), OperationResult.SUCCESS, null, null,
+                null, LocalDateTime.now()));
     }
 
     /**

@@ -5,6 +5,7 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.identity.application.AuthAppService;
 import com.medicine.platform.identity.application.LoginResult;
 import com.medicine.platform.identity.domain.User;
+import com.medicine.platform.identity.interfaces.dto.ForgotPasswordRequest;
 import com.medicine.platform.identity.interfaces.dto.LoginRequest;
 import com.medicine.platform.identity.interfaces.dto.LoginResponse;
 import com.medicine.platform.identity.interfaces.dto.RegisterRequest;
@@ -53,6 +54,16 @@ public class AuthController {
         User user = authAppService.register(
                 request.phone().trim(), request.password(), request.name().trim());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(UserVO.from(user)));
+    }
+
+    /**
+     * 患者自助找回密码：校验两次输入后重置，成功后返回登录页使用新密码登录。
+     */
+    @PostMapping("/forgot-password")
+    public ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authAppService.resetPasswordByPhone(
+                request.phone(), request.newPassword(), request.confirmPassword());
+        return ApiResponse.ok(null);
     }
 
     /**

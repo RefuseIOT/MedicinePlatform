@@ -2,6 +2,7 @@ package com.medicine.platform.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -70,6 +71,52 @@ class AuthAppServiceTest {
         user.setRole(Role.DOCTOR);
         user.setStatus(UserStatus.ACTIVE);
         return user;
+    }
+
+    private User patient() {
+        User user = new User();
+        user.setId(1L);
+        user.setPhone("13800138001");
+        user.setPassword("hash");
+        user.setName("张患者");
+        user.setRole(Role.PATIENT);
+        user.setStatus(UserStatus.ACTIVE);
+        return user;
+    }
+
+    @Test
+    void forgotPasswordUpdatesPatientPassword() {
+        when(userRepository.findByPhone("13800138001")).thenReturn(Optional.of(patient()));
+        when(passwordEncoder.encode("newpass123")).thenReturn("new-hash");
+        when(userRepository.updatePassword(1L, "new-hash")).thenReturn(1);
+
+        authAppService.resetPasswordByPhone("13800138001", "newpass123", "newpass123");
+
+        verify(userRepository).updatePassword(1L, "new-hash");
+    }
+
+    @Test
+    void forgotPasswordRejectsMismatchedConfirmation() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> authAppService.resetPasswordByPhone("13800138001", "newpass123", "other123"))
+                .isInstanceOf(com.medicine.platform.common.exception.BizException.class)
+                .extracting(ex -> ((com.medicine.platform.common.exception.BizException) ex).getCode())
+                .isEqualTo(40001);
+        verify(userRepository, never()).updatePassword(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void forgotPasswordRejectsNonPatientAccount() {
+        when(userRepository.findByPhone("13800138002")).thenReturn(Optional.of(doctor()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> authAppService.resetPasswordByPhone("13800138002", "newpass123", "newpass123"))
+                .isInstanceOf(com.medicine.platform.common.exception.BizException.class)
+                .extracting(ex -> ((com.medicine.platform.common.exception.BizException) ex).getCode())
+                .isEqualTo(40301);
+        verify(userRepository, never()).updatePassword(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test

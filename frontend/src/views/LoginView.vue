@@ -2,7 +2,9 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LockOutlined, MobileOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { message } from 'ant-design-vue'
 import { roleHome } from '@/router'
+import { authApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -15,6 +17,12 @@ const error = ref('')
 const formRef = ref()
 const form = reactive({ phone: '', password: '', name: '', confirmPassword: '' })
 const isDev = import.meta.env.DEV
+
+const forgotOpen = ref(false)
+const forgotLoading = ref(false)
+const forgotError = ref('')
+const forgotFormRef = ref()
+const forgotForm = reactive({ phone: '', newPassword: '', confirmPassword: '' })
 
 const accounts = [
   ['患者', '13800138001'],
@@ -55,6 +63,60 @@ function switchMode(next) {
   error.value = ''
   form.confirmPassword = ''
   formRef.value?.clearValidate()
+}
+
+const forgotRules = {
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入 11 位手机号', trigger: 'blur' },
+  ],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 64, message: '密码长度需在 6~64 位之间', trigger: 'blur' },
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    {
+      validator: (_rule, value) =>
+        value === forgotForm.newPassword ? Promise.resolve() : Promise.reject(new Error('两次输入的新密码不一致')),
+      trigger: 'blur',
+    },
+  ],
+}
+
+function openForgot() {
+  forgotForm.phone = form.phone || ''
+  forgotForm.newPassword = ''
+  forgotForm.confirmPassword = ''
+  forgotError.value = ''
+  forgotOpen.value = true
+}
+
+async function submitForgot() {
+  forgotError.value = ''
+  try {
+    await forgotFormRef.value?.validate()
+  } catch {
+    return
+  }
+  forgotLoading.value = true
+  try {
+    await authApi.forgotPassword({
+      phone: forgotForm.phone.trim(),
+      newPassword: forgotForm.newPassword,
+      confirmPassword: forgotForm.confirmPassword,
+    })
+    message.success('密码已重置，请使用新密码登录')
+    forgotOpen.value = false
+    form.phone = forgotForm.phone.trim()
+    form.password = ''
+    error.value = ''
+    formRef.value?.clearValidate()
+  } catch (e) {
+    forgotError.value = e.message || '密码重置失败，请稍后重试'
+  } finally {
+    forgotLoading.value = false
+  }
 }
 
 async function submit() {
@@ -145,6 +207,11 @@ async function submit() {
               <template #prefix><LockOutlined /></template>
             </a-input-password>
           </a-form-item>
+          <div v-if="mode === 'login'" class="forgot-row">
+            <a-button type="link" size="small" class="forgot-link" @click="openForgot">
+              忘记密码？
+            </a-button>
+          </div>
           <a-form-item v-if="mode === 'register'" label="确认密码" name="confirmPassword">
             <a-input-password v-model:value="form.confirmPassword" size="large" placeholder="请再次输入密码">
               <template #prefix><LockOutlined /></template>
@@ -169,6 +236,39 @@ async function submit() {
         </a-typography-paragraph>
       </a-card>
     </section>
+
+    <a-modal
+      v-model:open="forgotOpen"
+      title="找回密码"
+      :confirm-loading="forgotLoading"
+      ok-text="重置密码"
+      cancel-text="取消"
+      :width="440"
+      @ok="submitForgot"
+      @cancel="forgotError = ''"
+    >
+      <a-alert v-if="forgotError" type="error" show-icon :message="forgotError" class="alert" />
+      <a-typography-paragraph type="secondary" class="forgot-tip">
+        输入注册手机号并设置新密码，重置后返回登录页使用新密码登录。
+      </a-typography-paragraph>
+      <a-form ref="forgotFormRef" :model="forgotForm" :rules="forgotRules" layout="vertical" @finish="submitForgot">
+        <a-form-item label="手机号" name="phone">
+          <a-input v-model:value="forgotForm.phone" size="large" placeholder="11 位手机号" :maxlength="11" allow-clear>
+            <template #prefix><MobileOutlined /></template>
+          </a-input>
+        </a-form-item>
+        <a-form-item label="新密码" name="newPassword">
+          <a-input-password v-model:value="forgotForm.newPassword" size="large" placeholder="至少 6 位">
+            <template #prefix><LockOutlined /></template>
+          </a-input-password>
+        </a-form-item>
+        <a-form-item label="确认新密码" name="confirmPassword">
+          <a-input-password v-model:value="forgotForm.confirmPassword" size="large" placeholder="请再次输入新密码">
+            <template #prefix><LockOutlined /></template>
+          </a-input-password>
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
@@ -247,6 +347,21 @@ async function submit() {
 }
 
 .alert {
+  margin-bottom: 16px;
+}
+
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -8px 0 8px;
+}
+
+.forgot-link {
+  padding: 0;
+  height: auto;
+}
+
+.forgot-tip {
   margin-bottom: 16px;
 }
 

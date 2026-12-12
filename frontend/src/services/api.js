@@ -3,6 +3,7 @@ import { request } from './http'
 export const authApi = {
   register: (body) => request('/auth/register', { method: 'POST', body }),
   login: (body) => request('/auth/login', { method: 'POST', body }),
+  forgotPassword: (body) => request('/auth/forgot-password', { method: 'POST', body }),
   me: () => request('/auth/me'),
   logout: () => request('/auth/logout', { method: 'POST' }),
 }
