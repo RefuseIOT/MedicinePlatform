@@ -1,0 +1,33 @@
+{
+  "pages": [
+    { "path": "pages/login/index", "style": { "navigationBarTitleText": "云诊方" } },
+    { "path": "pages/doctors/index", "style": { "navigationBarTitleText": "找医生", "enablePullDownRefresh": true } },
+    { "path": "pages/doctors/detail", "style": { "navigationBarTitleText": "医生详情", "enablePullDownRefresh": true } },
+    { "path": "pages/doctors/create", "style": { "navigationBarTitleText": "发起图文问诊" } },
+    { "path": "pages/orders/index", "style": { "navigationBarTitleText": "我的问诊", "enablePullDownRefresh": true } },
+    { "path": "pages/orders/detail", "style": { "navigationBarTitleText": "问诊详情", "enablePullDownRefresh": true } },
+    { "path": "pages/messages/index", "style": { "navigationBarTitleText": "消息", "enablePullDownRefresh": true } },
+    { "path": "pages/messages/chat", "style": { "navigationBarTitleText": "图文问诊", "disableScroll": true } },
+    { "path": "pages/orders/prescription", "style": { "navigationBarTitleText": "电子处方", "enablePullDownRefresh": true } },
+    { "path": "pages/orders/review", "style": { "navigationBarTitleText": "问诊评价" } },
+    { "path": "pages/profile/index", "style": { "navigationBarTitleText": "我的" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f4f6fb",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#788397",
+    "selectedColor": "#303aa6",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/doctors/index", "text": "找医生", "iconPath": "static/medicine-box.png", "selectedIconPath": "static/medicine-box-active.png" },
+      { "pagePath": "pages/orders/index", "text": "我的问诊", "iconPath": "static/file-text.png", "selectedIconPath": "static/file-text-active.png" },
+      { "pagePath": "pages/messages/index", "text": "消息", "iconPath": "static/message.png", "selectedIconPath": "static/message-active.png" },
+      { "pagePath": "pages/profile/index", "text": "我的", "iconPath": "static/user.png", "selectedIconPath": "static/user-active.png" }
+    ]
+  }
+}
