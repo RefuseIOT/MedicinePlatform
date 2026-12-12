@@ -25,8 +25,7 @@ let requestVersion = 0
 const now = ref(Date.now())
 let clock
 const expired = computed(() => selected.value?.validUntil && new Date(selected.value.validUntil).getTime() < now.value)
-const canDispense = computed(() => selected.value?.status === 'PENDING_DISPENSING'
-  && Boolean(selected.value.validUntil && selected.value.patientName && selected.value.patientPhoneSuffix) && !expired.value)
+const canDispense = computed(() => selected.value?.status === 'PENDING_DISPENSING' && !expired.value)
 const statusLabels = { PENDING_DISPENSING: '待核销', DISPENSED: '已核销', CANCELLED: '已作废',
   REJECTED: '已驳回', DRAFT: '草稿', PENDING_REVIEW: '待审核' }
 
@@ -98,7 +97,7 @@ function confirmDispense() {
   const voucher = voucherNo.value.trim()
   Modal.confirm({
     title: `确认核销 ${current.prescriptionNo}？`,
-    content: `患者：${current.patientName}，手机尾号 ${current.patientPhoneSuffix}。发药单号：${voucher || '未填写'}。确认后无法撤销。`,
+    content: `药房发药单号：${voucher || '未填写'}。确认后无法撤销。`,
     okText: '确认核销',
     okType: 'primary',
     cancelText: '再检查一下',
@@ -280,7 +279,6 @@ onUnmounted(() => clearInterval(clock))
                     {{ shortTime(selected.validUntil) }}
                   </a-typography-text>
                 </a-descriptions-item>
-                <a-descriptions-item label="手机后四位">{{ selected.patientPhoneSuffix || '无法核对，请刷新' }}</a-descriptions-item>
                 <a-descriptions-item label="患者">{{
                   selected.patientName || `ID ${selected.patientId}`
                 }}</a-descriptions-item>
@@ -325,7 +323,7 @@ onUnmounted(() => clearInterval(clock))
                 </a-form-item>
                 <a-form-item>
                   <a-checkbox v-model:checked="confirmed">
-                    已与取药人核对患者姓名、手机后四位及实发药品
+                    已核对患者身份、处方与实发药品
                   </a-checkbox>
                 </a-form-item>
                 <a-form-item>

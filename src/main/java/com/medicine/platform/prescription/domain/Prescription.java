@@ -48,12 +48,6 @@ public class Prescription {
     private Long patientId;
     /** 仅供读模型展示，由 Mapper 子查询回填，不参与状态迁移。 */
     private String patientName;
-    private String patientPhoneSuffix;
-
-    public void attachPatientPhoneSuffix(String suffix) {
-        this.patientPhoneSuffix = suffix;
-    }
-
     private String doctorName;
     private String diagnosis;
     private PrescriptionStatus status;
