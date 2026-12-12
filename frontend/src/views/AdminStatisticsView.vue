@@ -193,7 +193,7 @@ function ymd(date) {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-/** 默认最近 7 天，避免用户一进来看到空日志；清空日期即可查全部。 */
+/** 进入页面时预选最近 7 天。 */
 function useRecentSevenDays() {
   const to = new Date()
   const from = new Date()
@@ -269,7 +269,7 @@ onMounted(() => {
         </a-form-item>
       </a-form>
       <a-typography-text type="secondary" class="filter-hint">
-        默认最近 7 天；可按操作类型或日期查询，清空日期即可查看全部。
+        初始显示最近 7 天。查看更早的记录，请选择起止日期。
       </a-typography-text>
     </a-card>
 
