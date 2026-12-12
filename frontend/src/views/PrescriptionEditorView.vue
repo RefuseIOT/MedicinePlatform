@@ -112,7 +112,7 @@ async function openPrescription(id) {
   busy.value = true
   error.value = ''
   try {
-    hydrate(await prescriptionApi.detail(id))
+    await hydrate(await prescriptionApi.detail(id))
     await nextTick()
     editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (e) {
@@ -182,13 +182,13 @@ function unitsPerDose(record) {
     const strength = Number(drug?.strength)
     const strengthUnit = normalizeUnit(drug?.doseUnit)
     if (strength > 0 && isMassUnit(strengthUnit)) {
-      return doseGram / (strength * MASS_FACTOR[strengthUnit])
+      return Math.round(doseGram / (strength * MASS_FACTOR[strengthUnit]) * 1e6) / 1e6
     }
     return null
   }
   if (unit === 'ml') {
     const strength = Number(drug?.strength)
-    if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return dose / strength
+    if (strength > 0 && normalizeUnit(drug?.doseUnit) === 'ml') return Math.round(dose / strength * 1e6) / 1e6
   }
   return COUNT_UNITS.has(unit) ? dose : null
 }
@@ -219,32 +219,17 @@ function recalcFromDose(record) {
   if (perDose > 0 && frequency > 0 && days > 0) {
     // 减 1e-9 再向上取整，避免 500mg 折算成 2.0000000001 粒后被进成 3 粒
     const total = Math.ceil(perDose * frequency * days - 1e-9)
-    record.quantity = Math.min(999, Math.max(1, total))
+    record.quantity = Math.max(1, total)
   }
   record.dosage = dosageText(record)
 }
 
-/** 直接改数量时，用数量反推天数，保证「总量 = 单次 × 每日次数 × 天数」不脱节。 */
-function onQuantityChange(record) {
-  const perDose = unitsPerDose(record)
-  const frequency = Number(record.frequencyPerDay)
-  const quantity = Number(record.quantity)
-  if (quantity > 0 && perDose > 0 && frequency > 0) {
-    record.days = Math.min(30, Math.max(1, Math.ceil(quantity / (perDose * frequency) - 1e-9)))
-  }
-  recalcFromDose(record)
-}
-
-function onUnitChange(record) {
-  recalcFromDose(record)
-  const drug = drugById(record.drugId)
-  const strength = Number(drug?.strength)
-  if (strength > 0 && isMassUnit(record.doseUnit)) {
-    message.info(`已切换为「${unitLabel(record.doseUnit)}」，总量与金额按药品含量重新折算`)
-  }
+function calculated(record) {
+  return structuredComplete(record) && unitsPerDose(record) > 0
 }
 
 const estimatedTotal = computed(() => {
+  if (form.items.some(item => item.quantity > 999 || !drugById(item.drugId))) return null
   const total = form.items.reduce((sum, item) => {
     const price = Number(drugById(item.drugId)?.unitPrice)
     const quantity = Number(item.quantity)
@@ -270,10 +255,54 @@ const orderOptions = computed(() => {
   return options
 })
 
-const drugOptions = computed(() => drugs.value.map((drug) => ({
-  value: String(drug.id),
-  label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
-})))
+const searchResults = ref([])
+const drugKeyword = ref('')
+const drugPage = ref(0)
+const moreDrugs = ref(false)
+const searchingDrugs = ref(false)
+let drugSearch = 0
+function cacheDrugs(rows) {
+  const catalog = new Map(drugs.value.map(row => [String(row.id), row]))
+  for (const row of rows) catalog.set(String(row.id), row)
+  drugs.value = [...catalog.values()]
+}
+
+async function searchDrugs(keyword = '', next = 1) {
+  const request = ++drugSearch
+  drugKeyword.value = keyword
+  if (next === 1) searchResults.value = []
+  searchingDrugs.value = true
+  try {
+    const data = await drugApi.list({ status: 'ENABLED', keyword: keyword.trim(), page: next, size: 30 })
+    if (request !== drugSearch) return
+    cacheDrugs(data.items)
+    searchResults.value.push(...data.items)
+    drugPage.value = next
+    moreDrugs.value = next * data.size < Number(data.total)
+  } catch (e) {
+    if (request === drugSearch) error.value = e.message
+  } finally {
+    if (request === drugSearch) searchingDrugs.value = false
+  }
+}
+
+function scrollDrugs(event) {
+  const list = event.target
+  if (moreDrugs.value && !searchingDrugs.value && list.scrollTop + list.clientHeight >= list.scrollHeight - 8) {
+    searchDrugs(drugKeyword.value, drugPage.value + 1)
+  }
+}
+
+function drugOptions(record) {
+  const rows = searchResults.value
+  const options = rows.map(drug => ({
+    value: String(drug.id), label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
+  }))
+  if (record.drugId && !options.some(option => option.value === record.drugId)) {
+    options.unshift({ value: record.drugId, label: drugById(record.drugId)?.name || record.drugName })
+  }
+  return options
+}
 
 const doseWarnings = computed(() => {
   const warnings = []
@@ -284,7 +313,7 @@ const doseWarnings = computed(() => {
       ? null : Number(item.frequencyPerDay)
     const singleDose = item.singleDose === null || item.singleDose === ''
       ? null : Number(item.singleDose)
-    if (quantity > 99) warnings.push(`${name}：数量 ${quantity}，疑似多输一个 0（常规不超过 99）`)
+    if (quantity > 99 && quantity <= 999) warnings.push(`${name}：请核对总量 ${quantity} 和计量单位`)
     if (frequency != null && frequency > 6) warnings.push(`${name}：每日 ${frequency} 次，常规不超过 6 次`)
     if (singleDose != null && singleDose > 100) {
       // 毫克/微克换算成克后再判断，避免 500 毫克被误报成 500 克
@@ -355,6 +384,7 @@ function validate({ forSubmit = false } = {}) {
   if (new Set(form.items.map((item) => String(item.drugId))).size !== form.items.length) {
     return '同一药品不能重复添加'
   }
+  if (form.items.some(item => item.quantity > 999)) return '处方明细数量超过 999，请核对后再保存'
   if (form.items.some((item) => !item.drugId || item.quantity < 1 || item.quantity > 999
     || !String(item.dosage || '').trim() || item.dosage.length > 255
     || item.days < 1 || item.days > 30)) {
@@ -367,7 +397,14 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 
-function hydrate(data) {
+async function hydrate(data) {
+  const missing = new Set((data.items || []).map(item => String(item.drugId)).filter(id => !drugById(id)))
+  // A saved prescription can reference a drug outside the currently visible search results.
+  for (let page = 1; missing.size; page++) {
+    const result = await drugApi.list({ page, size: 100 })
+    cacheDrugs(result.items.filter(row => missing.delete(String(row.id))))
+    if (!result.items.length || page * result.size >= Number(result.total)) break
+  }
   Object.assign(form, {
     id: String(data.id),
     prescriptionNo: data.prescriptionNo,
@@ -382,6 +419,7 @@ function hydrate(data) {
     items: (data.items || []).map((item) => ({
       key: nextKey(),
       drugId: String(item.drugId),
+      drugName: item.drugNameSnapshot,
       quantity: item.quantity,
       dosage: item.dosage ?? '',
       days: item.days,
@@ -404,7 +442,7 @@ function newDraft(orderId = '') {
 /** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
 async function openFromWorkbench(orderId) {
   try {
-    hydrate(await prescriptionApi.byOrder(orderId))
+    await hydrate(await prescriptionApi.byOrder(orderId))
   } catch (e) {
     if (e.status === 403 || e.status === 404) newDraft(orderId)
     else error.value = e.message
@@ -421,8 +459,8 @@ async function saveDraft() {
     const data = isUpdate
       ? await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
       : await prescriptionApi.createDraft(form.orderId, payload())
-    hydrate(data)
-    message.success(isUpdate ? '处方草稿已保存，可在上方列表按患者姓名再次打开' : '处方草稿已创建，可在上方列表按患者姓名再次打开')
+    await hydrate(data)
+    message.success(isUpdate ? '处方草稿已保存，可继续编辑' : '处方草稿已创建，可继续编辑')
     await loadList(isUpdate ? listPage.value : 1)
   } catch (e) {
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
@@ -443,8 +481,8 @@ async function submit() {
   pending.value = 'submit'
   try {
     const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
-    hydrate(saved)
-    hydrate(await prescriptionApi.submit(form.id, form.version))
+    await hydrate(saved)
+    await hydrate(await prescriptionApi.submit(form.id, form.version))
     message.success('处方已提交药师审核')
     await loadList()
   } catch (e) {
@@ -467,7 +505,7 @@ async function resolvePrescription(action) {
     const result = action === 'withdraw'
       ? await prescriptionApi.withdraw(form.id, form.version)
       : await prescriptionApi.cancel(form.id, form.version, reason)
-    hydrate(result)
+    await hydrate(result)
     showCancel.value = false
     message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
     await loadList()
@@ -480,18 +518,27 @@ async function resolvePrescription(action) {
   }
 }
 
+async function loadOptions(fetchPage, filters) {
+  const rows = []
+  let page = 1
+  while (true) {
+    const data = await fetchPage({ ...filters, page, size: 100 })
+    rows.push(...data.items)
+    if (!data.items.length || page * data.size >= Number(data.total)) return rows
+    page++
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await orderApi.doctorList({ status: 'IN_CONSULTATION', page: 1, size: 100 })
-    orders.value = data?.items || []
+    orders.value = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
   } catch (e) {
     error.value = `订单加载失败：${e.message}`
   }
   try {
-    const data = await drugApi.list({ status: 'ENABLED', page: 1, size: 100 })
-    drugs.value = data?.items || []
+    await searchDrugs()
   } catch (e) {
     error.value = `药品加载失败：${e.message}`
   } finally {
@@ -726,7 +773,7 @@ onMounted(async () => {
         <template #extra>
           <a-space>
             <a-typography-text type="secondary" class="estimate">
-              预计总额 <strong>¥{{ estimatedTotal }}</strong>
+              预计总额 <strong>{{ estimatedTotal == null ? '—' : `¥${estimatedTotal}` }}</strong>
             </a-typography-text>
             <a-button :disabled="!editable || form.items.length >= 5" @click="addItem">
               <template #icon><PlusOutlined /></template>
@@ -751,23 +798,33 @@ onMounted(async () => {
               <a-select
                 v-model:value="record.drugId"
                 class="w-full"
-                :options="drugOptions"
+                :options="drugOptions(record)"
+                :loading="searchingDrugs"
+                @popup-scroll="scrollDrugs"
                 show-search
-                option-filter-prop="label"
-                placeholder="请选择药品"
+                :filter-option="false"
+                @search="searchDrugs"
+                @dropdown-visible-change="open => open && drugKeyword && searchDrugs()"
+                placeholder="按药名或编码搜索"
                 :disabled="!editable"
                 @change="recalcFromDose(record)"
               />
             </template>
 
             <template v-else-if="column.key === 'quantity'">
+              <template v-if="calculated(record)">
+                <span>{{ record.quantity }}</span>
+                <a-typography-text v-if="record.quantity > 999" type="danger" role="alert">
+                  超过 999，请调整剂量、次数或天数
+                </a-typography-text>
+              </template>
               <a-input-number
+                v-else
                 v-model:value="record.quantity"
                 class="w-full"
                 :min="1"
                 :max="999"
                 :disabled="!editable"
-                @change="onQuantityChange(record)"
               />
             </template>
 
@@ -789,7 +846,7 @@ onMounted(async () => {
                 class="w-full"
                 :options="unitOptionsFor(record)"
                 :disabled="!editable"
-                @change="onUnitChange(record)"
+                @change="recalcFromDose(record)"
               />
             </template>
 

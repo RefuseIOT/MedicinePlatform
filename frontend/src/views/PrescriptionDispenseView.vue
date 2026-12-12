@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import { prescriptionApi } from '@/services/api'
@@ -21,7 +21,14 @@ const slipSvg = ref('')
 
 const PAGE_SIZE = 20
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
-const canDispense = computed(() => selected.value?.status === 'PENDING_DISPENSING')
+let requestVersion = 0
+const now = ref(Date.now())
+let clock
+const expired = computed(() => selected.value?.validUntil && new Date(selected.value.validUntil).getTime() < now.value)
+const canDispense = computed(() => selected.value?.status === 'PENDING_DISPENSING'
+  && Boolean(selected.value.validUntil && selected.value.patientName && selected.value.patientPhoneSuffix) && !expired.value)
+const statusLabels = { PENDING_DISPENSING: '待核销', DISPENSED: '已核销', CANCELLED: '已作废',
+  REJECTED: '已驳回', DRAFT: '草稿', PENDING_REVIEW: '待审核' }
 
 const itemColumns = [
   { title: '药品', dataIndex: 'drugNameSnapshot', key: 'drug' },
@@ -33,6 +40,9 @@ const itemColumns = [
 ]
 
 async function load(next = page.value) {
+  const version = ++requestVersion
+  selected.value = null
+  confirmed.value = false
   busy.value = true
   error.value = ''
   conflict.value = false
@@ -42,6 +52,8 @@ async function load(next = page.value) {
       page: next,
       size: PAGE_SIZE,
     })
+    if (version !== requestVersion) return
+    if (next > 1 && !data.items.length) return load(Math.max(1, Math.ceil(data.total / PAGE_SIZE)))
     items.value = data.items || []
     page.value = data.page
     total.value = data.total
@@ -51,15 +63,16 @@ async function load(next = page.value) {
       cursor.value = -1
     }
   } catch (e) {
-    error.value = e.message
+    if (version === requestVersion) error.value = e.message
   } finally {
-    busy.value = false
+    if (version === requestVersion) busy.value = false
   }
 }
 
 async function open(index) {
   if (!items.value.length) return
   cursor.value = Math.min(Math.max(index, 0), items.value.length - 1)
+  const version = ++requestVersion
   const row = items.value[cursor.value]
   busy.value = true
   error.value = ''
@@ -68,11 +81,12 @@ async function open(index) {
   voucherNo.value = ''
   selected.value = null
   try {
-    selected.value = await prescriptionApi.detail(row.id)
+    const detail = await prescriptionApi.detail(row.id)
+    if (version === requestVersion) selected.value = detail
   } catch (e) {
-    error.value = e.message
+    if (version === requestVersion) error.value = e.message
   } finally {
-    busy.value = false
+    if (version === requestVersion) busy.value = false
   }
 }
 
@@ -80,36 +94,38 @@ async function open(index) {
 function confirmDispense() {
   if (busy.value || submitting.value || !confirmed.value || !canDispense.value) return
   const current = selected.value
+  const version = requestVersion
+  const voucher = voucherNo.value.trim()
   Modal.confirm({
     title: `确认核销 ${current.prescriptionNo}？`,
-    content: `药房发药单号：${voucherNo.value.trim() || '未填写'}；核销后处方进入终态，请再次确认已核对患者身份、处方与实发药品。`,
+    content: `患者：${current.patientName}，手机尾号 ${current.patientPhoneSuffix}。发药单号：${voucher || '未填写'}。确认后无法撤销。`,
     okText: '确认核销',
     okType: 'primary',
     cancelText: '再检查一下',
-    onOk: () => dispense(),
+    onOk: () => version === requestVersion && dispense(current, voucher, version),
   })
 }
 
-async function dispense() {
+async function dispense(current, voucher, version) {
   if (submitting.value || !confirmed.value || !canDispense.value) return
   submitting.value = true
   error.value = ''
   conflict.value = false
   try {
     const result = await prescriptionApi.dispense(
-      selected.value.id,
-      selected.value.version,
-      voucherNo.value.trim(),
+      current.id, current.version, voucher,
     )
+    if (version !== requestVersion) return
     selected.value = result
     message.success(
       result?.status === 'DISPENSED'
-        ? '已核销（重复提交时返回首次结果，不会产生第二条核销记录）'
+        ? '已核销'
         : `核销结果：${result?.status ?? '未知'}`,
     )
     confirmed.value = false
     await load(page.value)
   } catch (e) {
+    if (version !== requestVersion) return
     if (e.status === 409) {
       conflict.value = true
       error.value = `核销失败：处方状态或版本已变化（${e.message}），请重新加载后再操作`
@@ -144,7 +160,11 @@ function shortTime(value) {
   return value ? String(value).replace('T', ' ').slice(5, 16) : '—'
 }
 
-onMounted(() => load())
+onMounted(() => {
+  load()
+  clock = setInterval(() => { now.value = Date.now() }, 1000)
+})
+onUnmounted(() => clearInterval(clock))
 </script>
 
 <template>
@@ -237,7 +257,7 @@ onMounted(() => load())
             <a-space v-if="selected" direction="vertical" :size="0">
               <a-space :size="8">
                 <span>{{ selected.patientName || `患者 ${selected.patientId}` }}</span>
-                <a-tag color="blue">待核销</a-tag>
+                <a-tag>{{ expired && selected.status === 'PENDING_DISPENSING' ? '已过期' : statusLabels[selected.status] }}</a-tag>
               </a-space>
               <small class="mono detail-rx-no">处方 {{ selected.prescriptionNo }}</small>
             </a-space>
@@ -263,7 +283,7 @@ onMounted(() => load())
                     {{ shortTime(selected.validUntil) }}
                   </a-typography-text>
                 </a-descriptions-item>
-                <a-descriptions-item label="处方版本">v{{ selected.version }}</a-descriptions-item>
+                <a-descriptions-item label="手机后四位">{{ selected.patientPhoneSuffix || '无法核对，请刷新' }}</a-descriptions-item>
                 <a-descriptions-item label="患者">{{
                   selected.patientName || `ID ${selected.patientId}`
                 }}</a-descriptions-item>
@@ -308,14 +328,14 @@ onMounted(() => load())
                 </a-form-item>
                 <a-form-item>
                   <a-checkbox v-model:checked="confirmed">
-                    已核对患者身份、处方与实发药品
+                    已与取药人核对患者姓名、手机后四位及实发药品
                   </a-checkbox>
                 </a-form-item>
                 <a-form-item>
                   <a-space :size="12" wrap>
                     <a-button
                       type="primary"
-                      :disabled="!confirmed || busy"
+                      :disabled="!confirmed || busy || !canDispense"
                       :loading="submitting"
                       @click="confirmDispense"
                     >
