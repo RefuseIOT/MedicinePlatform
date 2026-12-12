@@ -156,7 +156,7 @@ JWT 采用 HS256，有效期 2 小时。认证过滤器解析用户 ID、角色�
 | 8.6 | `POST /prescriptions/{id}/reject` | PHARMACIST | PENDING_REVIEW | T4 驳回，理由 ≥10 字 |
 | 8.7 | `POST /prescriptions/{id}/cancel` | 开方 DOCTOR | DRAFT/REJECTED | T6/T7 作废，理由 2～255 字 |
 | 8.8 | `POST /prescriptions/{id}/dispense` | PHARMACIST | PENDING_DISPENSING 且未过期 | T8 核销；已核销重复提交返回首次结果（幂等），可带 `voucherNo` 记入审计 |
-| 8.9 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本 |
+| 8.9 | `GET /prescriptions/{id}` | 相关四角色 | - | 详情、明细、版本。药师查看详情时额外返回患者手机号后四位 `patientPhoneSuffix` |
 | 8.10 | `GET /prescriptions/{id}/timeline` | 相关四角色 | - | 按时间展示流转记录 |
 | 8.11 | `GET /prescriptions/{id}/risks` | 相关四角色 | - | 机器预审风险项（规则码、级别、依据） |
 | 8.12 | `GET /pharmacy/prescriptions?status=&page=&size=` | PHARMACIST/ADMIN | - | 待审/待核销队列；药师限三个工作状态，管理员可查任意状态 |
