@@ -111,7 +111,6 @@ public class PrescriptionRepositoryImpl implements PrescriptionRepository {
                 row.getValidUntil(), row.getDispensedAt(), row.getVersion(), row.getCreatedAt(),
                 row.getUpdatedAt(), items);
         prescription.attachDisplayNames(row.getPatientName(), row.getDoctorName());
-        prescription.attachPatientPhoneSuffix(row.getPatientPhoneSuffix());
         return prescription;
     }
 }

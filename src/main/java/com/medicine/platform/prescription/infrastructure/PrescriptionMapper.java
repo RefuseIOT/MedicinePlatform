@@ -25,7 +25,6 @@ public interface PrescriptionMapper {
     @Select("""
             SELECT id, prescription_no, order_id, doctor_id, patient_id,
                    (SELECT name FROM sys_user WHERE id = patient_id) AS patientName,
-                   (SELECT RIGHT(phone, 4) FROM sys_user WHERE id = patient_id) AS patientPhoneSuffix,
                    (SELECT name FROM sys_user WHERE id = doctor_id) AS doctorName,
                    diagnosis,
                    status, reject_reason, cancel_reason, submitted_at, valid_until,

@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.medicine.platform.common.api.ApiResponse;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.security.CurrentUser;
-import com.medicine.platform.common.security.Role;
 import com.medicine.platform.prescription.application.PrescriptionAppService;
 import com.medicine.platform.prescription.application.PrescriptionItemCommand;
 import com.medicine.platform.prescription.application.PrescriptionQueryService;
@@ -104,8 +103,7 @@ public class PrescriptionController {
     public ApiResponse<PrescriptionVO> detail(@PathVariable Long id,
                                               @AuthenticationPrincipal CurrentUser currentUser) {
         return ApiResponse.ok(PrescriptionVO.from(
-                prescriptionQueryService.getPrescription(currentUser, id),
-                currentUser.role() == Role.PHARMACIST));
+                prescriptionQueryService.getPrescription(currentUser, id)));
     }
 
     /**
