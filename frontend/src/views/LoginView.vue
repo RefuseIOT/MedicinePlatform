@@ -190,7 +190,7 @@ async function submit() {
 
 
 .story {
-  margin: auto 0;
+  margin: auto 0 0;
   color: #fff;
 }
 
