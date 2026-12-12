@@ -112,7 +112,7 @@ async function openPrescription(id) {
   busy.value = true
   error.value = ''
   try {
-    hydrate(await prescriptionApi.detail(id))
+    await hydrate(await prescriptionApi.detail(id))
     await nextTick()
     editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (e) {
@@ -255,10 +255,54 @@ const orderOptions = computed(() => {
   return options
 })
 
-const drugOptions = computed(() => drugs.value.map((drug) => ({
-  value: String(drug.id),
-  label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
-})))
+const searchResults = ref([])
+const drugKeyword = ref('')
+const drugPage = ref(0)
+const moreDrugs = ref(false)
+const searchingDrugs = ref(false)
+let drugSearch = 0
+function cacheDrugs(rows) {
+  const catalog = new Map(drugs.value.map(row => [String(row.id), row]))
+  for (const row of rows) catalog.set(String(row.id), row)
+  drugs.value = [...catalog.values()]
+}
+
+async function searchDrugs(keyword = '', next = 1) {
+  const request = ++drugSearch
+  drugKeyword.value = keyword
+  if (next === 1) searchResults.value = []
+  searchingDrugs.value = true
+  try {
+    const data = await drugApi.list({ status: 'ENABLED', keyword: keyword.trim(), page: next, size: 30 })
+    if (request !== drugSearch) return
+    cacheDrugs(data.items)
+    searchResults.value.push(...data.items)
+    drugPage.value = next
+    moreDrugs.value = next * data.size < Number(data.total)
+  } catch (e) {
+    if (request === drugSearch) error.value = e.message
+  } finally {
+    if (request === drugSearch) searchingDrugs.value = false
+  }
+}
+
+function scrollDrugs(event) {
+  const list = event.target
+  if (moreDrugs.value && !searchingDrugs.value && list.scrollTop + list.clientHeight >= list.scrollHeight - 8) {
+    searchDrugs(drugKeyword.value, drugPage.value + 1)
+  }
+}
+
+function drugOptions(record) {
+  const rows = searchResults.value
+  const options = rows.map(drug => ({
+    value: String(drug.id), label: `${drug.name} · ${drug.specification} · ¥${drug.unitPrice}`,
+  }))
+  if (record.drugId && !options.some(option => option.value === record.drugId)) {
+    options.unshift({ value: record.drugId, label: drugById(record.drugId)?.name || record.drugName })
+  }
+  return options
+}
 
 const doseWarnings = computed(() => {
   const warnings = []
@@ -353,7 +397,14 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 
-function hydrate(data) {
+async function hydrate(data) {
+  const missing = new Set((data.items || []).map(item => String(item.drugId)).filter(id => !drugById(id)))
+  // A saved prescription can reference a drug outside the currently visible search results.
+  for (let page = 1; missing.size; page++) {
+    const result = await drugApi.list({ page, size: 100 })
+    cacheDrugs(result.items.filter(row => missing.delete(String(row.id))))
+    if (!result.items.length || page * result.size >= Number(result.total)) break
+  }
   Object.assign(form, {
     id: String(data.id),
     prescriptionNo: data.prescriptionNo,
@@ -368,6 +419,7 @@ function hydrate(data) {
     items: (data.items || []).map((item) => ({
       key: nextKey(),
       drugId: String(item.drugId),
+      drugName: item.drugNameSnapshot,
       quantity: item.quantity,
       dosage: item.dosage ?? '',
       days: item.days,
@@ -390,7 +442,7 @@ function newDraft(orderId = '') {
 /** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
 async function openFromWorkbench(orderId) {
   try {
-    hydrate(await prescriptionApi.byOrder(orderId))
+    await hydrate(await prescriptionApi.byOrder(orderId))
   } catch (e) {
     if (e.status === 403 || e.status === 404) newDraft(orderId)
     else error.value = e.message
@@ -407,8 +459,8 @@ async function saveDraft() {
     const data = isUpdate
       ? await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
       : await prescriptionApi.createDraft(form.orderId, payload())
-    hydrate(data)
-    message.success(isUpdate ? '处方草稿已保存，可在上方列表按患者姓名再次打开' : '处方草稿已创建，可在上方列表按患者姓名再次打开')
+    await hydrate(data)
+    message.success(isUpdate ? '处方草稿已保存，可继续编辑' : '处方草稿已创建，可继续编辑')
     await loadList(isUpdate ? listPage.value : 1)
   } catch (e) {
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
@@ -429,8 +481,8 @@ async function submit() {
   pending.value = 'submit'
   try {
     const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
-    hydrate(saved)
-    hydrate(await prescriptionApi.submit(form.id, form.version))
+    await hydrate(saved)
+    await hydrate(await prescriptionApi.submit(form.id, form.version))
     message.success('处方已提交药师审核')
     await loadList()
   } catch (e) {
@@ -453,7 +505,7 @@ async function resolvePrescription(action) {
     const result = action === 'withdraw'
       ? await prescriptionApi.withdraw(form.id, form.version)
       : await prescriptionApi.cancel(form.id, form.version, reason)
-    hydrate(result)
+    await hydrate(result)
     showCancel.value = false
     message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
     await loadList()
@@ -466,18 +518,27 @@ async function resolvePrescription(action) {
   }
 }
 
+async function loadOptions(fetchPage, filters) {
+  const rows = []
+  let page = 1
+  while (true) {
+    const data = await fetchPage({ ...filters, page, size: 100 })
+    rows.push(...data.items)
+    if (!data.items.length || page * data.size >= Number(data.total)) return rows
+    page++
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await orderApi.doctorList({ status: 'IN_CONSULTATION', page: 1, size: 100 })
-    orders.value = data?.items || []
+    orders.value = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
   } catch (e) {
     error.value = `订单加载失败：${e.message}`
   }
   try {
-    const data = await drugApi.list({ status: 'ENABLED', page: 1, size: 100 })
-    drugs.value = data?.items || []
+    await searchDrugs()
   } catch (e) {
     error.value = `药品加载失败：${e.message}`
   } finally {
@@ -737,10 +798,14 @@ onMounted(async () => {
               <a-select
                 v-model:value="record.drugId"
                 class="w-full"
-                :options="drugOptions"
+                :options="drugOptions(record)"
+                :loading="searchingDrugs"
+                @popup-scroll="scrollDrugs"
                 show-search
-                option-filter-prop="label"
-                placeholder="请选择药品"
+                :filter-option="false"
+                @search="searchDrugs"
+                @dropdown-visible-change="open => open && drugKeyword && searchDrugs()"
+                placeholder="按药名或编码搜索"
                 :disabled="!editable"
                 @change="recalcFromDose(record)"
               />
