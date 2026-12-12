@@ -172,9 +172,6 @@ onUnmounted(() => clearInterval(clock))
     <div class="page-head">
       <div>
         <h1 class="page-title">处方核销</h1>
-        <p class="page-sub">
-          处方审核通过后以流转单出站给药房，药房实际发药后由药师在这里代录核销。
-        </p>
       </div>
       <div class="page-actions">
         <a-button :loading="busy" @click="load(page)">
@@ -341,9 +338,6 @@ onUnmounted(() => clearInterval(clock))
                     >
                       确认核销
                     </a-button>
-                    <a-typography-text type="secondary">
-                      核销后处方进入终态，不可撤销；发药单号会写入审计日志。
-                    </a-typography-text>
                   </a-space>
                 </a-form-item>
               </a-form>

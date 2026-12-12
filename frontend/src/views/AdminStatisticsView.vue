@@ -213,7 +213,6 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">统计与审计</h1>
-        <p class="page-sub">指标来自后端聚合，日志覆盖所有写操作；筛选条件对导出同样生效。</p>
       </div>
       <div class="page-actions">
         <a-button :loading="busy" @click="load(page)">刷新</a-button>

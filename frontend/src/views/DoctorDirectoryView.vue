@@ -309,9 +309,7 @@ onMounted(async () => {
   <div class="page">
     <div class="page-head">
       <a-space direction="vertical" :size="4" align="start">
-        <a-tag color="blue">医生目录</a-tag>
-        <h1 class="page-title">选择合适的医生</h1>
-        <p class="page-sub">按科室、职称、医院和在线状态筛选，结合搜索建议与历史记录快速找到医生。</p>
+        <h1 class="page-title">找医生</h1>
       </a-space>
       <div class="page-actions">
         <a-button @click="router.push({ name: 'patient-orders' })">我的问诊</a-button>
@@ -544,11 +542,6 @@ onMounted(async () => {
         </a-form-item>
       </a-form>
 
-      <a-alert
-        type="info"
-        show-icon
-        message="问诊费由后端按医生档案读取，前端无法修改。"
-      />
     </a-modal>
 
     <a-modal

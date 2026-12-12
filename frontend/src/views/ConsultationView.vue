@@ -152,9 +152,7 @@ onUnmounted(() => {
   <div class="page">
     <div class="page-head">
       <a-space direction="vertical" :size="4" align="start">
-        <a-tag color="green">真实接口联调</a-tag>
         <h1 class="page-title">图文在线问诊</h1>
-        <p class="page-sub">消息按发送时间和 ID 稳定升序展示；当前不提供虚假未读数。</p>
       </a-space>
     </div>
 
@@ -177,9 +175,6 @@ onUnmounted(() => {
       </a-alert>
       <a-empty v-else description="暂无可查看的问诊">
         <a-space direction="vertical" :size="12" align="center">
-          <a-typography-text type="secondary">
-            患者只能查看自己的订单，医生只能查看分配给自己的订单。
-          </a-typography-text>
           <a-button @click="loadOrders">刷新</a-button>
         </a-space>
       </a-empty>
@@ -241,7 +236,6 @@ onUnmounted(() => {
               <a-descriptions-item label="订单信息">
                 患者 {{ selected.patientName || `ID ${selected.patientId}` }} ·
                 医生 {{ selected.doctorName || `ID ${selected.doctorId}` }}
-                <span class="mono order-id-small"> · 订单 ID {{ selected.id }}</span>
               </a-descriptions-item>
             </a-descriptions>
 

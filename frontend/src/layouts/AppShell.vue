@@ -83,7 +83,6 @@ const NAV = {
 const nav = computed(() => NAV[auth.user?.role] || [])
 const home = computed(() => nav.value[0]?.items[0]?.to || '/login')
 const title = computed(() => route.meta.title || roleLabel[auth.user?.role] || '')
-const subtitle = computed(() => route.meta.subtitle || '')
 
 /** 菜单高亮：取匹配最长的路径，兼容 /patient/consultations/1 这类子路径。 */
 const selectedKeys = computed(() => {
@@ -126,7 +125,6 @@ async function onUserMenu({ key }) {
         <span class="brand-logo">医</span>
         <div v-show="mobile || !collapsed" class="brand-text">
           <strong>云诊方</strong>
-          <small>MEDICINE PLATFORM</small>
         </div>
       </div>
 
@@ -158,7 +156,6 @@ async function onUserMenu({ key }) {
           </a-button>
           <div class="header-title">
             <b>{{ title }}</b>
-            <span v-if="subtitle">{{ subtitle }}</span>
           </div>
         </div>
 
@@ -238,11 +235,6 @@ async function onUserMenu({ key }) {
   line-height: 1.2;
 }
 
-.brand-text small {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
 
 .menu {
   border-inline-end: 0;
@@ -281,14 +273,6 @@ async function onUserMenu({ key }) {
   line-height: 1.4;
 }
 
-.header-title span {
-  overflow: hidden;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .account {
   display: flex;
