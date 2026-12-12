@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { messageApi, orderApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useConversation } from '@/services/useConversation'
 import ChatImage from '@/components/ChatImage.vue'
 
 const route = useRoute()
@@ -10,21 +11,12 @@ const router = useRouter()
 const auth = useAuthStore()
 const orders = ref([])
 const selectedId = ref(String(route.params.orderId || ''))
-const messages = ref([])
+const chat = useConversation(messageApi)
+const { viewport, messages: sortedMessages, loading, loadingMore, hasMore, pageError, draft, text } = chat
 const loadingOrders = ref(true)
-const loading = ref(false)
 const error = ref('')
-const PAGE_SIZE = 100
-const nextPage = ref(1)
-const hasMore = ref(false)
-const loadingMore = ref(false)
-const pageError = ref('')
-let conversationVersion = 0
-const text = ref('')
-const sending = ref(false)
-const sendError = ref('')
-const failedText = ref('')
-const uploading = ref(false)
+let selectionVersion = 0
+let refreshingStatus = null
 let pollTimer = null
 
 const STATUS_LABEL = {
@@ -43,12 +35,6 @@ const STATUS_COLOR = {
 }
 
 const selected = computed(() => orders.value.find((item) => String(item.id) === selectedId.value))
-const sortedMessages = computed(() =>
-  [...messages.value].sort((a, b) => {
-    const time = String(a.sentAt).localeCompare(String(b.sentAt))
-    return time || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })
-  }),
-)
 const canSend = computed(() => selected.value?.status === 'IN_CONSULTATION')
 const counterpartLabel = computed(() =>
   auth.user.role === 'PATIENT'
@@ -78,12 +64,6 @@ function isMine(message) {
   return String(message.senderId) === String(auth.user.id)
 }
 
-function errorTitle(e) {
-  if (e.status === 403) return '无权访问此问诊'
-  if (e.status === 404) return '消息接口不可用或订单不存在'
-  return '消息接口暂不可用'
-}
-
 async function loadOrders() {
   loadingOrders.value = true
   error.value = ''
@@ -104,124 +84,35 @@ async function loadOrders() {
 }
 
 async function choose(id) {
-  const version = ++conversationVersion
-  const orderId = String(id)
-  selectedId.value = orderId
-  messages.value = []
-  nextPage.value = 1
-  hasMore.value = false
-  loadingMore.value = false
-  pageError.value = ''
-  error.value = ''
-  sendError.value = ''
-  failedText.value = ''
-  text.value = ''
-  sending.value = false
-  uploading.value = false
-  loading.value = true
-  try {
-    await router.replace({ params: { orderId } })
-    if (version === conversationVersion) await loadMessagePage()
-  } finally {
-    if (version === conversationVersion) loading.value = false
-  }
+  const version = ++selectionVersion
+  selectedId.value = String(id)
+  const pending = chat.open(id)
+  await router.replace({ params: { orderId: id } })
+  await pending
+  if (version === selectionVersion) error.value = ''
 }
 
-async function loadMessagePage() {
-  if (loadingMore.value || (nextPage.value > 1 && !hasMore.value)) return
-  const version = conversationVersion
-  const page = nextPage.value
-  loadingMore.value = true
-  pageError.value = ''
-  try {
-    const data = await messageApi.list(selectedId.value, { page, size: PAGE_SIZE })
-    if (version !== conversationVersion) return
-    const merged = new Map(messages.value.map((message) => [String(message.id), message]))
-    for (const message of data.items) merged.set(String(message.id), message)
-    messages.value = [...merged.values()]
-    nextPage.value = data.page + 1
-    hasMore.value = data.page * data.size < data.total
-  } catch (e) {
-    if (version !== conversationVersion) return
-    const message = `${errorTitle(e)}：${e.message}`
-    if (page === 1) error.value = message
-    else pageError.value = message
-  } finally {
-    if (version === conversationVersion) loadingMore.value = false
-  }
-}
-
-async function send(content = text.value) {
-  if (!canSend.value || sending.value || loading.value || error.value) return
-  const value = content.trim()
-  if (!value || value.length > 2000) return (sendError.value = '文字消息需要 1–2000 字')
-  const version = conversationVersion
-  sending.value = true
-  sendError.value = ''
-  failedText.value = ''
-  try {
-    const message = await messageApi.sendText(selectedId.value, value)
-    if (version !== conversationVersion) return
-    if (!messages.value.some((item) => String(item.id) === String(message.id))) {
-      messages.value.push(message)
-    }
-    text.value = ''
-  } catch (e) {
-    if (version !== conversationVersion) return
-    sendError.value = e.status === 403 ? `无权发送：${e.message}` : `发送失败：${e.message}`
-    failedText.value = value
-  } finally {
-    if (version === conversationVersion) sending.value = false
-  }
-}
-
-/** 上传图片 → 发送 IMAGE 消息 → 直接插到当前会话。before-upload 返回 false，上传由业务接口完成。 */
-async function onPickImage(file) {
-  if (!file || !canSend.value) return false
-  const version = conversationVersion
-  uploading.value = true
-  sendError.value = ''
-  try {
-    const result = await messageApi.uploadImage(selectedId.value, file)
-    const message = await messageApi.sendImage(selectedId.value, result.imagePath)
-    if (
-      version === conversationVersion &&
-      !messages.value.some((item) => String(item.id) === String(message.id))
-    ) {
-      messages.value.push(message)
-    }
-  } catch (e) {
-    if (version === conversationVersion) sendError.value = `图片发送失败：${e.message}`
-  } finally {
-    if (version === conversationVersion) uploading.value = false
-  }
-  return false
-}
-
-/** 3 秒轮询最新消息：满足 NFR-04「消息发送后 3 秒内对方可见」。 */
 async function pollLatest() {
-  if (document.visibilityState === 'hidden' || !selectedId.value || loading.value) return
-  if (!canSend.value) return
-  const version = conversationVersion
+  if (document.visibilityState === 'hidden' || !selected.value) return
+  const id = selectedId.value
+  chat.poll()
+  if (refreshingStatus === id) return
+  refreshingStatus = id
+  const current = selected.value
   try {
-    const first = await messageApi.list(selectedId.value, { page: 1, size: PAGE_SIZE })
-    if (version !== conversationVersion) return
-    let latest = first
-    const total = Number(first.total || 0)
-    if (total > PAGE_SIZE) {
-      latest = await messageApi.list(selectedId.value, { page: Math.ceil(total / PAGE_SIZE), size: PAGE_SIZE })
+    if (!['CANCELLED', 'COMPLETED'].includes(current.status)) {
+      const order = await orderApi.detail(id)
+      if (selectedId.value === id) Object.assign(current, order)
     }
-    if (version !== conversationVersion) return
-    const merged = new Map(messages.value.map((message) => [String(message.id), message]))
-    for (const message of latest.items || []) merged.set(String(message.id), message)
-    messages.value = [...merged.values()]
   } catch {
-    // 轮询失败不打断当前会话，下一轮或手动刷新继续。
+    // Keep the last known status while the next refresh is pending.
+  } finally {
+    if (refreshingStatus === id) refreshingStatus = null
   }
 }
 
-onMounted(async () => {
-  await loadOrders()
+onMounted(() => {
+  loadOrders()
   pollTimer = window.setInterval(pollLatest, 3000)
 })
 onUnmounted(() => {
@@ -322,7 +213,7 @@ onUnmounted(() => {
               </a-descriptions-item>
             </a-descriptions>
 
-            <a-alert v-if="error" type="error" show-icon :message="error">
+            <a-alert v-if="chat.error.value" type="error" show-icon :message="chat.error.value">
               <template #action>
                 <a-button size="small" @click="choose(selectedId)">重试</a-button>
               </template>
@@ -334,10 +225,22 @@ onUnmounted(() => {
               </a-spin>
             </div>
 
-            <div v-else class="chat-body">
+            <div v-else ref="viewport" class="chat-body">
+              <div v-if="hasMore || pageError" class="load-more">
+                <a-alert
+                  v-if="pageError"
+                  type="error"
+                  show-icon
+                  :message="pageError"
+                  class="load-alert"
+                />
+                <a-button v-if="hasMore" block :loading="loadingMore" @click="chat.older">
+                  {{ loadingMore ? '正在加载…' : pageError ? '重试加载' : '加载更早的消息' }}
+                </a-button>
+              </div>
               <a-empty
                 v-if="!sortedMessages.length"
-                description="暂无消息，可以发送第一条文字消息。"
+                description="暂无消息"
               />
               <div
                 v-for="message in sortedMessages"
@@ -358,57 +261,48 @@ onUnmounted(() => {
                 />
                 <div v-else class="chat-bubble">{{ message.content }}</div>
               </div>
-
-              <div v-if="hasMore" class="load-more">
-                <a-alert
-                  v-if="pageError"
-                  type="error"
-                  show-icon
-                  :message="pageError"
-                  class="load-alert"
-                />
-                <a-button block :loading="loadingMore" @click="loadMessagePage">
-                  {{ loadingMore ? '正在加载…' : pageError ? '重试加载' : '加载更多消息' }}
-                </a-button>
-              </div>
             </div>
 
+            <a-alert v-if="chat.pollError.value" type="warning" :message="chat.pollError.value">
+              <template #action><a-button size="small" @click="chat.poll">重试</a-button></template>
+            </a-alert>
             <div class="composer">
               <a-textarea
                 v-model:value="text"
                 aria-label="输入文字消息"
-                :disabled="!canSend || sending"
-                :maxlength="2000"
+                :disabled="!canSend"
+                :maxlength="1000"
                 :auto-size="{ minRows: 2, maxRows: 5 }"
-                placeholder="输入文字消息（1–2000 字）"
+                placeholder="输入文字消息（1–1000 字）"
                 show-count
               />
               <div class="composer-actions">
                 <a-upload
                   :show-upload-list="false"
                   accept="image/png,image/jpeg,image/webp"
-                  :before-upload="onPickImage"
-                  :disabled="!canSend || uploading"
+                  :before-upload="chat.send"
+                  :disabled="!canSend || Boolean(draft?.busy)"
                 >
-                  <a-button :disabled="!canSend || uploading" :loading="uploading">
-                    {{ uploading ? '上传中…' : '发送图片' }}
+                  <a-button :disabled="!canSend || Boolean(draft?.busy)" :loading="draft?.busy === 'image'">
+                    {{ draft?.busy === 'image' ? '上传中…' : '发送图片' }}
                   </a-button>
                 </a-upload>
                 <a-button
                   type="primary"
-                  :disabled="!canSend || sending || !text.trim()"
-                  :loading="sending"
-                  @click="send()"
+                  aria-label="发送"
+                  :disabled="!canSend || Boolean(draft?.busy) || !text.trim()"
+                  :loading="draft?.busy === 'text'"
+                  @click="chat.send()"
                 >
-                  {{ sending ? '发送中…' : '发送' }}
+                  {{ draft?.busy === 'text' ? '发送中…' : '发送' }}
                 </a-button>
               </div>
               <a-typography-text v-if="!canSend" type="secondary">
-                问诊中可以发送消息；问诊结束或取消后可查看历史。
+                {{ ['COMPLETED', 'CANCELLED'].includes(selected.status) ? '本次问诊已结束，可查看历史消息。' : '医生接诊后即可发送消息。' }}
               </a-typography-text>
-              <a-alert v-if="sendError" type="error" show-icon :message="sendError">
+              <a-alert v-if="draft?.error" type="error" show-icon :message="draft.error">
                 <template #action>
-                  <a-button v-if="failedText" size="small" @click="send(failedText)">重试</a-button>
+                  <a-button v-if="draft.failed" size="small" :disabled="!canSend || Boolean(draft?.busy)" @click="chat.retry">重试</a-button>
                 </template>
               </a-alert>
             </div>

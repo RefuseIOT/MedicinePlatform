@@ -5,6 +5,7 @@ import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import { messageApi, orderApi, prescriptionApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useConversation } from '@/services/useConversation'
 import ChatImage from '@/components/ChatImage.vue'
 
 const auth = useAuthStore()
@@ -18,10 +19,9 @@ const selectedId = ref(null)
 const panel = ref('patient')
 const busy = ref('')
 const actionError = ref('')
-const messages = ref([])
-const chatLoading = ref(false)
-const chatInput = ref('')
-const uploading = ref(false)
+const chat = useConversation(messageApi)
+const { viewport, messages, loading: chatLoading, text: chatInput, draft } = chat
+let statusOrder = null
 const refuseReason = ref('')
 const showRefuse = ref(false)
 const now = ref(Date.now())
@@ -141,15 +141,6 @@ async function load() {
   } catch (e) { error.value = e.message } finally { loading.value = false }
 }
 
-async function loadMessages() {
-  if (!selected.value) return
-  chatLoading.value = true
-  try {
-    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
-    messages.value = data?.items || []
-  } catch { messages.value = [] } finally { chatLoading.value = false }
-}
-
 /** 最近处方用于展示；结束条件始终由服务端核对整单。 */
 async function loadPrescriptions() {
   const order = selected.value
@@ -177,42 +168,19 @@ async function pollPrescriptions() {
 
 /** 3 秒轮询当前会话，医生端不需要手动刷新才能看到患者新消息。 */
 async function pollChat() {
-  if (panel.value !== 'chat' || !selected.value || document.visibilityState === 'hidden') return
-  if (selected.value.status !== 'IN_CONSULTATION') return
+  if (panel.value !== 'chat' || document.visibilityState === 'hidden') return
+  chat.poll()
+  const order = selected.value
+  if (!order || order.status === 'COMPLETED' || statusOrder === order.id) return
+  statusOrder = order.id
   try {
-    const data = await messageApi.list(selected.value.id, { page: 1, size: 100 })
-    messages.value = data?.items || []
+    const latest = await orderApi.detail(order.id)
+    if (selected.value === order && latest.status !== order.status) await load()
   } catch {
-    // 轮询失败不打断当前会话。
-  }
-}
-
-async function send() {
-  const text = chatInput.value.trim()
-  if (!text || selected.value?.status !== 'IN_CONSULTATION') return
-  try {
-    await messageApi.sendText(selected.value.id, text)
-    chatInput.value = ''
-    await loadMessages()
-  } catch (e) { actionError.value = e.message }
-}
-
-/** 上传图片 → 发送一条 IMAGE 消息 → 刷新聊天。before-upload 返回 false，上传由业务接口完成。 */
-async function onPickImage(file) {
-  if (!file || selected.value?.status !== 'IN_CONSULTATION') return false
-  const orderId = selected.value.id
-  uploading.value = true
-  actionError.value = ''
-  try {
-    const result = await messageApi.uploadImage(orderId, file)
-    await messageApi.sendImage(orderId, result.imagePath)
-    await loadMessages()
-  } catch (e) {
-    actionError.value = e.message
+    // Retry with the next poll while preserving the current draft.
   } finally {
-    uploading.value = false
+    if (statusOrder === order.id) statusOrder = null
   }
-  return false
 }
 
 async function act(action, payload = {}) {
@@ -274,14 +242,14 @@ watch(tab, () => {
   selectedId.value = list.value[0]?.id ?? null
 })
 watch(selectedId, (id) => {
-  messages.value = []; actionError.value = ''; showRefuse.value = false
+  actionError.value = ''; showRefuse.value = false
   prescriptions.value = []
   completion.value = null
   completionError.value = ''
   loadPrescriptions()
-  if (id && panel.value === 'chat') loadMessages()
+  chat.open(panel.value === 'chat' ? id : null)
 })
-watch(panel, (value) => { if (value === 'chat' && selected.value) loadMessages() })
+watch(panel, value => chat.open(value === 'chat' ? selectedId.value : null))
 
 onMounted(() => {
   load()
@@ -550,9 +518,17 @@ onUnmounted(() => {
 
               <a-tab-pane key="chat" tab="聊天">
                 <div class="chat-pane">
+                  <a-alert v-if="chat.pollError.value" type="warning" :message="chat.pollError.value">
+                    <template #action><a-button size="small" @click="chat.poll">重试</a-button></template>
+                  </a-alert>
                   <a-spin :spinning="chatLoading">
-                    <div class="chat-body">
-                      <a-empty v-if="!chatLoading && !messages.length" description="还没有消息，先在下面说一句。" />
+                    <a-alert v-if="chat.error.value || chat.pageError.value" type="error" show-icon
+                      :message="chat.error.value || chat.pageError.value">
+                      <template #action><a-button @click="chat.open(selected.id)">重试</a-button></template>
+                    </a-alert>
+                    <div ref="viewport" class="chat-body">
+                      <a-button v-if="chat.hasMore.value" :loading="chat.loadingMore.value" @click="chat.older">加载更早的消息</a-button>
+                      <a-empty v-if="!chatLoading && !messages.length" description="暂无消息" />
                       <div
                         v-for="msg in messages"
                         :key="String(msg.id)"
@@ -573,21 +549,26 @@ onUnmounted(() => {
                   <div v-if="selected.status === 'IN_CONSULTATION'" class="composer">
                     <a-textarea
                       v-model:value="chatInput"
-                      :rows="2"
+                      :rows="2" :maxlength="1000" show-count
                       placeholder="输入消息，Ctrl+Enter 发送"
                       aria-label="输入问诊消息"
-                      @keyup.ctrl.enter="send"
+                      @keyup.ctrl.enter="chat.send()"
                     />
+                    <a-alert v-if="draft?.error" type="error" show-icon :message="draft.error">
+                      <template #action>
+                        <a-button v-if="draft.failed" size="small" :disabled="selected.status !== 'IN_CONSULTATION' || Boolean(draft?.busy)" @click="chat.retry">重试</a-button>
+                      </template>
+                    </a-alert>
                     <div class="composer-actions">
                       <a-upload
                         :show-upload-list="false"
                         accept="image/png,image/jpeg,image/webp"
-                        :before-upload="onPickImage"
-                        :disabled="uploading"
+                        :before-upload="chat.send"
+                        :disabled="Boolean(draft?.busy)"
                       >
-                        <a-button :loading="uploading" :disabled="uploading">图片</a-button>
+                        <a-button :loading="draft?.busy === 'image'" :disabled="Boolean(draft?.busy)">图片</a-button>
                       </a-upload>
-                      <a-button type="primary" :disabled="!chatInput.trim()" @click="send">发送</a-button>
+                      <a-button type="primary" aria-label="发送" :disabled="Boolean(draft?.busy) || !chatInput.trim()" @click="chat.send()">发送</a-button>
                     </div>
                   </div>
                   <a-typography-text v-else type="secondary">
