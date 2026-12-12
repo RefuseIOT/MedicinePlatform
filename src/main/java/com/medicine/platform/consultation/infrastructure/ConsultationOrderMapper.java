@@ -3,8 +3,10 @@ package com.medicine.platform.consultation.infrastructure;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.medicine.platform.consultation.application.RefundSummary;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.consultation.domain.RefundStatus;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -187,4 +189,30 @@ public interface ConsultationOrderMapper {
     ConsultationOrder findOrder(@Param("id") Long id,
                                 @Param("patientId") Long patientId,
                                 @Param("doctorId") Long doctorId);
+
+    String REFUND_FROM = """
+            FROM consultation_order o
+            JOIN sys_user p ON p.id = o.patient_id
+            JOIN sys_user d ON d.id = o.doctor_id
+            WHERE o.status = 'CANCELLED' AND o.refund_status = #{status}
+              AND (#{keyword} = '' OR LOCATE(#{keyword}, o.order_no) > 0 OR LOCATE(#{keyword}, p.name) > 0
+                OR LOCATE(#{keyword}, d.name) > 0 OR LOCATE(#{keyword}, o.cancel_reason) > 0)
+            """;
+
+    @Select("SELECT o.*, p.name AS patientName, d.name AS doctorName " + REFUND_FROM
+            + " ORDER BY o.created_at DESC, o.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<ConsultationOrder> refunds(@Param("status") RefundStatus status, @Param("keyword") String keyword,
+                                    @Param("size") int size, @Param("offset") long offset);
+
+    @Select("SELECT COUNT(*) " + REFUND_FROM)
+    long countRefunds(@Param("status") RefundStatus status, @Param("keyword") String keyword);
+
+    @Select("""
+            SELECT COUNT(CASE WHEN refund_status = 'PENDING' THEN 1 END) AS pending,
+                   COUNT(CASE WHEN refund_status = 'REFUNDED' THEN 1 END) AS refunded,
+                   COUNT(CASE WHEN refund_status = 'NONE' THEN 1 END) AS none,
+                   COALESCE(SUM(CASE WHEN refund_status = 'PENDING' THEN consultation_fee END), 0) AS pendingAmount
+            FROM consultation_order WHERE status = 'CANCELLED'
+            """)
+    RefundSummary refundSummary();
 }

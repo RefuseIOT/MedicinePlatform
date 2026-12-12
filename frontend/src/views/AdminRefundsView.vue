@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import { adminApi } from '@/services/api'
@@ -27,28 +27,11 @@ const TABS = [
   { key: 'NONE', label: '无需退款' },
 ]
 
-const counts = computed(() => {
-  const result = { PENDING: 0, REFUNDED: 0, NONE: 0 }
-  orders.value.forEach((order) => {
-    if (result[order.refundStatus] !== undefined) result[order.refundStatus] += 1
-  })
-  return result
-})
-
-const filtered = computed(() => {
-  const text = keyword.value.trim().toLowerCase()
-  return orders.value.filter((order) => {
-    if (order.refundStatus !== tab.value) return false
-    if (!text) return true
-    return [order.orderNo, order.patientName, order.doctorName, order.cancelReason]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(text))
-  })
-})
-
-const pendingTotal = computed(() => orders.value
-  .filter((order) => order.refundStatus === 'PENDING')
-  .reduce((sum, order) => sum + Number(order.consultationFee || 0), 0))
+const counts = ref({ PENDING: 0, REFUNDED: 0, NONE: 0 })
+const pendingTotal = ref(0)
+const page = ref(1)
+const total = ref(0)
+let request = 0
 
 const columns = [
   { title: '订单号', dataIndex: 'orderNo', key: 'orderNo', width: 210 },
@@ -66,16 +49,36 @@ function shortTime(value) {
 }
 
 async function load() {
-  if (loading.value) loading.value = true
+  const version = ++request
+  loading.value = true
   error.value = ''
   try {
-    const data = await adminApi.orders({ status: 'CANCELLED', page: 1, size: 100 })
-    orders.value = data?.items || []
+    const [data, summary] = await Promise.all([
+      adminApi.refunds({ status: tab.value, keyword: keyword.value.trim(), page: page.value, size: 10 }),
+      adminApi.refundSummary(),
+    ])
+    if (version !== request) return
+    counts.value = { PENDING: summary.pending, REFUNDED: summary.refunded, NONE: summary.none }
+    pendingTotal.value = summary.pendingAmount
+    total.value = Number(data.total)
+    const last = Math.max(1, Math.ceil(total.value / 10))
+    if (page.value > last) { page.value = last; return load() }
+    orders.value = data.items
   } catch (e) {
-    error.value = e.message
+    if (version === request) error.value = e.message
   } finally {
-    loading.value = false
+    if (version === request) loading.value = false
   }
+}
+
+watch([tab, keyword], () => {
+  page.value = 1
+  orders.value = []
+  load()
+})
+function changePage(pagination) {
+  page.value = pagination.current
+  load()
 }
 
 function confirmRefund(order) {
@@ -163,9 +166,10 @@ onMounted(load)
 
       <a-table
         :columns="columns"
-        :data-source="filtered"
+        :data-source="orders"
         :loading="loading"
-        :pagination="{ pageSize: 10, showTotal: (total) => `共 ${total} 条` }"
+        :pagination="{ current: page, total, showSizeChanger: false, pageSize: 10, showTotal: (total) => `共 ${total} 条` }"
+        @change="changePage"
         :scroll="{ x: 1100 }"
         row-key="id"
         size="middle"

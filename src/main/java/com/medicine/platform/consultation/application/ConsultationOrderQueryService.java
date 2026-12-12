@@ -10,6 +10,7 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.consultation.domain.RefundStatus;
 
 import org.springframework.stereotype.Service;
 
@@ -50,6 +51,21 @@ public class ConsultationOrderQueryService {
                 : BizException::accessDenied;
         return orderQueryPort.findOrder(id, owner.patientId(), owner.doctorId())
                 .orElseThrow(onMissing);
+    }
+
+    public PageResponse<ConsultationOrder> refunds(CurrentUser user, RefundStatus status, String keyword,
+                                                   int page, int size) {
+        if (user.role() != Role.ADMIN) {
+            throw BizException.accessDenied();
+        }
+        return orderQueryPort.refunds(status, keyword.trim(), PageQuery.of(page, size));
+    }
+
+    public RefundSummary refundSummary(CurrentUser user) {
+        if (user.role() != Role.ADMIN) {
+            throw BizException.accessDenied();
+        }
+        return orderQueryPort.refundSummary();
     }
 
     private Owner ownerOf(CurrentUser user) {
