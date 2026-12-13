@@ -74,6 +74,16 @@ mvn spring-boot:run
 
 或者用IDEA的运行按钮
 
+### 模拟重置患者密码
+
+此功能默认关闭。使用隔离的演示库时，可用以下命令启动后端。
+
+```sh
+mvn spring-boot:run "-Dspring-boot.run.arguments=--demo.password-reset-enabled=true"
+```
+
+Web 和微信小程序登录页会显示“忘记密码？”。输入患者手机号并两次填写新密码即可重置。演示流程跳过手机号归属验证，会实际修改已启用患者账号的密码，两端共用新密码。
+
 
 
 # S1 准备

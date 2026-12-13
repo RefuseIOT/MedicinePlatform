@@ -56,9 +56,11 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(UserVO.from(user)));
     }
 
-    /**
-     * 患者自助找回密码：校验两次输入后重置，成功后返回登录页使用新密码登录。
-     */
+    @GetMapping("/forgot-password")
+    public ApiResponse<Boolean> forgotPasswordEnabled() {
+        return ApiResponse.ok(authAppService.isDemoResetEnabled());
+    }
+
     @PostMapping("/forgot-password")
     public ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         authAppService.resetPasswordByPhone(

@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LockOutlined, MobileOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
@@ -17,6 +17,11 @@ const error = ref('')
 const formRef = ref()
 const form = reactive({ phone: '', password: '', name: '', confirmPassword: '' })
 const isDev = import.meta.env.DEV
+
+const forgotEnabled = ref(false)
+onMounted(async () => {
+  forgotEnabled.value = await authApi.forgotPasswordEnabled().catch(() => false)
+})
 
 const forgotOpen = ref(false)
 const forgotLoading = ref(false)
@@ -89,6 +94,7 @@ function openForgot() {
   forgotForm.newPassword = ''
   forgotForm.confirmPassword = ''
   forgotError.value = ''
+  forgotFormRef.value?.clearValidate()
   forgotOpen.value = true
 }
 
@@ -99,6 +105,7 @@ async function submitForgot() {
   } catch {
     return
   }
+  if (forgotLoading.value) return
   forgotLoading.value = true
   try {
     await authApi.forgotPassword({
@@ -191,7 +198,7 @@ async function submit() {
               <template #prefix><LockOutlined /></template>
             </a-input-password>
           </a-form-item>
-          <div v-if="mode === 'login'" class="forgot-row">
+          <div v-if="mode === 'login' && forgotEnabled" class="forgot-row">
             <a-button type="link" size="small" class="forgot-link" @click="openForgot">
               忘记密码？
             </a-button>
@@ -207,7 +214,7 @@ async function submit() {
         </a-form>
 
         <div v-if="mode === 'login' && isDev" class="demo">
-          <a-divider plain class="demo-divider">演示账号 · 密码均为 123456</a-divider>
+          <a-divider plain class="demo-divider">演示账号 · 初始密码 123456</a-divider>
           <a-space wrap>
             <a-button v-for="item in accounts" :key="item[1]" size="small" @click="fill(item[1])">
               {{ item[0] }} {{ item[1] }}
@@ -223,8 +230,12 @@ async function submit() {
 
     <a-modal
       v-model:open="forgotOpen"
-      title="找回密码"
+      title="模拟重置密码"
       :confirm-loading="forgotLoading"
+      :closable="!forgotLoading"
+      :keyboard="!forgotLoading"
+      :mask-closable="!forgotLoading"
+      :cancel-button-props="{ disabled: forgotLoading }"
       ok-text="重置密码"
       cancel-text="取消"
       :width="440"
@@ -233,9 +244,9 @@ async function submit() {
     >
       <a-alert v-if="forgotError" type="error" show-icon :message="forgotError" class="alert" />
       <a-typography-paragraph type="secondary" class="forgot-tip">
-        输入注册手机号并设置新密码，重置后返回登录页使用新密码登录。
+        仅限演示账号。重置后，请使用新密码登录。
       </a-typography-paragraph>
-      <a-form ref="forgotFormRef" :model="forgotForm" :rules="forgotRules" layout="vertical" @finish="submitForgot">
+      <a-form ref="forgotFormRef" :disabled="forgotLoading" :model="forgotForm" :rules="forgotRules" layout="vertical" @finish="submitForgot">
         <a-form-item label="手机号" name="phone">
           <a-input v-model:value="forgotForm.phone" size="large" placeholder="11 位手机号" :maxlength="11" allow-clear>
             <template #prefix><MobileOutlined /></template>

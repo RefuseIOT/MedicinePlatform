@@ -43,4 +43,7 @@ public interface UserRepository {
      * 更新登录密码（传入 BCrypt 摘要）。
      */
     int updatePassword(Long id, String password);
+
+    /** 写入时再次确认患者账号仍启用。 */
+    int resetActivePatientPassword(Long id, String password);
 }
