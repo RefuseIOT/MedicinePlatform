@@ -112,7 +112,7 @@
 | `GET /prescriptions/{id}/risks` | 全部 | — | `List<PrescriptionRisk>` | 按处方详情权限实时计算 |
 | `POST /prescriptions/{id}/reject` | 药 | `RejectPrescriptionRequest` | `PrescriptionVO` | 仅待审核，填写理由 |
 | `POST /prescriptions/{id}/dispense` | 药 | `DispensePrescriptionRequest` | `PrescriptionVO` | 有效期内核销，已核销返回已有结果 |
-| `GET /consultation-orders/{orderId}/prescriptions` | 患医 | — | `PrescriptionVO` | 订单下最近一张，患者有额外状态限制 |
+| `GET /consultation-orders/{orderId}/prescriptions` | 患医 | — | `PrescriptionVO` | 订单下最近一张，患者须满足可见状态 |
 | `GET /prescriptions/{id}/timeline` | 全部 | — | `List<PrescriptionFlowRecordVO>` | 按处方详情权限，按时间升序 |
 
 ### 5.5 消息与图片
@@ -199,7 +199,7 @@
 - 药品编码可空，最长 50 字。安全参数 strength 和 maxDailyDose 最小 0.001，整数最多 7 位、小数最多 3 位，前者不能高于后者。doseUnit 最长 10 字，maxDays 为 1–365，allergen 最长 32 字，antibioticLevel 取 NONE、RESTRICTED 或 SPECIAL，空值按 NONE 处理。
 - 草稿 diagnosis 最多 500 字，items 必传，可为空数组，提交时需诊断和 1–5 种启用药品。明细 quantity 为 1–999，dosage 非空且最多 255 字，days 为 1–30。singleDose 最小 0.001，最多 3 位小数，doseUnit 最长 10 字，frequencyPerDay 为 1–6。服务端可按剂量重新计算数量。
 - 通过意见最多 255 字，有红色风险时至少 5 字。驳回理由 10–500 字，作废原因 2–255 字。核销凭证号可选，最多 64 字。重复核销已成功的处方返回原结果。
-- 患者按订单查询处方时仅可返回待核销、已核销或因 EXPIRED 作废的最近一张。按处方 ID 的详情、风险、时间线限本人，未附加相同状态过滤。队列查询和单张处方查询的权限范围不同。
+- 患者按订单查询处方时仅可返回待核销、已核销或因 EXPIRED 作废的最近一张。患者按处方 ID 查询详情、风险和时间线也校验归属与上述可见状态，不符合时返回 40301。队列查询和单张处方查询的权限范围不同。
 - 统计与审计 from、to 为 yyyy-MM-dd，包含首尾日。to 默认今天，from 默认为 to 减 30 天。比率为小数，展示百分比时由客户端换算。
 
 ## 8 响应数据字段
