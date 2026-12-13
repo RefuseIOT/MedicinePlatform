@@ -2,7 +2,6 @@ package com.medicine.platform.admin.application;
 
 import java.time.LocalDateTime;
 
-import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.api.PageResponse;
 
 /**
@@ -13,6 +12,6 @@ public interface AuditLogQueryPort {
     /**
      * 按动作、角色、时间区间分页查询审计日志，按 created_at 倒序。
      */
-    PageResponse<OperationLog> search(String action, String actorRole, LocalDateTime from,
+    PageResponse<AuditEntry> search(String action, String actorRole, LocalDateTime from,
                                       LocalDateTime to, int page, int size);
 }

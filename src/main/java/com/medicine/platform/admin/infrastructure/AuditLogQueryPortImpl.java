@@ -7,6 +7,7 @@ import java.util.Map;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.medicine.platform.admin.application.AuditEntry;
 import com.medicine.platform.admin.application.AuditLogQueryPort;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
@@ -31,14 +32,14 @@ public class AuditLogQueryPortImpl implements AuditLogQueryPort {
     }
 
     @Override
-    public PageResponse<OperationLog> search(String action, String actorRole, LocalDateTime from,
+    public PageResponse<AuditEntry> search(String action, String actorRole, LocalDateTime from,
                                              LocalDateTime to, int page, int size) {
         PageQuery paging = PageQuery.of(page, size);
         long total = adminAuditLogMapper.count(action, actorRole, from, to);
-        List<OperationLog> items = adminAuditLogMapper.list(action, actorRole, from, to,
+        List<AuditEntry> items = adminAuditLogMapper.list(action, actorRole, from, to,
                         (int) paging.offset(), paging.size())
                 .stream()
-                .map(this::toLog)
+                .map(row -> new AuditEntry(toLog(row), row.getOperatorName()))
                 .toList();
         return PageResponse.of(items, paging.page(), paging.size(), paging.total(total));
     }
