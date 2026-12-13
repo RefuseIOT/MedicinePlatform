@@ -83,4 +83,7 @@ public interface UserMapper {
      */
     @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id}")
     int updatePassword(@Param("id") Long id, @Param("password") String password);
+
+    @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id} AND role = 'PATIENT' AND status = 'ACTIVE'")
+    int resetActivePatientPassword(@Param("id") Long id, @Param("password") String password);
 }

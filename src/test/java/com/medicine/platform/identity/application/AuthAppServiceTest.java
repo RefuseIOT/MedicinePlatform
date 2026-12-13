@@ -1,8 +1,11 @@
 package com.medicine.platform.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -15,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.common.audit.AuditPort;
+import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.JwtTokenProvider;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.identity.domain.User;
@@ -40,7 +44,7 @@ class AuthAppServiceTest {
 
     @BeforeEach
     void setUp() {
-        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort);
+        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, true);
     }
 
     @Test
@@ -70,6 +74,70 @@ class AuthAppServiceTest {
         user.setRole(Role.DOCTOR);
         user.setStatus(UserStatus.ACTIVE);
         return user;
+    }
+
+    private User patient() {
+        User user = new User();
+        user.setId(1L);
+        user.setPhone("13800138001");
+        user.setPassword("hash");
+        user.setName("张患者");
+        user.setRole(Role.PATIENT);
+        user.setStatus(UserStatus.ACTIVE);
+        return user;
+    }
+
+    @Test
+    void forgotPasswordUpdatesPatientPassword() {
+        when(userRepository.findByPhone("13800138001")).thenReturn(Optional.of(patient()));
+        when(passwordEncoder.encode("newpass123")).thenReturn("new-hash");
+        when(userRepository.resetActivePatientPassword(1L, "new-hash")).thenReturn(1);
+
+        authAppService.resetPasswordByPhone("13800138001", "newpass123", "newpass123");
+
+        verify(userRepository).resetActivePatientPassword(1L, "new-hash");
+        verify(auditPort).record(argThat(log -> log.operatorId() == null && "SYSTEM".equals(log.actorRole())
+                && "PASSWORD_RESET".equals(log.action()) && log.targetId().equals(1L)
+                && "DEMO_SELF_SERVICE".equals(log.detail().get("source"))));
+    }
+
+    @Test
+    void resetIsUnavailableOutsideDemo() {
+        var service = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, false);
+        assertThat(service.isDemoResetEnabled()).isFalse();
+        assertThatThrownBy(() -> service.resetPasswordByPhone("13800138001", "newpass123", "newpass123"))
+                .isInstanceOf(BizException.class);
+        verifyNoInteractions(userRepository, passwordEncoder, auditPort);
+    }
+
+    @Test
+    void forgotPasswordRejectsMismatchedConfirmation() {
+        assertThatThrownBy(() -> authAppService.resetPasswordByPhone("13800138001", "newpass123", "other123"))
+                .isInstanceOf(BizException.class).hasMessage("两次输入的密码不一致");
+        verifyNoInteractions(userRepository, passwordEncoder, auditPort);
+    }
+
+    @Test
+    void unavailableAccountsHaveTheSameResponse() {
+        User disabled = patient();
+        disabled.setStatus(UserStatus.DISABLED);
+        when(userRepository.findByPhone("13800138001")).thenReturn(Optional.of(disabled));
+        when(userRepository.findByPhone("13800138002")).thenReturn(Optional.of(doctor()));
+        for (String phone : new String[]{"13800138001", "13800138002", "13800138009"}) {
+            assertThatThrownBy(() -> authAppService.resetPasswordByPhone(phone, "newpass123", "newpass123"))
+                    .isInstanceOf(BizException.class)
+                    .hasMessage("该手机号无法自助重置密码，请核对号码或联系管理员");
+        }
+        verifyNoInteractions(passwordEncoder, auditPort);
+    }
+
+    @Test
+    void resetDoesNotReportSuccessWhenPatientWasDisabledDuringUpdate() {
+        when(userRepository.findByPhone("13800138001")).thenReturn(Optional.of(patient()));
+        when(passwordEncoder.encode("newpass123")).thenReturn("new-hash");
+        assertThatThrownBy(() -> authAppService.resetPasswordByPhone("13800138001", "newpass123", "newpass123"))
+                .isInstanceOf(BizException.class);
+        verifyNoInteractions(auditPort);
     }
 
     @Test

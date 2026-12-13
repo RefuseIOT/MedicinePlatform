@@ -62,4 +62,9 @@ public class UserRepositoryImpl implements UserRepository {
     public int updatePassword(Long id, String password) {
         return userMapper.updatePassword(id, password);
     }
+
+    @Override
+    public int resetActivePatientPassword(Long id, String password) {
+        return userMapper.resetActivePatientPassword(id, password);
+    }
 }

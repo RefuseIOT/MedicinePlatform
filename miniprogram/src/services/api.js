@@ -12,6 +12,8 @@ export function useApi() {
   return {
     login: (phone, password) => post('/auth/login', { phone, password }, true),
     register: data => post('/auth/register', data, true),
+    forgotPasswordEnabled: () => request('/auth/forgot-password', { anonymous: true }),
+    forgotPassword: data => post('/auth/forgot-password', data, true),
     me: () => request('/auth/me'),
     logout: () => post('/auth/logout'),
     departments: () => request('/departments'),
