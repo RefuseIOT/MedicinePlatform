@@ -73,7 +73,7 @@
 |---|---|---|---|---|
 | `GET /consultation-orders` | 患医管 | `status?,page=1,size=20` | `PageResponse<ConsultationOrderVO>` | 患者本人、指派医生或管理员全量 |
 | `GET /consultation-orders/{id}` | 患医管 | — | `ConsultationOrderVO` | 按当前身份限定访问 |
-| `POST /consultation-orders` | 患 | `CreateConsultationOrderRequest` | `ConsultationOrderVO` | 校验医生在线、启用和角色，保存价格快照 |
+| `POST /consultation-orders` | 患 | `CreateConsultationOrderRequest` | `ConsultationOrderVO` | 校验医生在线、启用和角色，保存价格快照。同一医患已存在待支付、待接诊或问诊中订单时返回 40903 |
 | `POST /consultation-orders/{id}/pay` | 患 | `PayOrderRequest` | `ConsultationOrderVO` | 本人待支付订单，校验登录密码 |
 | `POST /consultation-orders/{id}/accept` | 医 | `AcceptOrderRequest` | `ConsultationOrderVO` | 本人待接诊订单 |
 | `POST /consultation-orders/{id}/refuse` | 医 | `RejectOrderRequest` | `ConsultationOrderVO` | 拒诊并进入待退款 |

@@ -21,6 +21,11 @@ else 账号停用或非医生
 else 可下单
   Svc -> Svc : 校验病情描述 10–500 字
   Svc -> Svc : 生成订单号与问诊费快照
+  Svc -> OrderRepo : 检查是否已有未结束订单
+  OrderRepo -> DB : 锁定患者行，查询同一医患的活动订单
+  break 已有待支付、待接诊或问诊中订单
+    Svc --> Ctl : 40903，请到我的问诊查看
+  end
   Svc -> OrderRepo : 保存待支付订单
   OrderRepo -> DB : INSERT consultation_order
   Svc -> Svc : 写 ORDER_CREATE 审计
