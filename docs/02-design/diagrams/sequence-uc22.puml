@@ -13,7 +13,7 @@ opt 已开启
  C -> S : 校验开关和密码一致性
  S -> R : 按手机号查用户
  alt 启用患者
-  S -> R : BCrypt 编码，条件更新密码
+  S -> R : BCrypt 编码，条件更新密码并递增账号版本
   S -> AuditPort : SYSTEM / PASSWORD_RESET
   C --> UI : 200，data 为空
   UI --> 患者 : 保留手机号并返回登录

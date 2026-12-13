@@ -19,8 +19,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.medicine.platform.common.audit.AuditPort;
 import com.medicine.platform.common.exception.BizException;
+import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.JwtTokenProvider;
 import com.medicine.platform.common.security.Role;
+import com.medicine.platform.common.security.SessionRegistry;
 import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.domain.UserRepository;
 import com.medicine.platform.identity.domain.UserStatus;
@@ -31,6 +33,8 @@ import com.medicine.platform.identity.domain.UserStatus;
 @ExtendWith(MockitoExtension.class)
 class AuthAppServiceTest {
 
+    @Mock
+    private SessionRegistry sessions;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -44,17 +48,18 @@ class AuthAppServiceTest {
 
     @BeforeEach
     void setUp() {
-        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, true);
+        authAppService = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, sessions, true);
     }
 
     @Test
     void loginStillSucceedsWhenLastLoginUpdateFails() {
         User user = doctor();
+        user.setVersion(7);
         when(userRepository.findByPhone("13800138002")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
         doThrow(new IllegalStateException("Unknown column 'last_login_at'"))
                 .when(userRepository).updateLastLoginAt(2L);
-        when(jwtTokenProvider.generateToken(2L, Role.DOCTOR, "李医生")).thenReturn("token");
+        when(jwtTokenProvider.generateToken(2L, Role.DOCTOR, "李医生", 7)).thenReturn("token");
         when(jwtTokenProvider.getExpiresInSeconds()).thenReturn(7200);
 
         LoginResult result = authAppService.login("13800138002", "123456");
@@ -63,6 +68,14 @@ class AuthAppServiceTest {
         assertThat(result.expiresIn()).isEqualTo(7200);
         assertThat(result.user()).isSameAs(user);
         verify(userRepository).updateLastLoginAt(2L);
+    }
+
+    @Test
+    void logoutRevokesOnlyThePresentedSession() {
+        CurrentUser current = new CurrentUser(2L, Role.DOCTOR, "李医生", "session-id", 123456L, 7);
+        authAppService.logout(current);
+        verify(sessions).revoke(current);
+        verifyNoInteractions(userRepository);
     }
 
     private User doctor() {
@@ -103,7 +116,7 @@ class AuthAppServiceTest {
 
     @Test
     void resetIsUnavailableOutsideDemo() {
-        var service = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, false);
+        var service = new AuthAppService(userRepository, passwordEncoder, jwtTokenProvider, auditPort, sessions, false);
         assertThat(service.isDemoResetEnabled()).isFalse();
         assertThatThrownBy(() -> service.resetPasswordByPhone("13800138001", "newpass123", "newpass123"))
                 .isInstanceOf(BizException.class);

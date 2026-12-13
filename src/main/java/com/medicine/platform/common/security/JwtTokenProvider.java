@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * JWT 生成与解析。算法 HS256，密钥来自配置 jwt.secret（至少 32 字节）。
- * Claims：sub=userId、role、name、iat、exp、jti。
+ * Claims：sub=userId、role、name、ver、iat、exp、jti。
  */
 @Component
 public class JwtTokenProvider {
@@ -32,12 +32,13 @@ public class JwtTokenProvider {
         this.expireMinutes = expireMinutes;
     }
 
-    public String generateToken(Long userId, Role role, String name) {
+    public String generateToken(Long userId, Role role, String name, int accountVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("role", role.name())
                 .claim("name", name)
+                .claim("ver", accountVersion)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expireMinutes, ChronoUnit.MINUTES)))
@@ -54,7 +55,12 @@ public class JwtTokenProvider {
         Long userId = Long.valueOf(claims.getSubject());
         Role role = Role.valueOf(claims.get("role", String.class));
         String name = claims.get("name", String.class);
-        return new CurrentUser(userId, role, name);
+        Integer version = claims.get("ver", Integer.class);
+        if (version == null || claims.getId() == null || claims.getExpiration() == null) {
+            throw new IllegalArgumentException("登录凭据缺少会话信息");
+        }
+        return new CurrentUser(userId, role, name, claims.getId(),
+                claims.getExpiration().toInstant().getEpochSecond(), version);
     }
 
     public int getExpiresInSeconds() {

@@ -2,10 +2,12 @@ package com.medicine.platform.identity.infrastructure;
 
 import java.util.List;
 
+import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.domain.UserStatus;
 
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -19,10 +21,29 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface UserMapper {
 
-    @Select("SELECT id, phone, password, name, role, status, created_at, updated_at FROM sys_user WHERE phone = #{phone} LIMIT 1")
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM sys_user u
+                WHERE u.id = #{userId} AND u.status = 'ACTIVE' AND u.role = #{role}
+                  AND u.version = #{accountVersion}
+                  AND NOT EXISTS (SELECT 1 FROM revoked_jwt WHERE token_id = #{tokenId})
+            )
+            """)
+    boolean isSessionActive(CurrentUser user);
+
+    @Insert("""
+            INSERT INTO revoked_jwt (token_id, expires_at) VALUES (#{tokenId}, #{expiresAt})
+            ON DUPLICATE KEY UPDATE token_id = token_id
+            """)
+    void revokeToken(CurrentUser user);
+
+    @Delete("DELETE FROM revoked_jwt WHERE expires_at <= #{now}")
+    int purgeExpiredTokens(@Param("now") long now);
+
+    @Select("SELECT id, phone, password, name, role, status, version, created_at, updated_at FROM sys_user WHERE phone = #{phone} LIMIT 1")
     User findByPhone(String phone);
 
-    @Select("SELECT id, phone, password, name, role, status, created_at, updated_at FROM sys_user WHERE id = #{id} LIMIT 1")
+    @Select("SELECT id, phone, password, name, role, status, version, created_at, updated_at FROM sys_user WHERE id = #{id} LIMIT 1")
     User findById(Long id);
 
     @Update("UPDATE sys_user SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}")
@@ -38,7 +59,7 @@ public interface UserMapper {
      */
     @Select("""
             <script>
-            SELECT id, phone, password, name, role, status, created_at, updated_at
+            SELECT id, phone, password, name, role, status, version, created_at, updated_at
             FROM sys_user
             <where>
               <if test="role != null">AND role = #{role}</if>
@@ -75,15 +96,15 @@ public interface UserMapper {
     /**
      * 更新账号状态。
      */
-    @Update("UPDATE sys_user SET status = #{status} WHERE id = #{id}")
+    @Update("UPDATE sys_user SET version = version + IF(status = #{status}, 0, 1), status = #{status} WHERE id = #{id}")
     int updateStatus(@Param("id") Long id, @Param("status") UserStatus status);
 
     /**
      * 更新登录密码。
      */
-    @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id}")
+    @Update("UPDATE sys_user SET password = #{password}, version = version + 1 WHERE id = #{id}")
     int updatePassword(@Param("id") Long id, @Param("password") String password);
 
-    @Update("UPDATE sys_user SET password = #{password} WHERE id = #{id} AND role = 'PATIENT' AND status = 'ACTIVE'")
+    @Update("UPDATE sys_user SET password = #{password}, version = version + 1 WHERE id = #{id} AND role = 'PATIENT' AND status = 'ACTIVE'")
     int resetActivePatientPassword(@Param("id") Long id, @Param("password") String password);
 }

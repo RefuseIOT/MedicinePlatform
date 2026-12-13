@@ -9,7 +9,8 @@ rectangle "应用服务" as S
 rectangle "领域对象" as D
 database "仓储 / 查询端口" as Q
 U --> F : Bearer JWT
-F --> R : 令牌中的单一角色
+F --> SessionRegistry : 核对账号版本和令牌撤销状态
+F --> R : 通过验证的单一角色
 R --> C : 权限点
 C --> S : 方法与路径允许
 S --> Q : 用户身份与资源归属

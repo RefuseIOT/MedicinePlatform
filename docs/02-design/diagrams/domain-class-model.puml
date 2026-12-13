@@ -23,7 +23,6 @@ package "identity 账号上下文" as identity {
     - name : String
     - role : Role
     - status : UserStatus
-    - lastLoginAt : LocalDateTime
     - version : int
   }
 

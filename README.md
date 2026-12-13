@@ -10,7 +10,7 @@
 
 ### 后端运行
 
-1. 按[数据库脚本说明](src/main/resources/db/README.md)初始化或补齐已有数据库。新库需执行到 V10。
+1. 按[数据库脚本说明](src/main/resources/db/README.md)初始化或补齐已有数据库。新库需执行到 V11。已有 V10 库请先补 [V11](src/main/resources/db/V11__revoked_jwt.sql)，再启动新版后端。升级前的登录令牌需重新登录。
 2. 复制 [application-local.example.yml](application-local.example.yml) 为根目录的 `application-local.yml`，修改数据库连接和后端端口。本地配置不提交。JWT 密钥可用环境变量 `JWT_SECRET` 指定。
 3. 运行以下命令，默认端口为 8080。
 
