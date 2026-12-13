@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import { catalogApi, reviewApi } from '@/services/api'
 
 const route = useRoute()
@@ -40,7 +41,7 @@ async function load() {
   }
   try {
     const [detailResult, reviewResult] = await Promise.allSettled([
-      withTimeout(catalogApi.doctorDetail(doctorId), '加载医生详情超时，请确认后端已重启到最新版'),
+      withTimeout(catalogApi.doctorDetail(doctorId), '医生详情加载超时，请重试'),
       withTimeout(reviewApi.byDoctor(doctorId, { page: 1, size: reviewSize }), '加载评价超时'),
     ])
     if (detailResult.status === 'rejected') throw detailResult.reason
@@ -56,7 +57,7 @@ async function load() {
     }
   } catch (e) {
     error.value = e.status === 404
-      ? '医生不存在或已停用；如果刚更新代码，请重启后端确认 /api/v1/doctors/{id} 已生效'
+      ? '该医生暂不可用，请返回目录选择其他医生'
       : e.message
   } finally {
     loading.value = false
@@ -81,7 +82,7 @@ async function loadMoreReviews() {
 
 function consult() {
   if (!doctor.value?.online) return
-  router.push({ name: 'patient-orders', query: { doctorId: doctorId } })
+  router.push({ name: 'patient-doctors', query: { doctorId } })
 }
 
 function shortDate(value) {
@@ -94,14 +95,11 @@ onMounted(load)
 <template>
   <div class="page doctor-detail-page">
     <div class="page-head">
-      <a-space direction="vertical" :size="4" align="start">
-        <a-button type="link" class="back-link" @click="router.push({ name: 'patient-doctors' })">
-          ← 返回医生列表
-        </a-button>
-        <a-tag color="blue">医生详情</a-tag>
-        <h1 class="page-title">选择合适的医生</h1>
-        <p class="page-sub">查看医生擅长、简介、评分与真实问诊评价，再决定是否发起问诊。</p>
-      </a-space>
+      <h1 class="page-title">医生详情</h1>
+      <a-button @click="router.push({ name: 'patient-doctors' })">
+        <template #icon><ArrowLeftOutlined /></template>
+        返回医生列表
+      </a-button>
     </div>
 
     <a-spin v-if="loading" tip="正在加载医生信息…">
@@ -251,10 +249,6 @@ onMounted(load)
 </template>
 
 <style scoped>
-.back-link {
-  padding: 0;
-}
-
 .detail-loading {
   height: 220px;
 }

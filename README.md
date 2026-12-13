@@ -97,6 +97,20 @@ npm run dev
 
 > 前端组件与视觉遵循 Ant Design 5 设计规范（ant-design-vue 4），主题令牌与交互约定见 `docs/02-design/前端设计规范.md`。
 
+## 患者微信小程序运行
+
+先完成[数据库初始化和升级](src/main/resources/db/README.md)并启动后端。若后端端口不是 `8080`，将 `miniprogram/.env.example` 复制为 `miniprogram/.env.local`，把 `VITE_API_BASE_URL` 的端口改为后端的 `server.port`。
+
+在仓库根目录打开新终端，使用 Node.js 22.12 或更高版本运行以下命令。
+
+```bash
+cd miniprogram
+npm ci
+npm run dev:mp-weixin
+```
+
+编译完成后，用微信开发者工具导入仓库下的 `miniprogram/dist/dev/mp-weixin`。AppID 配置和真机调试见[小程序说明](miniprogram/README.md)。
+
 # S2 准备
 
 ## 后端准备

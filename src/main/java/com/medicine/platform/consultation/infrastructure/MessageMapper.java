@@ -42,4 +42,22 @@ public interface MessageMapper {
             WHERE order_id = #{orderId}
             """)
     long countByOrderId(@Param("orderId") Long orderId);
+
+    @Select("""
+            <script>
+            SELECT id, order_id, sender_id, message_type, content, sent_at
+            FROM consultation_message
+            WHERE order_id = #{orderId}
+            <if test="cursor != null">
+              AND (sent_at, id)
+              <choose><when test="forward">&gt;</when><otherwise>&lt;</otherwise></choose>
+              (SELECT sent_at, id FROM consultation_message WHERE order_id = #{orderId} AND id = #{cursor})
+            </if>
+            ORDER BY
+            <choose><when test="forward">sent_at ASC, id ASC</when><otherwise>sent_at DESC, id DESC</otherwise></choose>
+            LIMIT #{limit}
+            </script>
+            """)
+    List<ConsultationMessage> window(@Param("orderId") Long orderId, @Param("cursor") Long cursor,
+                                     @Param("forward") boolean forward, @Param("limit") int limit);
 }

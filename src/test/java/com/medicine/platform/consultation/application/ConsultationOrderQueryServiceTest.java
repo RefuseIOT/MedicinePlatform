@@ -1,8 +1,10 @@
 package com.medicine.platform.consultation.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -23,6 +25,7 @@ import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.consultation.domain.RefundStatus;
 
 /**
  * 问诊订单查询应用服务测试（Mockito，不起 Spring）。
@@ -136,5 +139,16 @@ class ConsultationOrderQueryServiceTest {
     private ConsultationOrder order() {
         return ConsultationOrder.create("ORD20261206000001", 1L, 2L, DESCRIPTION,
                 new BigDecimal("49.00"), LocalDateTime.now());
+    }
+
+    @Test
+    void refundSummaryAndDetailsRequireAnAdministrator() {
+        CurrentUser doctor = new CurrentUser(2L, Role.DOCTOR, "医生");
+        assertThatThrownBy(() -> queryService.refundSummary(doctor))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() ->
+                queryService.refunds(doctor, RefundStatus.PENDING, "", 1, 10))
+                .isInstanceOf(BizException.class);
+        verifyNoInteractions(orderQueryPort);
     }
 }

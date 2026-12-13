@@ -229,4 +229,12 @@ class MessageAppServiceTest {
     private ConsultationMessage message(Long id, String content) {
         return ConsultationMessage.reconstitute(id, 10L, 1L, MessageType.TEXT, content, LocalDateTime.now());
     }
+
+    @Test
+    void messageWindowUsesParticipantOrderAndCursor() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(orderRepository.findByIdAndPatientId(10L, 1L)).thenReturn(Optional.of(inConsultationOrder()));
+        messageAppService.window(patient, 10L, 101L, true, 50);
+        verify(messageQueryPort).window(10L, 101L, true, 50);
+    }
 }

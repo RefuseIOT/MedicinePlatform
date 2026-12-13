@@ -18,7 +18,8 @@ function createUrl(path, query) {
   return `${url.pathname}${url.search}`
 }
 
-export async function request(path, options = {}) {  const auth = useAuthStore()
+export async function request(path, options = {}) {
+  const auth = useAuthStore()
   const headers = new Headers(options.headers)
   if (auth.token) headers.set('Authorization', `Bearer ${auth.token}`)
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -30,15 +31,15 @@ export async function request(path, options = {}) {  const auth = useAuthStore()
       body: options.body instanceof FormData ? options.body : options.body ? JSON.stringify(options.body) : undefined,
     })
   } catch {
-    throw new ApiError('无法连接后端服务，请确认后端已启动')
+    throw new ApiError('连接失败，请检查网络后重试')
   }
   const payload = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok || (payload && payload.code !== 0)) {
     if (response.status === 401) auth.clear()
     const fallbackMessage = response.status >= 500
-      ? '后端服务暂不可用，请确认后端已启动'
+      ? '服务暂时不可用，请稍后重试'
       : response.status === 404
-        ? '请求的接口不存在，请确认后端版本已更新'
+        ? '请求的内容不存在，请刷新后重试'
         : '请求失败，请稍后重试'
     throw new ApiError(payload?.message || fallbackMessage, {
       status: response.status, code: payload?.code, traceId: payload?.traceId, details: payload?.data,

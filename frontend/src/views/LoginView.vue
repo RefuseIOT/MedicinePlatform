@@ -152,39 +152,23 @@ async function submit() {
         <span class="brand-logo">医</span>
         <div>
           <b>云诊方</b>
-          <small>MEDICINE PLATFORM</small>
         </div>
       </div>
 
       <div class="story">
         <a-typography-title :level="2" class="story-title">
-          问诊、开方、审方<br />一条链路走完
+          在线问诊与电子处方
         </a-typography-title>
-        <a-typography-paragraph class="story-text">
-          患者选医生发起问诊，医生在线开具处方，药师审核核销。每一步都有状态、有人、有时间，出了问题能追溯。
-        </a-typography-paragraph>
-        <a-space :size="12" wrap>
-          <a-tag color="cyan">在线问诊</a-tag>
-          <a-tag color="cyan">电子处方</a-tag>
-          <a-tag color="cyan">药师审核</a-tag>
-          <a-tag color="cyan">核销发药</a-tag>
-        </a-space>
       </div>
     </section>
 
     <section class="form-side">
       <a-card class="card" :bordered="false">
         <a-tabs :active-key="mode" centered @change="switchMode">
-          <a-tab-pane key="login" tab="账号登录">
-            <a-typography-title :level="3" class="card-title">欢迎回来</a-typography-title>
-            <a-typography-paragraph type="secondary" class="card-sub">
-              使用系统手机号和密码登录
-            </a-typography-paragraph>
-          </a-tab-pane>
+          <a-tab-pane key="login" tab="账号登录" />
           <a-tab-pane key="register" tab="患者注册">
-            <a-typography-title :level="3" class="card-title">创建患者账号</a-typography-title>
             <a-typography-paragraph type="secondary" class="card-sub">
-              注册成功后自动登录；医生、药师账号由管理员创建
+              医生和药师账号由管理员创建。
             </a-typography-paragraph>
           </a-tab-pane>
         </a-tabs>
@@ -223,7 +207,7 @@ async function submit() {
         </a-form>
 
         <div v-if="mode === 'login' && isDev" class="demo">
-          <a-divider plain class="demo-divider">开发账号 · 密码均为 123456</a-divider>
+          <a-divider plain class="demo-divider">演示账号 · 密码均为 123456</a-divider>
           <a-space wrap>
             <a-button v-for="item in accounts" :key="item[1]" size="small" @click="fill(item[1])">
               {{ item[0] }} {{ item[1] }}
@@ -304,15 +288,9 @@ async function submit() {
   font-weight: 700;
 }
 
-.brand-row small {
-  display: block;
-  color: rgba(255, 255, 255, 0.65);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
 
 .story {
-  margin: auto 0;
+  margin: auto 0 0;
   color: #fff;
 }
 
@@ -320,11 +298,6 @@ async function submit() {
   color: #fff !important;
 }
 
-.story-text {
-  max-width: 520px;
-  color: rgba(255, 255, 255, 0.85) !important;
-  line-height: 1.9;
-}
 
 .form-side {
   display: grid;
@@ -338,9 +311,6 @@ async function submit() {
   box-shadow: 0 12px 40px rgba(20, 30, 80, 0.08);
 }
 
-.card-title {
-  margin-bottom: 4px !important;
-}
 
 .card-sub {
   margin-bottom: 20px !important;

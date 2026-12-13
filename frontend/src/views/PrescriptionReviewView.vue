@@ -230,13 +230,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <div class="page-head">
       <div>
         <h1 class="page-title">审方队列</h1>
-        <p class="page-sub">
-          左侧是待审核队列，右侧是处方全文与机器预审。<br />
-          快捷键 <a-typography-text keyboard>J</a-typography-text> /
-          <a-typography-text keyboard>K</a-typography-text> 切换，
-          <a-typography-text keyboard>A</a-typography-text> 通过，
-          <a-typography-text keyboard>R</a-typography-text> 聚焦驳回理由。
-        </p>
       </div>
       <div class="page-actions">
         <a-button :loading="loading" @click="load(page)">
@@ -522,13 +515,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 }
 
 .queue-rx-no {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
 .detail-rx-no {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 

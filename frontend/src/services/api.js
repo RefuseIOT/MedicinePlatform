@@ -34,6 +34,7 @@ export const orderApi = {
   end: (id, body) => request(`/consultation-orders/${id}/end`, { method: 'POST', body }),
 }
 export const messageApi = {
+  window: (id, query) => request(`/consultation-orders/${id}/messages/window`, { query }),
   list: (orderId, query) => request(`/consultation-orders/${orderId}/messages`, { query }),
   sendText: (orderId, content) => request(`/consultation-orders/${orderId}/messages`, {
     method: 'POST', body: { messageType: 'TEXT', content, imagePath: null },
@@ -51,6 +52,8 @@ export const adminApi = {
   stats: (query) => request('/admin/stats/overview', { query }),
   auditLogs: (query) => request('/admin/audit-logs', { query }),
   orders: (query) => request('/consultation-orders', { query }),
+  refunds: query => request('/consultation-orders/refunds', { query }),
+  refundSummary: () => request('/consultation-orders/refunds/summary'),
   refundOrder: (id, body) => request(`/consultation-orders/${id}/refund`, { method: 'POST', body }),
   users: (query) => request('/admin/users', { query }),
   createUser: (body) => request('/admin/users', { method: 'POST', body }),

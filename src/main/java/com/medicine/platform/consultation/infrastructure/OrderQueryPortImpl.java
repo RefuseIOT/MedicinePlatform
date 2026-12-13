@@ -6,8 +6,10 @@ import java.util.Optional;
 import com.medicine.platform.common.api.PageQuery;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.consultation.application.OrderQueryPort;
+import com.medicine.platform.consultation.application.RefundSummary;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderStatus;
+import com.medicine.platform.consultation.domain.RefundStatus;
 
 import org.springframework.stereotype.Repository;
 
@@ -36,5 +38,17 @@ public class OrderQueryPortImpl implements OrderQueryPort {
     @Override
     public Optional<ConsultationOrder> findOrder(Long id, Long patientId, Long doctorId) {
         return Optional.ofNullable(consultationOrderMapper.findOrder(id, patientId, doctorId));
+    }
+
+    @Override
+    public PageResponse<ConsultationOrder> refunds(RefundStatus status, String keyword, PageQuery paging) {
+        var rows = consultationOrderMapper.refunds(status, keyword, paging.size(), paging.offset());
+        long total = consultationOrderMapper.countRefunds(status, keyword);
+        return PageResponse.of(rows, paging.page(), paging.size(), paging.total(total));
+    }
+
+    @Override
+    public RefundSummary refundSummary() {
+        return consultationOrderMapper.refundSummary();
     }
 }
