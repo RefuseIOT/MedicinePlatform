@@ -15,6 +15,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -95,6 +97,32 @@ class AdminStatsServiceTest {
 
         assertThat(exception.getCode()).isEqualTo(40301);
         verify(auditLogQueryPort, never()).search(any(), any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2024-03-01, 2024-02-01T00:00, 2024-03-02T00:00",
+            "2026-01-10, 2025-12-12T00:00, 2026-01-11T00:00"
+    })
+    void missingStartIncludesExactlyThirtyCalendarDaysForBothQueries(
+            String to, LocalDateTime start, LocalDateTime endExclusive) {
+        when(statQueryPort.snapshot(any(), any())).thenReturn(new StatsSnapshot(0, Map.of(), 0, Map.of()));
+        when(auditLogQueryPort.search(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(PageResponse.of(List.of(), 1, 20, 0));
+
+        adminStatsService.getOverview(admin(), null, to);
+        adminStatsService.listAuditLogs(admin(), null, null, " ", to, 1, 20);
+
+        verify(statQueryPort).snapshot(start, endExclusive);
+        verify(auditLogQueryPort).search(null, null, start, endExclusive, 1, 20);
+    }
+
+    @Test
+    void explicitSameDayIncludesOnlyThatDay() {
+        when(statQueryPort.snapshot(any(), any())).thenReturn(new StatsSnapshot(0, Map.of(), 0, Map.of()));
+        adminStatsService.getOverview(admin(), "2026-12-31", "2026-12-31");
+        verify(statQueryPort).snapshot(LocalDateTime.of(2026, 12, 31, 0, 0),
+                LocalDateTime.of(2027, 1, 1, 0, 0));
     }
 
     @Test

@@ -34,7 +34,7 @@
 | `POST /auth/register` | 匿名 | `RegisterRequest` | `201 UserVO` | 注册为患者，重复手机号 40904 |
 | `GET /auth/forgot-password` | 匿名 | — | `Boolean` | 返回演示开关，默认 false |
 | `POST /auth/forgot-password` | 匿名 | `ForgotPasswordRequest` | `Void` | 仅启用患者，改写密码并记录审计 |
-| `POST /auth/logout` | 全部 | — | `204 无响应体` | 客户端清理会话 |
+| `POST /auth/logout` | 全部 | — | `204 无响应体` | 服务端撤销当前令牌，客户端清理会话 |
 
 ### 4.2 注册和登录
 
@@ -46,7 +46,7 @@
 
 ### 4.4 退出与会话
 
-退出成功返回 204。客户端清除本地凭据，令牌的到期时间不随该请求改变。
+退出成功返回 204。其他独立登录不受影响。已撤销的令牌再次调用受保护接口会收到 40101。若网络中断、退出请求未送达，仅清理本地凭据不能保证服务端已撤销。
 
 ### 4.5 账号管理
 
@@ -73,7 +73,7 @@
 |---|---|---|---|---|
 | `GET /consultation-orders` | 患医管 | `status?,page=1,size=20` | `PageResponse<ConsultationOrderVO>` | 患者本人、指派医生或管理员全量 |
 | `GET /consultation-orders/{id}` | 患医管 | — | `ConsultationOrderVO` | 按当前身份限定访问 |
-| `POST /consultation-orders` | 患 | `CreateConsultationOrderRequest` | `ConsultationOrderVO` | 校验医生在线、启用和角色，保存价格快照 |
+| `POST /consultation-orders` | 患 | `CreateConsultationOrderRequest` | `ConsultationOrderVO` | 校验医生在线、启用和角色，保存价格快照。同一医患已存在待支付、待接诊或问诊中订单时返回 40903 |
 | `POST /consultation-orders/{id}/pay` | 患 | `PayOrderRequest` | `ConsultationOrderVO` | 本人待支付订单，校验登录密码 |
 | `POST /consultation-orders/{id}/accept` | 医 | `AcceptOrderRequest` | `ConsultationOrderVO` | 本人待接诊订单 |
 | `POST /consultation-orders/{id}/refuse` | 医 | `RejectOrderRequest` | `ConsultationOrderVO` | 拒诊并进入待退款 |
@@ -112,7 +112,7 @@
 | `GET /prescriptions/{id}/risks` | 全部 | — | `List<PrescriptionRisk>` | 按处方详情权限实时计算 |
 | `POST /prescriptions/{id}/reject` | 药 | `RejectPrescriptionRequest` | `PrescriptionVO` | 仅待审核，填写理由 |
 | `POST /prescriptions/{id}/dispense` | 药 | `DispensePrescriptionRequest` | `PrescriptionVO` | 有效期内核销，已核销返回已有结果 |
-| `GET /consultation-orders/{orderId}/prescriptions` | 患医 | — | `PrescriptionVO` | 订单下最近一张，患者有额外状态限制 |
+| `GET /consultation-orders/{orderId}/prescriptions` | 患医 | — | `PrescriptionVO` | 订单下最近一张，患者须满足可见状态 |
 | `GET /prescriptions/{id}/timeline` | 全部 | — | `List<PrescriptionFlowRecordVO>` | 按处方详情权限，按时间升序 |
 
 ### 5.5 消息与图片
@@ -184,11 +184,11 @@
 
 - 注册和管理员开户使用 11 位手机号，首位为 1、第二位为 3–9，姓名非空且最多 50 字，密码 6–64 位。医生还需 departmentId、title、specialty、consultationFee，online 省略时为 false。注册返回 UserVO，客户端接着调用登录。登录返回 expiresIn，单位为秒。
 - 忘记密码入口先 GET 查询开关。POST 提交 phone、newPassword、confirmPassword，新密码 6–64 位且两次一致。关闭或账号不适用返回 403，输入不一致为 400，成功返回 200 和空 data。此操作真实修改密码，未核验号码持有人，限隔离演示。管理员重置只传 newPassword。
-- 账号停用影响新登录。退出不撤销已经签发的 JWT。Web 和小程序访问 401 后需要恢复登录。
+- 管理员重置、患者自助重置和账号状态变更均使该账号的原有 JWT 失效，重新启用也不会恢复旧令牌。Web 和小程序访问 401 后需要恢复登录。
 
 ### 订单、消息与评价
 
-- 医生排序支持 comprehensive、priceAsc、priceDesc 和 ratingDesc，其余回落综合排序。病情描述 10–500 字。支付需要登录密码。拒诊理由 5–255 字，患者取消原因可空且最多 255 字。结束问诊先获取完成情况，有阻塞处方时不能结束。
+- 医生排序支持 comprehensive、priceAsc、priceDesc 和 ratingDesc，其余回落综合排序。病情描述 10–500 字。支付需要登录密码。拒诊理由去除首尾空格后为 5–255 字，订单与审计记录同一份理由，患者取消原因可空且最多 255 字。结束问诊先获取完成情况，有阻塞处方时不能结束。
 - 退款状态有 NONE、PENDING、REFUNDED。退款登记只提交版本，唯一作用是记录待退款订单已处理。退款金额取订单快照。
 - 加载消息窗口不传 cursor 且 forward=false 时取最近一批。向前翻页传最旧消息 ID，增量拉取传最新消息 ID 并设 forward=true。窗口按时间正序返回，同一时间按 ID 排序。
 - TEXT 使用 content，长度 1–1000。IMAGE 先上传单个不超过 5 MB 的 JPEG、PNG 或 WebP，再以返回的 imagePath 发送，路径最多 500 字。下载也需要授权头。
@@ -199,8 +199,8 @@
 - 药品编码可空，最长 50 字。安全参数 strength 和 maxDailyDose 最小 0.001，整数最多 7 位、小数最多 3 位，前者不能高于后者。doseUnit 最长 10 字，maxDays 为 1–365，allergen 最长 32 字，antibioticLevel 取 NONE、RESTRICTED 或 SPECIAL，空值按 NONE 处理。
 - 草稿 diagnosis 最多 500 字，items 必传，可为空数组，提交时需诊断和 1–5 种启用药品。明细 quantity 为 1–999，dosage 非空且最多 255 字，days 为 1–30。singleDose 最小 0.001，最多 3 位小数，doseUnit 最长 10 字，frequencyPerDay 为 1–6。服务端可按剂量重新计算数量。
 - 通过意见最多 255 字，有红色风险时至少 5 字。驳回理由 10–500 字，作废原因 2–255 字。核销凭证号可选，最多 64 字。重复核销已成功的处方返回原结果。
-- 患者按订单查询处方时仅可返回待核销、已核销或因 EXPIRED 作废的最近一张。按处方 ID 的详情、风险、时间线限本人，未附加相同状态过滤。队列查询和单张处方查询的权限范围不同。
-- 统计与审计 from、to 为 yyyy-MM-dd，包含首尾日。to 默认今天，from 默认为 to 减 30 天。比率为小数，展示百分比时由客户端换算。
+- 患者按订单查询处方时仅可返回待核销、已核销或因 EXPIRED 作废的最近一张。患者按处方 ID 查询详情、风险和时间线也校验归属与上述可见状态，不符合时返回 40301。队列查询和单张处方查询的权限范围不同。
+- 统计与审计 from、to 为 yyyy-MM-dd，包含首尾日。to 默认今天，from 默认为 to 减 29 天，含首尾共 30 个自然日。显式传入相同日期时只查一天。比率为小数，展示百分比时由客户端换算。
 
 ## 8 响应数据字段
 

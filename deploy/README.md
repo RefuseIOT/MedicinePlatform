@@ -20,11 +20,11 @@ Nginx 保留 /api/v1 前缀，将 /api/ 请求反代至 backend:8080。小程序
 
 - mysql-data 存储数据库，backend-storage 挂载到 /app/storage 保存图片。普通 `docker compose down` 保留命名卷。**附加 -v 会同时删除数据库和图片**，仅在确认要彻底重置隔离环境时使用。
 - 已有数据卷在重新构建后不会自动运行初始化 SQL。先备份，再按[脚本清单](../src/main/resources/db/README.md)核对缺失版本。可在 deploy 目录将单个增量复制进容器，用容器内 mysql 客户端执行。
-- 下面只演示已完成 V9、缺少 V10 时的命令。运行后按脚本说明核对医生档案字段。
+- 下面只演示已完成 V10、缺少 V11 时的命令。请在升级后端前执行，确认 revoked_jwt 表已创建。旧令牌需重新登录。
 
 ```sh
-docker compose cp ../src/main/resources/db/V10__s5_doctor_search.sql mysql:/tmp/doctor-search.sql
-docker compose exec mysql mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source /tmp/doctor-search.sql"
+docker compose cp ../src/main/resources/db/V11__revoked_jwt.sql mysql:/tmp/revoked-jwt.sql
+docker compose exec mysql mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source /tmp/revoked-jwt.sql"
 ```
 
 初始化数据包含公开演示密码，仅适合隔离环境。应用的模拟重置开关默认关闭。

@@ -46,6 +46,7 @@ public class PrescriptionQueryService {
             case DOCTOR -> prescriptionRepository.findAggregateByIdAndDoctorId(id, currentUser.userId())
                     .orElseThrow(BizException::accessDenied);
             case PATIENT -> prescriptionRepository.findAggregateByIdAndPatientId(id, currentUser.userId())
+                    .filter(this::patientVisible)
                     .orElseThrow(BizException::accessDenied);
             case PHARMACIST, ADMIN -> prescriptionRepository.findAggregateById(id)
                     .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND));
@@ -60,16 +61,9 @@ public class PrescriptionQueryService {
         return switch (currentUser.role()) {
             case DOCTOR -> prescriptionRepository.findAggregateByOrderIdAndDoctorId(orderId, currentUser.userId())
                     .orElseThrow(BizException::accessDenied);
-            case PATIENT -> {
-                Prescription prescription = prescriptionRepository
-                        .findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
-                        .orElseThrow(BizException::accessDenied);
-                // 患者只能看审核通过的电子处方；草稿/待审核/已驳回不得暴露。
-                if (!patientVisible(prescription)) {
-                    throw BizException.accessDenied();
-                }
-                yield prescription;
-            }
+            case PATIENT -> prescriptionRepository.findAggregateByOrderIdAndPatientId(orderId, currentUser.userId())
+                    .filter(this::patientVisible)
+                    .orElseThrow(BizException::accessDenied);
             default -> throw BizException.accessDenied();
         };
     }

@@ -4,6 +4,11 @@ hide circle
 skinparam linetype ortho
 skinparam nodesep 40
 skinparam ranksep 65
+entity "revoked_jwt" as revoked_jwt {
+  * token_id : CHAR(36) <<PK>>
+  --
+  * expires_at : BIGINT
+}
 entity "sys_user" as sys_user {
   * id : BIGINT <<PK>>
   --

@@ -1,4 +1,4 @@
--- 智慧医疗平台 · 演示环境一键初始化（init + V1..V10 + S2/S3 联调种子）
+-- 智慧医疗平台 · 演示环境一键初始化（init + V1..V11 + S2/S3 联调种子）
 -- 由 deploy/db/00-all.sql 统一挂载到 MySQL /docker-entrypoint-initdb.d/
 
 -- 智慧医疗在线问诊与处方流转平台 · S0 数据库初始化脚本（identity 模块）
@@ -1370,3 +1370,10 @@ WHERE p.prescription_no IN ('RXSEED20261208001', 'RXSEED20261208002',
                             'RXSEED20261208003', 'RXSEED20261208004')
 ORDER BY p.prescription_no;
 
+-- 仅保存主动退出且尚未到期的 JWT ID。账号级撤销复用 V1 的 sys_user.version。
+CREATE TABLE IF NOT EXISTS revoked_jwt (
+    token_id   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'JWT ID',
+    expires_at BIGINT NOT NULL COMMENT '令牌到期时间（Unix 秒）',
+    PRIMARY KEY (token_id),
+    KEY idx_revoked_jwt_expiry (expires_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;

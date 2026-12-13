@@ -16,8 +16,11 @@ participant "OrderQueryPort" as R
 database "MySQL" as DB
 participant "GlobalExceptionHandler" as H
 PA -> F : GET /api/v1/consultation-orders/1002\nAuthorization: Bearer <token>
-F -> F : 解析 JWT，写入 SecurityContext\nCurrentUser(A, PATIENT)
-alt token 缺失 / 过期 / 非法
+F -> F : 校验签名、到期时间及会话字段
+opt 令牌格式及签名有效
+  F -> SessionRegistry : 核对账号、版本与撤销表
+end
+alt token 缺失 / 过期 / 非法 / 已失效
   F --> PA : 401 UNAUTHORIZED
 else token 有效
   F -> C : 继续过滤链

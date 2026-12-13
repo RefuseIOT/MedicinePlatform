@@ -85,10 +85,28 @@ class ConsultationOrderAppServiceTest {
         assertThat(order.getPatientId()).isEqualTo(1L);
         assertThat(order.getDoctorId()).isEqualTo(2L);
         assertThat(order.getOrderNo()).startsWith("ORD");
-        verify(orderRepository).insert(order);
+        var calls = org.mockito.Mockito.inOrder(orderRepository);
+        calls.verify(orderRepository).hasActiveOrderForUpdate(1L, 2L);
+        calls.verify(orderRepository).insert(order);
         OperationLog audit = capturedAudit();
         assertThat(audit.action()).isEqualTo("ORDER_CREATE");
         assertThat(audit.targetType()).isEqualTo("ORDER");
+    }
+
+    @Test
+    void createOrderRejectsActiveOrderForSamePatientAndDoctor() {
+        CurrentUser patient = new CurrentUser(1L, Role.PATIENT, "患者");
+        when(doctorProfileRepository.findByUserId(2L)).thenReturn(Optional.of(onlineDoctor()));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(doctorUser()));
+        when(orderRepository.hasActiveOrderForUpdate(1L, 2L)).thenReturn(true);
+
+        BizException exception = catchThrowableOfType(
+                () -> appService.createOrder(patient, 2L, DESCRIPTION), BizException.class);
+
+        assertThat(exception.getCode()).isEqualTo(40903);
+        assertThat(exception.getMessage()).contains("我的问诊");
+        verify(orderRepository, never()).insert(any());
+        verify(auditPort, never()).record(any());
     }
 
     @Test
@@ -294,7 +312,7 @@ class ConsultationOrderAppServiceTest {
         when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(true);
 
         ConsultationOrder result = appService.rejectOrder(
-                doctor, 10L, 1, "病情需要线下检查，不适合线上问诊");
+                doctor, 10L, 1, "  病情需要线下检查，不适合线上问诊  ");
 
         assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.PENDING);

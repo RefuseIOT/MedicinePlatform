@@ -19,11 +19,17 @@ else 账号启用
   S --> C : 40101
  else 校验成功
   S -> R : 尝试更新最近登录时间
-  S -> JwtTokenProvider : 签发 JWT，默认有效 120 分钟
+  S -> JwtTokenProvider : 签发 JWT，携带账号版本与唯一 jti，默认 120 分钟
   S -> AuditPort : 登录成功
   S --> C : token、expiresIn、用户
   C --> UI : LoginResponse
   UI --> 用户 : 按账号角色导航，小程序仅接受患者
  end
+end
+opt 用户主动退出
+ UI -> C : POST /auth/logout
+ C -> S : 注销当前会话
+ S -> SessionRegistry : 记录 jti 和到期时间
+ C --> UI : 204，清除本地会话
 end
 @enduml

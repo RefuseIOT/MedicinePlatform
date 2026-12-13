@@ -6,7 +6,7 @@
 
 ## 选择执行范围
 
-- **新库**　从 init 开始，按下表顺序执行到 V10。init 创建并选中 medicine 数据库。脚本序列没有 V3。
+- **新库**　从 init 开始，按下表顺序执行到 V11。init 创建并选中 medicine 数据库。脚本序列没有 V3。
 - **已有库**　先备份，对照结构及下方验证查询，只补缺失的增量。仅有 sys_user 表时从 V1 开始。V6 会检查历史行，先核实驳回原因及待核销、已核销处方的有效期。V7 和 V10 含演示数据更新，执行前检查脚本影响。
 - **容器部署**　Compose 在空 MySQL 数据卷中使用独立的合并脚本。已有卷的升级见[部署说明](../../../../deploy/README.md)。
 
@@ -22,6 +22,15 @@
 | [V8__s4_item_dose.sql](V8__s4_item_dose.sql) | 明细单次剂量、单位和每日次数 |
 | [V9__s5_doctor_review.sql](V9__s5_doctor_review.sql) | 医生评价及订单唯一约束 |
 | [V10__s5_doctor_search.sql](V10__s5_doctor_search.sql) | 医生医院和等级，补充演示医生 |
+| [V11__revoked_jwt.sql](V11__revoked_jwt.sql) | 登出令牌标识和到期时间，支持跨进程撤销 |
+
+## 从 V10 升级
+
+先备份，在仓库根目录执行以下命令，再重启新版后端。脚本只创建撤销表和索引，可重复运行。新版不接受缺少账号版本的旧令牌，Web 和小程序需要重新登录。
+
+```sh
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V11__revoked_jwt.sql"
+```
 
 ## 执行命令
 
@@ -38,6 +47,7 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V8__s4_item_dose.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V9__s5_doctor_review.sql"
 mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V10__s5_doctor_search.sql"
+mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/resources/db/V11__revoked_jwt.sql"
 ```
 
 可选的联调数据仅用于开发或演示库。
@@ -49,7 +59,7 @@ mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source src/main/res
 
 ## 验证结构
 
-在已选择 medicine 的连接中检查下列结果。新库有 11 张业务表。用户和药品数量会随业务操作变化，不能作为迁移完成的依据。
+在已选择 medicine 的连接中检查下列结果。新库有 12 张表。用户和药品数量会随业务操作变化，不能作为迁移完成的依据。
 
 ```sql
 USE medicine;
@@ -58,6 +68,7 @@ SHOW INDEX FROM consultation_message;
 SHOW TRIGGERS LIKE 'prescription_flow_record';
 SHOW CREATE TABLE prescription;
 SHOW CREATE TABLE doctor_review;
+SHOW CREATE TABLE revoked_jwt;
 
 SELECT table_name, column_name
 FROM information_schema.columns
