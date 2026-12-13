@@ -143,8 +143,11 @@ public class ConsultationOrderAppService {
         if (currentUser.role() != Role.DOCTOR) {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可拒诊");
         }
-        if (reason == null || reason.trim().length() < 5) {
-            throw new BizException(ErrorCode.BAD_REQUEST);
+        int length = reason == null ? 0 : reason.trim().length();
+        if (length < ConsultationOrder.REJECT_REASON_MIN_LENGTH
+                || length > ConsultationOrder.REJECT_REASON_MAX_LENGTH) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "拒诊理由长度需在 "
+                    + ConsultationOrder.REJECT_REASON_MIN_LENGTH + "～" + ConsultationOrder.REJECT_REASON_MAX_LENGTH + " 字之间");
         }
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
@@ -154,7 +157,7 @@ public class ConsultationOrderAppService {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         Map<String, Object> reasonDetail = new LinkedHashMap<>();
-        reasonDetail.put("reason", reason);
+        reasonDetail.put("reason", order.getCancelReason());
         auditOrder("ORDER_REJECT", currentUser, orderId, reasonDetail);
         return order;
     }

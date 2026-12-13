@@ -294,7 +294,7 @@ class ConsultationOrderAppServiceTest {
         when(orderRepository.updateWithVersion(order, OrderStatus.PENDING_ACCEPT, 1)).thenReturn(true);
 
         ConsultationOrder result = appService.rejectOrder(
-                doctor, 10L, 1, "病情需要线下检查，不适合线上问诊");
+                doctor, 10L, 1, "  病情需要线下检查，不适合线上问诊  ");
 
         assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getRefundStatus()).isEqualTo(RefundStatus.PENDING);

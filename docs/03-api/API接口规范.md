@@ -188,7 +188,7 @@
 
 ### 订单、消息与评价
 
-- 医生排序支持 comprehensive、priceAsc、priceDesc 和 ratingDesc，其余回落综合排序。病情描述 10–500 字。支付需要登录密码。拒诊理由 5–255 字，患者取消原因可空且最多 255 字。结束问诊先获取完成情况，有阻塞处方时不能结束。
+- 医生排序支持 comprehensive、priceAsc、priceDesc 和 ratingDesc，其余回落综合排序。病情描述 10–500 字。支付需要登录密码。拒诊理由去除首尾空格后为 5–255 字，订单与审计记录同一份理由，患者取消原因可空且最多 255 字。结束问诊先获取完成情况，有阻塞处方时不能结束。
 - 退款状态有 NONE、PENDING、REFUNDED。退款登记只提交版本，唯一作用是记录待退款订单已处理。退款金额取订单快照。
 - 加载消息窗口不传 cursor 且 forward=false 时取最近一批。向前翻页传最旧消息 ID，增量拉取传最新消息 ID 并设 forward=true。窗口按时间正序返回，同一时间按 ID 排序。
 - TEXT 使用 content，长度 1–1000。IMAGE 先上传单个不超过 5 MB 的 JPEG、PNG 或 WebP，再以返回的 imagePath 发送，路径最多 500 字。下载也需要授权头。
