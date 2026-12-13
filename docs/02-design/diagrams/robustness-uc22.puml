@@ -1,0 +1,18 @@
+@startuml robustness-uc22
+title UC-22 模拟重置密码鲁棒图
+left to right direction
+actor 患者
+boundary "登录页" as UI
+boundary AuthController as C
+control AuthAppService as S
+entity User as E
+entity UserRepository as R
+entity AuditPort as A
+患者 --> UI
+UI --> C
+C --> S
+S --> E
+S --> R
+S --> A
+S --> S : 演示开关及启用患者检查
+@enduml

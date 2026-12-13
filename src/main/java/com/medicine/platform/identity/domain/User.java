@@ -20,6 +20,7 @@ public class User {
     private String name;
     private Role role;
     private UserStatus status;
+    private int version;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

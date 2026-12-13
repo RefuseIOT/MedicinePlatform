@@ -12,11 +12,11 @@ if (可登记?) then (是)
   :记录操作人与时间;
   :写审计 ORDER_REFUND;
 else (否)
-  :返回冲突或幂等结果;
+  :返回状态或版本冲突;
 endif
 stop
 note right
-  本期退款为全额、线下完成；
+  退款为全额、线下完成；
   系统只做状态登记，不发起真实转账。
 end note
 @enduml

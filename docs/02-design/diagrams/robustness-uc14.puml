@@ -7,8 +7,8 @@ boundary "处方接口" as B2
 control "处方应用服务\nPrescriptionAppService" as C
 entity "Prescription" as E1
 entity "流转记录仓储\nPrescriptionFlowRecordRepository" as E2
-A --> B1
-B1 --> B2
+A --> B1 : 人工核对、勾选并确认
+B1 --> B2 : 版本及可选凭证号
 B2 --> C
 C --> E1
 C --> E2

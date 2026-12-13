@@ -1,30 +1,26 @@
 @startuml sequence-uc02
-title UC-02 账号与基础数据维护 序列图
+title UC-02 管理员开户与维护
 actor 管理员
-participant "账号管理接口\nAdminUserController" as Ctl <<boundary>>
-participant "账号管理服务\nUserAdminService" as Svc <<control>>
-participant "用户仓储\nUserRepository" as UserRepo <<entity>>
-participant "医生档案仓储\nDoctorProfileRepository" as DocRepo <<entity>>
-participant "科室仓储\nDepartmentRepository" as DeptRepo <<entity>>
-database "MySQL" as DB
-管理员 -> Ctl : POST /admin/users(角色, 手机号, 姓名, 初始密码, 医生资料)
-Ctl -> Svc : 创建账号/维护医生档案/维护科室
-Svc -> UserRepo : 检查手机号是否存在
-alt 手机号重复
-  Svc --> Ctl : 40904
-else 可创建
-  Svc -> Svc : 校验角色与医生必填项；加密密码
-  Svc -> UserRepo : 保存用户
-  UserRepo -> DB : INSERT sys_user
-  alt 角色=医生
-    Svc -> DocRepo : 保存医生档案
-    DocRepo -> DB : INSERT doctor_profile
-  end
-  Svc -> Svc : 写审计 USER_CREATE
-  Svc --> Ctl : 账号编号
+boundary AdminUserController as C
+control UserAdminService as S
+database MySQL as DB
+管理员 -> C : POST /admin/users
+C -> S : 账号资料和可选医生档案
+S -> S : 排除患者，检查医生必填项，编码密码
+S -> DB : 插入 sys_user
+alt 手机号已使用
+ S --> C : 40904
+else 创建成功
+ opt 医生账号
+  S -> DB : 插入 doctor_profile，默认离线
+ end
+ S -> AuditPort : USER_CREATE
+ C --> 管理员 : 201 UserVO
 end
-note over Svc
-  当前代码支持账号创建/启停/重置密码；
-  医生档案更新与科室维护为设计意图，见 Known Gaps D-04。
-end note
+opt 维护已有账号
+ 管理员 -> C : 启停或重置密码
+ C -> S : 验证管理员，禁止停用自己
+ S -> DB : 更新账号，改密或状态改变时递增版本
+ S -> AuditPort : 记录操作
+end
 @enduml

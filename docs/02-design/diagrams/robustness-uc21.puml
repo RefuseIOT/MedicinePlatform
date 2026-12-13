@@ -1,0 +1,21 @@
+@startuml robustness-uc21
+title UC-21 评价医生鲁棒图
+left to right direction
+actor 患者
+boundary "我的问诊、问诊评价、医生详情" as UI
+boundary ReviewController as C
+control ReviewAppService as S
+entity DoctorReview as E
+entity DoctorReviewRepository as R
+entity AuditPort as A
+患者 --> UI
+UI --> C
+C --> S
+S --> E
+S --> R
+S --> A
+actor 管理员
+管理员 --> C : 调整可见性
+entity OrderRepository as O
+S --> O : 校验订单
+@enduml
