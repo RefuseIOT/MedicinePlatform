@@ -5,6 +5,10 @@ participant "订单接口\nConsultationOrderController" as Ctl <<boundary>>
 participant "订单应用服务\nConsultationOrderAppService" as Svc <<control>>
 participant "订单仓储\nOrderRepository" as Repo <<entity>>
 database "MySQL" as DB
+note over 患者
+  Web 列表或详情、小程序详情确认取消。
+  原因可空，提交当前订单版本。
+end note
 患者 -> Ctl : POST /consultation-orders/{id}/cancel(原因, version)
 Ctl -> Svc : 取消订单(患者, 订单, 原因, version)
 Svc -> Repo : 按患者归属查询订单
