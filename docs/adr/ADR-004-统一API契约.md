@@ -1,7 +1,7 @@
-# ADR-004：统一 API 版本、响应与错误码
+# ADR-004 统一API契约
 
-- 状态：已接受
-- 备选：裸 REST 响应；GraphQL。
-- 决策：使用 `/api/v1`、`ApiResponse{code,message,data,traceId}`、统一分页和分段错误码。
-- 理由：前端处理一致，便于接口测试和故障追踪。
-- 后果：204 响应无正文；Controller 不直接返回实体。
+**背景**　Web 和小程序需要一致的成功结果、分页和失败反馈。
+
+**决策**　业务接口位于 /api/v1，使用 code、message、data、traceId，分页返回 items、page、size、total。
+
+**影响**　处理 HTTP 204、图片流和健康检查时不套用业务响应解包。traceId 供请求排查，不能假定审计已关联。

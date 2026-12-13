@@ -1,60 +1,30 @@
-# 一键部署（Docker Compose）
+# Docker Compose 部署
 
-## 前置
-
-- Docker Desktop / Docker Engine + Compose v2
-- 端口 `8088`（可通过 `WEB_PORT` 改）未被占用
+Docker Engine 或 Docker Desktop 需要支持 Compose v2。默认使用宿主机 8088 端口，数据库和后端不单独映射端口。微信小程序按[小程序运行说明](../miniprogram/README.md)独立编译。
 
 ## 启动
 
-在 `deploy/` 目录：
+进入 deploy 目录。首次使用时复制 .env.example 为 .env，填写 MYSQL_ROOT_PASSWORD 和至少 32 字节的随机 JWT_SECRET，按需修改 WEB_PORT。不要提交本地 .env 文件。
 
-```bash
-cp .env.example .env
-# 修改 .env 里的 MYSQL_ROOT_PASSWORD 和 JWT_SECRET
+```sh
 docker compose up --build -d
-```
-
-首次启动会：
-
-1. 启动 MySQL 8.0，执行 `db/00-all.sql`（init + V1～V10 + S2/S3 联调种子）；
-2. 构建后端 Jar（Maven + JDK 21）并等 `/api/v1/health` 通过；
-3. 构建前端 dist 并用 Nginx 托管，反代 `/api` 到后端。
-
-打开：
-
-```text
-http://localhost:8088
-```
-
-演示账号（密码均为 `123456`）：
-
-| 角色 | 手机号 |
-|---|---|
-| 患者 | 13800138001 |
-| 医生 | 13800138002 |
-| 药师 | 13800138003 |
-| 管理员 | 13800138004 |
-
-## 重置演示数据
-
-初始化 SQL 只在 MySQL 数据卷为空时执行。要完全重置：
-
-```bash
-docker compose down -v
-docker compose up --build -d
-```
-
-## 查看状态/日志
-
-```bash
 docker compose ps
 docker compose logs -f backend
-curl http://localhost:8088/api/v1/health
 ```
 
-## 说明
+MySQL 8 在空数据卷上运行 [db/00-all.sql](db/00-all.sql)，其中含结构、基础账号和两组联调样例。数据库健康后启动 Spring Boot，后端健康后启动 Nginx。打开 [Web](http://localhost:8088) 或[健康检查](http://localhost:8088/api/v1/health)，自定义端口时替换 8088。登录见[演示账号](../README.md#演示登录)。
 
-- MySQL 不映射宿主机 3306，避免和本机 MySQL 冲突；需要连库排障时临时加端口映射。
-- 图片存 `backend-storage` 命名卷；重建容器不丢，`down -v` 会清空。
-- 生产环境必须替换 `.env` 中的默认密码与 JWT 密钥。
+Nginx 保留 /api/v1 前缀，将 /api/ 请求反代至 backend:8080。小程序在本机模拟器连接此部署时可设置 VITE_API_BASE_URL 为 http://127.0.0.1:8088/api/v1，真机使用设备可访问的地址。
+
+## 数据维护
+
+- mysql-data 存储数据库，backend-storage 挂载到 /app/storage 保存图片。普通 `docker compose down` 保留命名卷。**附加 -v 会同时删除数据库和图片**，仅在确认要彻底重置隔离环境时使用。
+- 已有数据卷在重新构建后不会自动运行初始化 SQL。先备份，再按[脚本清单](../src/main/resources/db/README.md)核对缺失版本。可在 deploy 目录将单个增量复制进容器，用容器内 mysql 客户端执行。
+- 下面只演示已完成 V9、缺少 V10 时的命令。运行后按脚本说明核对医生档案字段。
+
+```sh
+docker compose cp ../src/main/resources/db/V10__s5_doctor_search.sql mysql:/tmp/doctor-search.sql
+docker compose exec mysql mysql -uroot -p --default-character-set=utf8mb4 medicine -e "source /tmp/doctor-search.sql"
+```
+
+初始化数据包含公开演示密码，仅适合隔离环境。应用的模拟重置开关默认关闭。
