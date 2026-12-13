@@ -21,11 +21,7 @@ const REFUND_COLOR = {
   PENDING: 'warning',
   REFUNDED: 'success',
 }
-const TABS = [
-  { key: 'PENDING', label: '待退款' },
-  { key: 'REFUNDED', label: '已退款' },
-  { key: 'NONE', label: '未支付取消' },
-]
+const TABS = ['PENDING', 'REFUNDED', 'NONE'].map(key => ({ key, label: REFUND_LABEL[key] }))
 
 const counts = ref({ PENDING: 0, REFUNDED: 0, NONE: 0 })
 const pendingTotal = ref(0)
@@ -144,7 +140,7 @@ onMounted(load)
       </a-col>
       <a-col :xs="12" :sm="6">
         <a-card size="small">
-          <a-statistic title="未支付取消" :value="counts.NONE" />
+          <a-statistic :title="REFUND_LABEL.NONE" :value="counts.NONE" />
         </a-card>
       </a-col>
     </a-row>
