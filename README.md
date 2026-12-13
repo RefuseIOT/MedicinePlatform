@@ -4,15 +4,11 @@
 
 [需求与规则](docs/01-requirements/需求规格说明书.md) · [系统设计](docs/02-design/系统设计规格说明书.md) · [需求设计追踪](docs/02-design/需求设计追踪矩阵.md) · [API](docs/03-api/API接口规范.md) · [技术决策](docs/adr) · [部署](deploy/README.md)
 
-## 功能演示
+## [Web 四角色功能演示](docs/showcase/README.md)
 
-> **全角色截图入口：[患者端 / 医生端 / 药师端 / 管理员端](docs/showcase/README.md)**
-
-| 患者端 | 医生端 | 药师端 | 管理员端 |
+| 患者 · 找医生 | 医生 · 接诊 | 药师 · 审方 | 管理员 · 统计 |
 |---|---|---|---|
-| [![患者端](docs/showcase/患者/找医生.png)](docs/showcase/README.md) | [![医生端](docs/showcase/医生/接诊工作台.png)](docs/showcase/README.md) | [![药师端](docs/showcase/药师/审方队列.png)](docs/showcase/README.md) | [![管理员端](docs/showcase/管理员/统计.png)](docs/showcase/README.md) |
-
-完整流程、状态流转、筛选搜索、退款与审计截图见 **[docs/showcase/README.md](docs/showcase/README.md)**。
+| [![医生目录](docs/showcase/患者/找医生.png)](docs/showcase/README.md#患者) | [![接诊工作台](docs/showcase/医生/接诊工作台.png)](docs/showcase/README.md#医生) | [![审方队列](docs/showcase/药师/审方队列.png)](docs/showcase/README.md#药师) | [![统计与审计](docs/showcase/管理员/统计.png)](docs/showcase/README.md#管理员) |
 
 ## 快速启动
 
