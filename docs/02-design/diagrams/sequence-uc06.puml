@@ -10,15 +10,16 @@ database "MySQL" as DB
 患者 -> Ctl : POST /consultation-orders/{id}/pay(密码, version)
 Ctl -> Svc : 支付(患者, 订单, 密码, version)
 Svc -> OrderRepo : 按患者归属查询订单
-alt 非本人或非待支付
-  Svc --> Ctl : 403/40901
-else 已超 30 分钟
-  Svc --> Ctl : 40901 已超时
-else 密码错误
+alt 非本人
+  Svc --> Ctl : 40301
+else 校验密码失败
   Svc -> UserRepo : 查询当前用户
   Svc -> Pwd : matches(raw, hash)
   Svc --> Ctl : 40003 密码错误
+else 密码正确但已超时或状态、版本不符
+  Svc --> Ctl : 40901 或 40902
 else 成功
+  Svc -> UserRepo : 查询当前用户
   Svc -> Pwd : matches(raw, hash)
   Svc -> OrderRepo : 按 status+version 更新为待接诊
   OrderRepo -> DB : UPDATE consultation_order

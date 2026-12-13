@@ -1,4 +1,5 @@
-@startuml 问诊订单状态图
+@startuml state-order
+title 问诊订单状态图
 hide empty description
 skinparam state {
   BackgroundColor #F8F9FA

@@ -436,7 +436,7 @@ CREATE TABLE IF NOT EXISTS operation_log (
 -- 范围：consultation_message 稳定分页索引
 -- 前置：已执行 V2__s2_prescription.sql（本脚本只改索引，不新增表/列）
 -- 幂等：索引存在性检查；重复执行只会在“缺失时补建”，不会报 Duplicate key name
--- 依据：docs/03-api/前端待后端数据库联调问题清单.md「S2 数据库任务」
+-- 依据：docs/02-design/数据库设计说明书.md（消息前后翻页）
 --       —— 消息按 order_id + created_at + id 建立稳定分页能力
 -- ============================================================================
 --

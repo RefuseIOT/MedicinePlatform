@@ -1,4 +1,5 @@
-@startuml 领域模型验证：一次已审核处方的对象快照
+@startuml object-diagram-consultation
+title 领域模型验证：一次已审核处方的对象快照
 hide empty members
 
 object "患者：张三" as P {
@@ -12,13 +13,13 @@ object "医生：李四" as D {
   在线状态 = true
 }
 
-object "订单：ORD202612100001" as O {
+object "订单：ORD202612100900000001" as O {
   状态 = 问诊中
   问诊费 = 50.00
   支付时间 = 2026-12-10 09:00
 }
 
-object "处方：RX202612100001" as RX {
+object "处方：RX202612100910000001" as RX {
   状态 = 待核销
   诊断 = 急性上呼吸道感染
   有效期至 = 2026-12-13 10:30

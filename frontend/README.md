@@ -1,43 +1,28 @@
-# 智慧医疗平台前端
+# 云诊方 Web 工作台
 
-Vue 3 + Vite + Vue Router + Pinia。前端以仓库中的 Spring Boot 接口、数据库迁移和领域状态机为契约，不使用模拟业务数据。
+Vue 3、Vite、Vue Router、Pinia 和 Ant Design Vue 4。页面和角色入口见[前端设计规范](../docs/02-design/前端设计规范.md)。
 
-## 启动
+## 本地运行
 
-先启动后端，再在本目录执行（后端端口自动读取仓库根目录 `application-local.yml` 的 `server.port`，缺省 `8080`）：
+先按[仓库说明](../README.md)启动数据库和后端。使用 Node.js 22.18 及以上的 22.x，或 24.12 及以上。在本目录执行以下命令。
 
-```powershell
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-Vite 会把 `/api` 代理到后端。需要连接其他地址时可设置 `VITE_API_BASE_URL`。
+访问 Vite 输出的地址。开发代理将 /api 请求转发给本机后端，启动时从根目录 application-local.yml 读取 server.port，缺省 8080。直连其他地址时，设置 VITE_API_BASE_URL 为包含 /api/v1 的完整接口前缀，重启开发服务。
 
-## 开发账号
+## 账号和数据
 
-数据库初始化脚本提供以下账号，密码均为 `123456`：
+[演示账号](../README.md#演示登录)按角色进入对应工作区。注册只创建患者，客户端随后自动调用登录。登录状态保存在 sessionStorage，恢复会话时通过 /auth/me 读取用户。医生搜索历史使用 localStorage。请求层解包业务响应，401 时清理登录状态，ID 和金额保留服务端字符串。
 
-| 角色 | 手机号 |
-|---|---|
-| 患者 | `13800138001` |
-| 医生 | `13800138002` |
-| 药师 | `13800138003` |
-| 管理员 | `13800138004` |
+## 检查与构建
 
-S1 数据库迁移还会添加医生账号 `13800138005`、`13800138006`。
-
-## 数据约定
-
-- JWT 和用户摘要只写入 `sessionStorage`，关闭会话后清除。
-- `BIGINT` ID 与 `DECIMAL` 金额始终按字符串处理，避免 JavaScript 精度损失。
-- 统一响应体由请求层解包；401 清理会话，其他错误保留业务错误码和 `traceId`。
-- 角色值与后端一致：`PATIENT`、`DOCTOR`、`PHARMACIST`、`ADMIN`。
-
-## 检查
-
-```powershell
+```sh
+npm test
 npm run build
-npm run lint:eslint
+npx eslint .
 ```
 
-若 Windows 应用控制策略阻止 oxlint 的原生模块，可单独运行 ESLint；这不影响 Vite 构建。
+构建输出到 dist。项目的 npm run lint 和 npm run lint:eslint 带自动修复参数，执行后需检查差异。

@@ -11,7 +11,7 @@ if (诊断非空且明细1至5条?) then (是)
     :返回药品停用错误;
   endif
 else (否)
-  :返回 40001;
+  :返回 400;
 endif
 stop
 @enduml
