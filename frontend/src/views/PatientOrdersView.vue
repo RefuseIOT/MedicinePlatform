@@ -209,13 +209,13 @@ async function cancel(order) {
     await load()
   } catch (e) {
     actionError.value = e.message
+    message.error(e.message)
   } finally {
     submitting.value = false
   }
 }
 
-function confirmCancel() {
-  const order = selected.value
+function confirmCancel(order = selected.value) {
   if (!order) return
   Modal.confirm({
     title: '确认取消这笔问诊订单？',
@@ -427,6 +427,14 @@ onMounted(load)
               电子处方
             </a-button>
             <a-button
+              v-if="['PENDING_PAYMENT', 'PENDING_ACCEPT'].includes(record.status)"
+              danger
+              size="small"
+              @click.stop="confirmCancel(record)"
+            >
+              取消订单
+            </a-button>
+            <a-button
               v-if="record.status === 'COMPLETED'"
               size="small"
               @click.stop="openReview(record)"
@@ -552,6 +560,9 @@ onMounted(load)
             评价医生
           </a-button>
         </a-space>
+        <a-typography-text v-if="selected.status === 'IN_CONSULTATION'" type="secondary" class="cancel-hint">
+          问诊中订单不能取消；如需终止，请联系医生结束问诊。
+        </a-typography-text>
       </template>
     </a-drawer>
 
@@ -722,6 +733,12 @@ onMounted(load)
 
 .drawer-actions {
   margin-top: 16px;
+}
+
+.cancel-hint {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
 }
 
 .slip-head {
