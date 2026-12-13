@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons-vue'
-import { message, Modal } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import { messageApi, orderApi, prescriptionApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useConversation } from '@/services/useConversation'
@@ -27,6 +27,8 @@ let queueRequest = 0
 let statusOrder = null
 const refuseReason = ref('')
 const showRefuse = ref(false)
+const showEnd = ref(false)
+const endChoice = ref('prescription')
 const now = ref(Date.now())
 const prescriptions = ref([])
 const completion = ref(null)
@@ -77,15 +79,16 @@ const canEndWithPrescription = computed(
 const canEndWithoutPrescription = computed(
   () => Boolean(completion.value) && !usablePrescription.value && !blockers.value.length,
 )
-
-function endHint(noPrescription) {
+const canEnd = computed(
+  () => canEndWithPrescription.value || canEndWithoutPrescription.value,
+)
+const endHint = computed(() => {
   if (completionError.value) return completionError.value
   if (!completion.value) return '正在核对本次问诊的处方状态'
   if (blockers.value.length) return '请先处理下方未决处方'
-  if (noPrescription && usablePrescription.value) return '本次问诊已有可用处方'
-  if (!noPrescription && !usablePrescription.value) return '需要一张未过期的待核销处方或已核销处方'
+  if (!canEnd.value) return '当前问诊没有可用的结束条件'
   return ''
-}
+})
 
 /** 待接诊 24 小时、待支付 30 分钟，都在列表上倒计时。 */
 function deadlineOf(order) {
@@ -239,20 +242,18 @@ function openPrescriptionById(id) {
   router.push({ path: '/doctor/prescriptions', query: { prescriptionId: id } })
 }
 
-/** 结束问诊不可逆：有处方 / 无处方分别确认，确认后带乐观锁 version 调用后端。 */
-function confirmEnd(noPrescription) {
-  const orderId = selected.value?.id
-  if (!orderId) return
-  Modal.confirm({
-    title: noPrescription ? '无处方结束问诊' : '有处方结束问诊',
-    content: noPrescription
-      ? '确认该患者无需开具处方，直接结束本次问诊？结束后订单不可再操作。'
-      : '确认该订单已开具处方并结束本次问诊？结束后订单不可再操作。',
-    okText: '结束问诊',
-    okType: noPrescription ? 'danger' : 'primary',
-    cancelText: '取消',
-    onOk: () => selected.value?.id === orderId && act('end', { noPrescription }),
-  })
+/** 结束问诊不可逆：在一个弹窗里选择“带处方结束”或“无需处方结束”。 */
+function openEnd() {
+  if (!canEnd.value) return
+  endChoice.value = canEndWithPrescription.value ? 'prescription' : 'none'
+  showEnd.value = true
+}
+
+async function submitEnd() {
+  const noPrescription = endChoice.value === 'none'
+  if (noPrescription ? !canEndWithoutPrescription.value : !canEndWithPrescription.value) return
+  await act('end', { noPrescription })
+  showEnd.value = false
 }
 
 watch(tab, () => {
@@ -425,25 +426,14 @@ onUnmounted(() => {
                     <template #icon><FileTextOutlined /></template>
                     {{ prescriptions.length ? '处方管理' : '开处方' }}
                   </a-button>
-                  <a-tooltip :title="endHint(false)">
+                  <a-tooltip :title="endHint">
                     <span>
                       <a-button
                         type="primary"
-                        :disabled="Boolean(busy) || !canEndWithPrescription"
-                        @click="confirmEnd(false)"
+                        :disabled="Boolean(busy) || !canEnd"
+                        @click="openEnd"
                       >
-                        有处方结束
-                      </a-button>
-                    </span>
-                  </a-tooltip>
-                  <a-tooltip :title="endHint(true)">
-                    <span>
-                      <a-button
-                        danger
-                        :disabled="Boolean(busy) || !canEndWithoutPrescription"
-                        @click="confirmEnd(true)"
-                      >
-                        无处方结束
+                        结束问诊
                       </a-button>
                     </span>
                   </a-tooltip>
@@ -630,6 +620,45 @@ onUnmounted(() => {
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 结束问诊：把“有处方结束 / 无处方结束”合并为一个临床结论选择 -->
+    <a-modal
+      v-model:open="showEnd"
+      title="结束问诊"
+      ok-text="确认结束"
+      cancel-text="取消"
+      :confirm-loading="busy === 'end'"
+      :ok-button-props="{ danger: endChoice === 'none' }"
+      @ok="submitEnd"
+    >
+      <a-alert
+        type="warning"
+        show-icon
+        message="结束问诊后会话将变为只读，且不可恢复。"
+        class="refuse-alert"
+      />
+      <a-alert
+        v-if="usablePrescription"
+        :type="usablePrescription.status === 'DISPENSED' ? 'success' : 'info'"
+        show-icon
+        :message="usablePrescription.status === 'DISPENSED' ? '本次问诊已有已核销处方' : '本次问诊已有待核销处方'"
+        class="end-option-alert"
+      />
+      <a-radio-group v-model:value="endChoice" class="end-options">
+        <a-radio value="prescription" :disabled="!canEndWithPrescription" class="end-option">
+          <span class="end-option-title">使用当前处方结束</span>
+          <span class="end-option-desc">
+            处方已通过药师审核；结束问诊后患者仍可查看电子处方。
+          </span>
+        </a-radio>
+        <a-radio value="none" :disabled="!canEndWithoutPrescription" class="end-option">
+          <span class="end-option-title">本次无需处方结束</span>
+          <span class="end-option-desc">
+            医生确认本次问诊不需要用药；已有可用处方时不能选择。
+          </span>
+        </a-radio>
+      </a-radio-group>
+    </a-modal>
   </div>
 </template>
 
@@ -757,6 +786,40 @@ onUnmounted(() => {
   flex: 1;
   height: auto;
   min-height: 0;
+}
+
+.end-option-alert {
+  margin: 10px 0;
+}
+
+.end-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.end-option {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #e8ebf3;
+  border-radius: 10px;
+}
+
+.end-option-title {
+  display: block;
+  color: #1f2d4d;
+  font-weight: 600;
+}
+
+.end-option-desc {
+  display: block;
+  margin-top: 2px;
+  color: #65728b;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .rx-strip {
