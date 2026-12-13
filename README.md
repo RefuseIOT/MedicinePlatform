@@ -4,6 +4,12 @@
 
 [需求与规则](docs/01-requirements/需求规格说明书.md) · [系统设计](docs/02-design/系统设计规格说明书.md) · [需求设计追踪](docs/02-design/需求设计追踪矩阵.md) · [API](docs/03-api/API接口规范.md) · [技术决策](docs/adr) · [部署](deploy/README.md)
 
+## [Web 四角色功能演示](docs/showcase/README.md)
+
+| 患者 · 找医生 | 医生 · 接诊 | 药师 · 审方 | 管理员 · 统计 |
+|---|---|---|---|
+| [![医生目录](docs/showcase/患者/找医生.png)](docs/showcase/README.md#患者) | [![接诊工作台](docs/showcase/医生/接诊工作台.png)](docs/showcase/README.md#医生) | [![审方队列](docs/showcase/药师/审方队列.png)](docs/showcase/README.md#药师) | [![统计与审计](docs/showcase/管理员/统计.png)](docs/showcase/README.md#管理员) |
+
 ## 快速启动
 
 本地开发使用 JDK 21、Maven 3.9.x、MySQL 8 和 npm。两个客户端共用 Node.js 时可选 22.18 及以上的 22.x，或 24.12 及以上。以下命令从仓库根目录开始。也可直接按 [Docker Compose 部署说明](deploy/README.md)启动数据库、后端和 Web。
