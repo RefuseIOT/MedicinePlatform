@@ -18,10 +18,13 @@ class "医生档案\nDoctorProfile" as DoctorProfile {
   - online : boolean
   - version : int
   + updateProfile(...)
-  + changeOnlineStatus(online, expectedVersion, now)
 }
 
 class "医生读模型\nDoctor" as Doctor {
+    - hospital : String
+    - hospitalLevel : String
+    - ratingAverage : BigDecimal
+    - ratingCount : long
   - id : Long
   - name : String
   - departmentId : Long
@@ -76,13 +79,12 @@ DrugRepository ..> Drug
 DrugSafetyPort ..> DrugSafety
 
 note right of DoctorProfile
-  当前代码支持创建时写入在线状态与档案；
-  医生自助切换在线、管理员更新档案为设计意图，
-  见 Known Gaps D-02/D-04。
+  开户时设置档案与初始在线状态。
+  目录可按医院等级、职称与在线状态筛选。
 end note
 
 note bottom of DrugSafety
-  安全参数只影响机器预审，不参与开方合法性；
+  安全参数用于剂量换算和机器预审，
   V7 只加列，DB 层没有 CHECK。
 end note
 @enduml

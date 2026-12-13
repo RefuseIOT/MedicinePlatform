@@ -62,6 +62,7 @@ AdminStatsService ..> OperationLogQueryPort
 
 note bottom of OperationLog
   operation_log 只追加；traceId 可空。
-  当前 traceId 未与审计关联，见 Known Gaps D-05。
+  响应 traceId 与操作日志未自动关联。
 end note
+AuthAppService ..> AuditPort : 登录与模拟重置
 @enduml

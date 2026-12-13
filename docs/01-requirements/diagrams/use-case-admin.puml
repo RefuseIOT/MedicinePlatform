@@ -1,4 +1,5 @@
-@startuml 管理模块用例图
+@startuml use-case-admin
+title 管理模块用例图
 left to right direction
 skinparam packageStyle rectangle
 skinparam actorStyle awesome
@@ -15,10 +16,12 @@ U <|-- PH
 
 rectangle "管理模块" {
   usecase "UC-01 注册与登录" as UC01
-  usecase "UC-02 账号与基础数据维护" as UC02
+  usecase "UC-02 账号管理" as UC02
   usecase "UC-16 查看问诊与处方状态" as UC16
   usecase "UC-17 统计与操作日志" as UC17
   usecase "UC-20 退款登记" as UC20
+  usecase "UC-22 模拟重置密码" as UC22
+  usecase "UC-21 评价可见性管理" as UC21
 }
 
 U --> UC01
@@ -26,9 +29,11 @@ A --> UC02
 A --> UC16
 A --> UC17
 A --> UC20
+P --> UC22
+A --> UC21 : 管理接口
 
 note right of UC02
-  含医生档案、科室字典、
+  开户时选择科室并创建医生档案，
   重置密码与账号启停；
   管理员不能停用自己
 end note

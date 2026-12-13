@@ -18,7 +18,7 @@ Audit -> DB : SELECT operation_log
 Svc --> Ctl : 日志分页
 Ctl --> 管理员 : 200 OK
 note over Svc
-  默认最近 30 天；分母为 0 时比率为 0；
+  默认起日为止日前 30 天，含首尾；分母为 0 时比率为 0；
   比率保留 4 位小数。
 end note
 @enduml
