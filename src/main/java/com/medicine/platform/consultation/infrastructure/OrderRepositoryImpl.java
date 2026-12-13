@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.consultation.domain.ConsultationOrder;
 import com.medicine.platform.consultation.domain.OrderRepository;
 import com.medicine.platform.consultation.domain.OrderStatus;
@@ -45,6 +46,14 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public Optional<ConsultationOrder> findByIdAndPatientIdForUpdate(Long id, Long patientId) {
         return Optional.ofNullable(consultationOrderMapper.findByIdAndPatientId(id, patientId, true));
+    }
+
+    @Override
+    public boolean hasActiveOrderForUpdate(Long patientId, Long doctorId) {
+        if (consultationOrderMapper.lockActivePatient(patientId) == null) {
+            throw BizException.accessDenied();
+        }
+        return consultationOrderMapper.hasActiveOrder(patientId, doctorId);
     }
 
     @Override

@@ -12,7 +12,13 @@ Ctl -> Svc : 查询结束条件
 Svc -> OrderRepo : 按归属查询订单
 Svc -> Lookup : 查询可用处方与全部未决处方
 Svc --> UI : 可用处方摘要与阻塞列表
+UI -> UI : 无阻塞时展示唯一结束方式与只读提示
 医生 -> UI : 确认结束问诊
+UI -> Ctl : 复查订单详情和整单处方完成情况
+Ctl --> UI : 当前订单版本、可用处方和阻塞列表
+break 订单或结束条件变化
+  UI --> 医生 : 刷新状态，要求重新确认
+end
 UI -> Ctl : POST /consultation-orders/{id}/end(noPrescription, version)
 Ctl -> Svc : 结束问诊
 Svc -> OrderRepo : 按医生归属锁定订单

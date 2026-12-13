@@ -32,6 +32,8 @@ public class ConsultationOrder {
     /** 待接诊超时时间：24 小时。 */
     public static final Duration ACCEPT_TIMEOUT = Duration.ofHours(24);
 
+    public static final int REJECT_REASON_MIN_LENGTH = 5;
+    public static final int REJECT_REASON_MAX_LENGTH = 255;
     public static final int ILLNESS_MIN_LENGTH = 10;
     public static final int ILLNESS_MAX_LENGTH = 500;
 
@@ -175,7 +177,8 @@ public class ConsultationOrder {
         assertDoctor(doctorId);
         requireStatus(OrderStatus.PENDING_ACCEPT, "拒诊");
         assertVersion(expectedVersion);
-        String normalizedReason = DomainAssert.text(reason, "拒诊理由", 2, 255);
+        String normalizedReason = DomainAssert.text(reason, "拒诊理由",
+                REJECT_REASON_MIN_LENGTH, REJECT_REASON_MAX_LENGTH);
         this.status = OrderStatus.CANCELLED;
         this.cancelReason = normalizedReason;
         this.refundStatus = paidAt == null ? RefundStatus.NONE : RefundStatus.PENDING;

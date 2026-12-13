@@ -1,52 +1,32 @@
 @startuml architecture-package
-title 系统逻辑架构包图（模块化单体 + 前后端分离）
-skinparam {
-  DefaultFontName Microsoft YaHei
-  DefaultFontSize 12
-  packageStyle rectangle
-  shadowing false
-  ArrowColor #2563EB
-  BorderColor #94A3B8
-  nodesep 30
-  ranksep 40
+title 应用结构与模块职责
+[Web] as W
+[患者小程序] as M
+package "Spring Boot" {
+ [JWT 过滤与路径授权] as G
+ [REST 控制器] as API
+ package "业务模块" {
+  [identity\n账号与认证] as I
+  [catalog\n科室、医生与药品] as C
+  [consultation\n订单与消息] as O
+  [prescription\n处方、预审与核销] as P
+  [review\n医生评价] as R
+  [admin\n统计与日志] as A
+ }
+ [common\n安全、响应、分页和审计] as Common
 }
-top to bottom direction
-
-package "表示层\nVue 3 + Ant Design Vue" as UI #EFF6FF
-package "接入层\nSpring MVC /api/v1\nSecurityConfig" as API #F8FAFC
-
-package "业务模块（模块化单体）" as MOD #F5F3FF {
-  package "identity\n账号/认证" as ID #FFFFFF
-  package "catalog\n科室/医生/药品" as CAT #FFFFFF
-  package "consultation\n订单/消息" as CON #FFFFFF
-  package "prescription\n处方/审方/预审" as PRE #FFFFFF
-  package "admin\n账号维护/统计/审计" as ADM #FFFFFF
-  package "pharmacy\n空包/设计意图" as PHA #F1F5F9
-}
-
-package "公共内核\ncommon" as CM #F8FAFC
-package "基础设施" as INF #ECFDF5
-database "MySQL 8.0" as DB
-folder "本地图片存储" as FS
-
-UI ..> API : HTTP/HTTPS
-API ..> MOD : /api/v1 路由到业务模块
-MOD --> CM
-MOD --> INF
-INF --> DB : JDBC / MyBatis
-INF --> FS : 问诊图片
-CON ..> PRE : PrescriptionLookupPort（反向端口）
-PRE --> CON
-PRE --> CAT
-CON --> CAT
-CON --> ID
-ADM --> ID
-ADM --> CAT
-ADM --> CON
-ADM --> PRE
-
-note right of MOD
-  每个业务模块内部按 interfaces → application → domain ← infrastructure 组织；
-  admin 无 domain；pharmacy 当前为空包，药师队列在 prescription.interfaces。
-end note
+W --> G
+M --> G
+G --> API
+G ..> Common
+API --> I
+API --> C
+API --> O
+API --> P
+API --> R
+API --> A
+O ..> C
+P ..> C
+R ..> O
+A ..> Common
 @enduml

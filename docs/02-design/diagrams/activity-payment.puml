@@ -1,20 +1,21 @@
 @startuml activity-payment
+title UC-06 模拟支付
 start
-:读取本人待支付订单;
-if (订单存在且未超时?) then (是)
-  :校验登录密码;
-  if (密码正确?) then (是)
-    :按 status+version 条件更新为待接诊;
-    if (更新成功?) then (是)
-      :记录支付时间;
-    else (否)
-      :返回 40902;
-    endif
+:按本人和订单编号查询;
+if (本人订单?) then (是)
+ :核对当前登录密码;
+ if (密码匹配?) then (是)
+  :检查待支付、版本和 30 分钟时限;
+  if (符合条件且条件更新成功?) then (是)
+   :记录支付时间，进入待接诊，写审计;
   else (否)
-    :返回 40003，保持待支付;
+   :返回 409 并刷新;
   endif
+ else (否)
+  :密码错误 40003;
+ endif
 else (否)
-  :返回 403/409;
+ :拒绝访问 403;
 endif
 stop
 @enduml

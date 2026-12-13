@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.medicine.platform.common.exception.BizException;
 
@@ -138,6 +140,27 @@ class ConsultationOrderTest {
         BizException exception = catchThrowableOfType(
                 () -> order.reject(2L, "不", 1, NOW.plusHours(1)), BizException.class);
         assertCode(exception, 40002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 4, 256})
+    void rejectRejectsOutOfRangeAfterTrimming(int length) {
+        ConsultationOrder order = paid();
+        BizException ex = catchThrowableOfType(
+                () -> order.reject(2L, "  " + "字".repeat(length) + "  ", 1, NOW.plusHours(1)), BizException.class);
+        assertCode(ex, 40002);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_ACCEPT);
+        assertThat(order.getVersion()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {5, 255})
+    void rejectAcceptsTrimmedBoundaryLengths(int length) {
+        ConsultationOrder order = paid();
+        String reason = "字".repeat(length);
+        order.reject(2L, "  " + reason + "  ", 1, NOW.plusHours(1));
+        assertThat(order.getCancelReason()).isEqualTo(reason);
+        assertThat(order.getRefundStatus()).isEqualTo(RefundStatus.PENDING);
     }
 
     @Test

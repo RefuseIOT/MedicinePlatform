@@ -75,9 +75,20 @@ public interface ConsultationOrderMapper {
     ConsultationOrder findByIdAndDoctorId(@Param("id") Long id, @Param("doctorId") Long doctorId,
                                               @Param("forUpdate") boolean forUpdate);
 
-    /**
-     * 插入订单并回填自增主键。
-     */
+    // 即使尚无订单也能锁定同一行。锁一直持有到下单事务提交。
+    @Select("SELECT id FROM sys_user WHERE id = #{patientId} AND role = 'PATIENT' AND status = 'ACTIVE' FOR UPDATE")
+    Long lockActivePatient(@Param("patientId") Long patientId);
+
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM consultation_order
+                WHERE patient_id = #{patientId} AND doctor_id = #{doctorId}
+                  AND status IN ('PENDING_PAYMENT', 'PENDING_ACCEPT', 'IN_CONSULTATION')
+            )
+            """)
+    boolean hasActiveOrder(@Param("patientId") Long patientId, @Param("doctorId") Long doctorId);
+
+    /** 插入订单并回填自增主键。 */
     @Insert("""
             INSERT INTO consultation_order
                 (order_no, patient_id, doctor_id, illness_description, consultation_fee,

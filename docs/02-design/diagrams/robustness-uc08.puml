@@ -15,6 +15,8 @@ B2 --> C
 C --> E1
 C --> E2
 C --> E3
-C --> E4
+B2 --> E4 : 鉴权后存取
+entity "MessageQueryPort" as E5
+C --> E5 : 分页或游标
 C --> B2 : 返回结果
 @enduml
