@@ -1,0 +1,29 @@
+@startuml sequence-uc21
+title UC-21 评价与可见性
+actor 患者
+actor 管理员
+boundary ReviewController as C
+control ReviewAppService as S
+database MySQL as DB
+患者 -> C : POST /consultation-orders/{orderId}/review
+C -> S : 评分、维度、标签、评语、匿名
+S -> DB : 查本人订单和已有评价
+alt 订单未完成或重复
+ S --> C : 40901 或 40903
+else 可评价
+ S -> DB : 使用订单医患 ID 插入可见评价
+ note right of DB : order_id 唯一键处理并发重复
+ S -> AuditPort : REVIEW_CREATE
+ C --> 患者 : 201 DoctorReviewVO
+end
+opt 调整可见性
+ 管理员 -> C : PATCH /admin/reviews/{id}/status
+ C -> S : VISIBLE 或 HIDDEN
+ S -> DB : 更新状态
+ S -> AuditPort : REVIEW_MODERATE
+end
+患者 -> C : 查询医生评价和汇总
+C -> S : 读取可见评价
+S -> DB : 仅取 VISIBLE
+C --> 患者 : 列表、平均分及数量
+@enduml

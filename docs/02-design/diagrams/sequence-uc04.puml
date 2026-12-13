@@ -20,7 +20,7 @@ Repo -> DB : SELECT doctor_profile JOIN sys_user
 Svc --> DocCtl : 医生列表(含在线状态)
 DocCtl --> Page : 200 OK
 患者 -> Page : 查看医生详情
-Page -> DocCtl : GET /doctors/{id}
+Page -> DocCtl : GET /doctors/{doctorId}
 DocCtl -> Svc : 查询启用医生详情
 Svc -> Repo : 查询档案与账号状态
 Svc -> Svc : 通过 DoctorRatingPort 获取可见评价汇总

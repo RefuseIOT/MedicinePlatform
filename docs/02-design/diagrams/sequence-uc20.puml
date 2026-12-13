@@ -21,7 +21,7 @@ else 可登记
   Ctl --> 管理员 : 200 OK
 end
 note over Svc
-  本期退款为全额、线下完成；
+  退款为全额、线下完成；
   系统只做状态登记，不发起真实转账。
 end note
 @enduml

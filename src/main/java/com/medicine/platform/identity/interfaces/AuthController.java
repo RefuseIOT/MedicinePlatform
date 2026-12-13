@@ -69,12 +69,12 @@ public class AuthController {
     }
 
     /**
-     * 注销：JWT 无状态，token 由客户端丢弃，服务端仅返回 204。
-     * TODO(S4): 记录注销审计（取 currentUser.userId()），并引入 tokenVersion 实现即时失效。
+     * 仅撤销本次请求携带的会话，其他设备仍可使用。
      * 见《API 接口规范》§4.4。
      */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal CurrentUser currentUser) {
+        authAppService.logout(currentUser);
         return ResponseEntity.noContent().build();
     }
 }

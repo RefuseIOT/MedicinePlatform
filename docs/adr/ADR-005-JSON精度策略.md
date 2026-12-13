@@ -1,7 +1,7 @@
-# ADR-005：Long 与 BigDecimal 以字符串传输
+# ADR-005 JSON精度策略
 
-- 状态：已接受
-- 备选：JSON 数字直出。
-- 决策：Long、BigDecimal 输出为字符串；时间使用 ISO 8601；枚举使用稳定英文编码。
-- 理由：避免 JavaScript 整数精度和金额浮点误差。
-- 后果：前端不得对 ID 使用 `Number()`，金额展示使用十进制定点处理。
+**背景**　JavaScript 数字无法精确表示全部 BIGINT，金额还涉及十进制精度。
+
+**决策**　JacksonConfig 将 Long、long 和 BigDecimal 输出为字符串。分页 total 使用 int，枚举使用英文名称。
+
+**影响**　客户端保留 ID 字符串，比较消息游标时避免将长 ID 转成浮点数。金额展示与数值运算分开。

@@ -102,7 +102,7 @@ end note
 
 note bottom of PrescriptionRiskChecker
   RED：日剂量超限、特殊使用级抗菌药；
-  AMBER：疗程超限、重复用药、限制级抗菌药、品种数达上限。
+  AMBER：疗程超限、重复用药、限制级抗菌药、品种数达上限、数量或频次异常。
   规则只提示/阻断，不自动通过。
 end note
 @enduml

@@ -23,7 +23,6 @@ package "identity 账号上下文" as identity {
     - name : String
     - role : Role
     - status : UserStatus
-    - lastLoginAt : LocalDateTime
     - version : int
   }
 
@@ -57,6 +56,10 @@ package "catalog 基础数据上下文" as catalog {
   }
 
   class "医生读模型\nDoctor" as Doctor {
+    - hospital : String
+    - hospitalLevel : String
+    - ratingAverage : BigDecimal
+    - ratingCount : long
     - id : Long
     - name : String
     - departmentId : Long
@@ -76,7 +79,6 @@ package "catalog 基础数据上下文" as catalog {
     - version : int
     + create(...)$
     + updateProfile(...)
-    + changeOnlineStatus(online, expectedVersion, now)
   }
 
   class "药品\nDrug" as Drug {
@@ -367,7 +369,7 @@ Prescription "1" *-- "0..5" PrescriptionItem : 草稿可空，提交 1..5
 Drug "1" -- "0..*" PrescriptionItem : 被引用
 Drug "1" -- "0..1" DrugSafety : 安全参数读模型
 Prescription "1" o-- "0..*" PrescriptionFlowRecord : 时间线
-User "1" -- "0..*" PrescriptionFlowRecord : 操作（系统可空）
+User "0..1" -- "0..*" PrescriptionFlowRecord : 操作（系统可空）
 Prescription ..> PrescriptionStateMachine : 迁移白名单
 PrescriptionStateMachine ..> PrescriptionStatus
 PrescriptionStateMachine ..> PrescriptionAction
@@ -396,7 +398,8 @@ end note
 note bottom of PrescriptionRiskChecker
   规则码：DOSE_DAILY_EXCEEDED / DAYS_EXCEEDED /
   DUPLICATE_COMPONENT / ANTIBIOTIC_LEVEL /
-  ONLINE_FORBIDDEN / VARIETY_LIMIT。
+  ONLINE_FORBIDDEN / VARIETY_LIMIT /
+  ABNORMAL_QUANTITY / ABNORMAL_FREQUENCY。
   RED 必须由药师填写放行依据后才能通过。
 end note
 
@@ -404,4 +407,24 @@ note bottom of PrescriptionFlowRecord
   审方记录是“动作=通过/驳回”的流转记录子集；
   系统动作（过期作废）的 operatorId 为空。
 end note
+package "review 医生评价" {
+ class DoctorReview {
+  - orderId : Long
+  - doctorId : Long
+  - patientId : Long
+  - rating : int
+  - dimensions : Map
+  - tags : List
+  - comment : String
+  - anonymous : boolean
+  - status : ReviewStatus
+ }
+ interface DoctorReviewRepository
+ class ReviewAppService
+ ReviewAppService ..> DoctorReviewRepository
+ DoctorReviewRepository ..> DoctorReview
+ ReviewAppService ..> OrderRepository
+}
+ConsultationOrder "1" -- "0..1" DoctorReview
+DoctorProfile "1" -- "0..*" DoctorReview
 @enduml

@@ -1,4 +1,5 @@
-@startuml 问诊模块用例图
+@startuml use-case-consultation
+title 问诊模块用例图
 left to right direction
 skinparam packageStyle rectangle
 skinparam actorStyle awesome
@@ -17,7 +18,7 @@ rectangle "问诊模块" {
   usecase "UC-07 接诊与拒诊" as UC07
   usecase "UC-08 图文问诊" as UC08
   usecase "UC-15 结束问诊" as UC15
-  usecase "UC-18 设置接诊状态" as UC18
+  usecase "UC-21 评价医生" as UC21
   usecase "UC-19 取消问诊订单" as UC19
 }
 
@@ -30,12 +31,11 @@ P --> UC19
 D --> UC07
 D --> UC08
 D --> UC15
-D --> UC18
+P --> UC21
 
 note right of UC05
-  前置：医生在线；
-  同一患者对同一医生
-  同一时间只能有一个未完成订单
+  医生账号启用且档案在线
+  下单时记录问诊费快照
 end note
 
 note right of UC06

@@ -1,4 +1,5 @@
-@startuml 处方模块用例图
+@startuml use-case-prescription
+title 处方模块用例图
 left to right direction
 skinparam packageStyle rectangle
 skinparam actorStyle awesome
@@ -29,6 +30,7 @@ D --> UC10
 D --> UC13
 D --> UC16
 PH --> UC03
+A --> UC03
 PH --> UC11
 PH --> UC12
 PH --> UC14

@@ -1,4 +1,5 @@
-@startuml 处方流转
+@startuml activity-prescription
+title 处方流转
 start
 :医生创建处方草稿;
 :状态：待提交;
@@ -23,7 +24,7 @@ while (审核驳回?) is (是)
 endwhile
 :状态：待核销;
 :设置有效期 3 天;
-:患者到药房取药;
+:药师人工核对后勾选并二次确认，凭证号选填;
 if (有效期内核销?) then (是)
   :状态：已核销;
 else (否)

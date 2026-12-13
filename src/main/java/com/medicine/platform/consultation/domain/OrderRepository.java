@@ -12,6 +12,9 @@ import java.util.Optional;
  */
 public interface OrderRepository {
 
+    /** 在下单事务中串行化同一患者的请求，再检查该医患组合是否有未结束订单。 */
+    boolean hasActiveOrderForUpdate(Long patientId, Long doctorId);
+
     Optional<ConsultationOrder> findById(Long id);
 
     Optional<ConsultationOrder> findByIdAndPatientId(Long id, Long patientId);

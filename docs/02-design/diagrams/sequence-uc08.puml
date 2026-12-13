@@ -1,27 +1,38 @@
 @startuml sequence-uc08
-title UC-08 图文问诊 序列图
-actor 患者
-participant "消息接口\nMessageController" as Ctl <<boundary>>
-participant "消息应用服务\nMessageAppService" as Svc <<control>>
-participant "订单仓储\nOrderRepository" as OrderRepo <<entity>>
-participant "消息仓储\nMessageRepository" as MsgRepo <<entity>>
-participant "图片存储\nMessageImageStorage" as Img <<entity>>
-database "MySQL" as DB
-患者 -> Ctl : 发送文字/上传图片
-Ctl -> Svc : 校验参与者与订单状态
-Svc -> OrderRepo : 按归属查询订单
-alt 非参与者或订单已结束
-  Svc --> Ctl : 403/409
-else 问诊中
-  Svc -> Svc : 校验长度/敏感联系方式/图片类型与大小
-  Svc -> Img : 图片落盘(UUID, 魔数校验)
-  Svc -> MsgRepo : 追加消息
-  MsgRepo -> DB : INSERT consultation_message
-  Svc --> Ctl : 消息结果
-  Ctl --> 患者 : 200 OK
+title UC-08 会话窗口与图片
+actor "问诊双方" as U
+boundary MessageController as C
+control MessageAppService as S
+entity MessageImageStorage as F
+database MySQL as DB
+U -> C : GET messages/window
+C -> S : cursor、forward、size
+S -> DB : 按参与者和订单定位，按时间和 ID 查询
+S --> U : 消息按时间正序返回
+opt 发送图片
+ U -> C : POST messages/images，file
+ C -> S : 验证参与者和问诊中状态
+ C -> F : 校验大小、类型和文件头，按订单存储
+ F --> C : imagePath
+ C --> U : 上传路径
 end
-note over Svc
-  文字 1–1000 字；图片 jpg/png/webp、≤5MB；
-  拦截手机号/微信/QQ/外链；药师/管理员不可读会话。
-end note
+U -> C : POST messages，TEXT 或 IMAGE
+C -> S : content 或 imagePath
+S -> DB : 锁定本人参与的订单
+alt 非参与者、非问诊中或消息不合法
+ S --> C : 拒绝发送
+else 允许
+ S -> DB : 追加 consultation_message
+ C --> U : MessageVO
+end
+loop 会话可见时轮询
+ U -> C : GET messages/window，forward=true
+ C --> U : 返回新消息
+end
+opt 浏览图片
+ U -> C : GET messages/images/{fileName}
+ C -> S : 验证参与者
+ C -> F : 读取对应订单文件
+ C --> U : 图片
+end
 @enduml

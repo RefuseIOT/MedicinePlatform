@@ -17,6 +17,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -114,6 +116,34 @@ class PrescriptionQueryServiceTest {
 
         assertThat(exception.getCode()).isEqualTo(40301);
         verify(flowRecordRepository, never()).listByPrescriptionId(anyLong());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "DRAFT,,false", "PENDING_REVIEW,,false", "REJECTED,,false",
+            "CANCELLED,DRAFT_DISCARD,false", "CANCELLED,REJECTED_ABANDON,false",
+            "PENDING_DISPENSING,,true", "DISPENSED,,true", "CANCELLED,EXPIRED,true"
+    })
+    void patientVisibilityIsConsistentAcrossLookups(PrescriptionStatus status, String reason, boolean visible) {
+        Prescription rx = Prescription.reconstitute(1L, "RX001", 10L, 2L, 3L, "诊断", status,
+                null, reason, NOW, null, null, 1, NOW, NOW, List.of(item()));
+        when(prescriptionRepository.findAggregateByIdAndPatientId(1L, 3L)).thenReturn(Optional.of(rx));
+        when(prescriptionRepository.findAggregateByOrderIdAndPatientId(10L, 3L)).thenReturn(Optional.of(rx));
+
+        if (visible) {
+            assertThat(queryService.getByOrderId(patient(), 10L)).isSameAs(rx);
+            assertThat(queryService.getPrescription(patient(), 1L)).isSameAs(rx);
+            queryService.getTimeline(patient(), 1L);
+            verify(flowRecordRepository).listByPrescriptionId(1L);
+        } else {
+            assertThat(catchThrowableOfType(() -> queryService.getByOrderId(patient(), 10L),
+                    BizException.class).getCode()).isEqualTo(40301);
+            assertThat(catchThrowableOfType(() -> queryService.getPrescription(patient(), 1L),
+                    BizException.class).getCode()).isEqualTo(40301);
+            assertThat(catchThrowableOfType(() -> queryService.getTimeline(patient(), 1L),
+                    BizException.class).getCode()).isEqualTo(40301);
+            verify(flowRecordRepository, never()).listByPrescriptionId(anyLong());
+        }
     }
 
     @Test
