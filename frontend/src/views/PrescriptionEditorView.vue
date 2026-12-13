@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDownOutlined,
@@ -10,6 +10,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons-vue'
+import { prescriptionForOrder, snapshotItem } from '@/services/prescriptionDetail.js'
 import { message } from 'ant-design-vue'
 import { drugApi, orderApi, prescriptionApi } from '@/services/api'
 
@@ -17,9 +18,9 @@ const route = useRoute()
 const router = useRouter()
 const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false), pending = ref('')
 const error = ref('')
-const editorRef = ref(null)
-/** 列表和详情分开显示：从工作台直达时只展示这张处方，不再先滚过处方列表。 */
-const detailMode = ref(false)
+const detailMode = computed(() => Boolean(route.query.prescriptionId || route.query.orderId || route.query.draft))
+const detailReady = ref(false)
+let requestId = 0
 
 const form = reactive({
   id: '',
@@ -37,7 +38,7 @@ const form = reactive({
 
 const statusLabel = {
   DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回',
-  PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废',
+  PENDING_DISPENSING: '待核销', DISPENSED: '已核销', CANCELLED: '已作废',
 }
 const statusColor = {
   DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error',
@@ -61,10 +62,11 @@ const editable = computed(() => !form.id || canEdit(form.status))
 const list = ref([])
 const listLoading = ref(false)
 const listTotal = ref(0)
-const listPage = ref(1)
+const savedList = window.history.state?.prescriptionList
+const listPage = ref(savedList?.page || 1)
 const listSize = 8
-const listKeyword = ref('')
-const listStatus = ref('')
+const listKeyword = ref(savedList?.keyword || '')
+const listStatus = ref(savedList?.status || '')
 const listTotalPages = computed(() => Math.max(1, Math.ceil(listTotal.value / listSize)))
 
 const listColumns = [
@@ -78,6 +80,7 @@ const listColumns = [
 ]
 
 async function loadList(page = listPage.value) {
+  error.value = ''
   listLoading.value = true
   try {
     const data = await prescriptionApi.listMine({
@@ -116,34 +119,20 @@ function goPage(delta) {
   loadList(next)
 }
 
-/** 从列表打开处方：直接进入详情，不再让医生先看列表再往下滚。 */
-async function openPrescription(id) {
-  detailMode.value = true
-  await router.replace({ path: route.path, query: { prescriptionId: String(id) } })
-  busy.value = true
-  error.value = ''
-  try {
-    await hydrate(await prescriptionApi.detail(id))
-    await nextTick()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  } catch (e) {
-    error.value = e.status === 403 ? '该处方不属于当前医生' : e.message
-  } finally {
-    busy.value = false
-  }
+function listState() {
+  return { prescriptionList: { keyword: listKeyword.value, status: listStatus.value, page: listPage.value } }
+}
+
+function openPrescription(id) {
+  router.push({ path: route.path, state: listState(), query: { prescriptionId: String(id) } })
 }
 
 function openNewDraft() {
-  detailMode.value = true
-  newDraft()
-  router.replace({ path: route.path })
+  router.push({ path: route.path, state: listState(), query: { draft: '1' } })
 }
 
 function backToList() {
-  detailMode.value = false
-  error.value = ''
-  router.replace({ path: route.path })
-  loadList(1)
+  router.replace({ path: route.path, state: listState() })
 }
 
 /* ----------------------------- 结构化剂量与单位联动 ----------------------------- */
@@ -331,7 +320,7 @@ function drugOptions(record) {
 const doseWarnings = computed(() => {
   const warnings = []
   form.items.forEach((item, index) => {
-    const name = drugById(item.drugId)?.name || `第 ${index + 1} 行`
+    const name = (editable.value ? drugById(item.drugId)?.name : item.drugName) || `第 ${index + 1} 行`
     const quantity = Number(item.quantity)
     const frequency = item.frequencyPerDay === null || item.frequencyPerDay === ''
       ? null : Number(item.frequencyPerDay)
@@ -366,17 +355,15 @@ const columns = [
 /** 只读详情用普通表格展示，不用置灰输入框，避免“看不清”。 */
 const readonlyColumns = [
   { title: '#', key: 'index', width: 52, align: 'center' },
-  { title: '药品', key: 'drug', width: 260 },
+  { title: '药品', key: 'drug', width: 210 },
+  { title: '单价', key: 'price', width: 90 },
+  { title: '小计', key: 'subtotal', width: 90 },
   { title: '数量', key: 'quantity', width: 100 },
   { title: '单次剂量', key: 'dose', width: 140 },
   { title: '每日次数', key: 'frequency', width: 110 },
   { title: '天数', key: 'days', width: 90 },
   { title: '用法用量', key: 'dosage' },
 ]
-
-function readDrugName(item) {
-  return item.drugName || drugById(item.drugId)?.name || `药品 ${item.drugId}`
-}
 
 function readDose(item) {
   if (item.singleDose === null || item.singleDose === undefined || item.singleDose === '') return '—'
@@ -441,14 +428,16 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 
-async function hydrate(data) {
+async function hydrate(data, request = requestId) {
   const missing = new Set((data.items || []).map(item => String(item.drugId)).filter(id => !drugById(id)))
   // A saved prescription can reference a drug outside the currently visible search results.
-  for (let page = 1; missing.size; page++) {
+  for (let page = 1; canEdit(data.status) && missing.size; page++) {
     const result = await drugApi.list({ page, size: 100 })
+    if (request !== requestId) return
     cacheDrugs(result.items.filter(row => missing.delete(String(row.id))))
     if (!result.items.length || page * result.size >= Number(result.total)) break
   }
+  if (request !== requestId) return
   Object.assign(form, {
     id: String(data.id),
     prescriptionNo: data.prescriptionNo,
@@ -463,7 +452,7 @@ async function hydrate(data) {
     items: (data.items || []).map((item) => ({
       key: nextKey(),
       drugId: String(item.drugId),
-      drugName: item.drugNameSnapshot,
+      ...snapshotItem(item),
       quantity: item.quantity,
       dosage: item.dosage ?? '',
       days: item.days,
@@ -483,19 +472,10 @@ function newDraft(orderId = '') {
   error.value = ''
 }
 
-/** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
-async function openFromWorkbench(orderId) {
-  try {
-    await hydrate(await prescriptionApi.byOrder(orderId))
-  } catch (e) {
-    if (e.status === 403 || e.status === 404) newDraft(orderId)
-    else error.value = e.message
-  }
-}
-
 async function saveDraft() {
   error.value = validate()
   if (error.value) return
+  const request = requestId
   busy.value = true
   pending.value = 'save'
   try {
@@ -503,10 +483,12 @@ async function saveDraft() {
     const data = isUpdate
       ? await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
       : await prescriptionApi.createDraft(form.orderId, payload())
-    await hydrate(data)
+    await hydrate(data, request)
+    if (request !== requestId) return
     message.success(isUpdate ? '处方草稿已保存，可继续编辑' : '处方草稿已创建，可继续编辑')
-    await loadList(isUpdate ? listPage.value : 1)
+    if (!isUpdate) await router.replace({ path: route.path, state: listState(), query: { prescriptionId: form.id } })
   } catch (e) {
+    if (request !== requestId) return
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
   } finally {
     busy.value = false
@@ -521,15 +503,18 @@ async function submit() {
     error.value = '请先保存草稿，再提交审核'
     return
   }
+  const request = requestId
   busy.value = true
   pending.value = 'submit'
   try {
     const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
-    await hydrate(saved)
-    await hydrate(await prescriptionApi.submit(form.id, form.version))
+    await hydrate(saved, request)
+    if (request !== requestId) return
+    await hydrate(await prescriptionApi.submit(form.id, form.version), request)
+    if (request !== requestId) return
     message.success('处方已提交药师审核')
-    await loadList()
   } catch (e) {
+    if (request !== requestId) return
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
   } finally {
     busy.value = false
@@ -542,6 +527,7 @@ async function resolvePrescription(action) {
   if (action === 'cancel' && reason.length < 2) {
     return
   }
+  const request = requestId
   busy.value = true
   pending.value = action
   error.value = ''
@@ -549,11 +535,12 @@ async function resolvePrescription(action) {
     const result = action === 'withdraw'
       ? await prescriptionApi.withdraw(form.id, form.version)
       : await prescriptionApi.cancel(form.id, form.version, reason)
-    await hydrate(result)
+    await hydrate(result, request)
+    if (request !== requestId) return
     showCancel.value = false
     message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
-    await loadList()
   } catch (e) {
+    if (request !== requestId) return
     showCancel.value = false
     error.value = e.message
   } finally {
@@ -573,38 +560,45 @@ async function loadOptions(fetchPage, filters) {
   }
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    orders.value = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
-  } catch (e) {
-    error.value = `订单加载失败：${e.message}`
-  }
-  try {
-    await searchDrugs()
-  } catch (e) {
-    error.value = `药品加载失败：${e.message}`
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(async () => {
-  await load()
-  const prescriptionId = route.query.prescriptionId
-  const orderId = route.query.orderId
-  if (prescriptionId || orderId) {
-    detailMode.value = true
-    if (prescriptionId) await openPrescription(String(prescriptionId))
-    else await openFromWorkbench(String(orderId))
-    // 列表在后台加载，返回列表时无需再等一次网络请求。
-    loadList(1)
+// 详情由路由驱动。只在编辑时加载目录，历史处方不依赖当前药品是否仍在售。
+watch(() => route.query, async ({ prescriptionId, orderId, draft }) => {
+  if (route.name !== 'doctor-prescriptions') return
+  const request = ++requestId
+  detailReady.value = false
+  showCancel.value = false
+  cancelReason.value = ''
+  newDraft()
+  loading.value = detailMode.value
+  if (!detailMode.value) {
+    await loadList()
     return
   }
-  await loadList(1)
-  newDraft()
-})
+  window.scrollTo(0, 0)
+  try {
+    let data
+    if (prescriptionId) data = await prescriptionApi.detail(prescriptionId)
+    else if (orderId) data = await prescriptionForOrder(orderId, orderApi, prescriptionApi)
+    else if (draft !== '1') throw new Error('无效的处方入口')
+    if (request !== requestId) return
+    if (!data || canEdit(data.status)) {
+      await searchDrugs()
+      if (!data) {
+        const rows = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
+        if (request !== requestId) return
+        orders.value = rows
+        if (orderId && !rows.some(row => String(row.id) === orderId)) throw new Error('该订单已不在问诊中')
+      }
+    }
+    if (request !== requestId) return
+    if (data) await hydrate(data, request)
+    else newDraft(orderId)
+    if (request === requestId) detailReady.value = true
+  } catch (e) {
+    if (request === requestId) error.value = e.status === 403 ? '无权访问该订单或处方' : e.message
+  } finally {
+    if (request === requestId) loading.value = false
+  }
+}, { immediate: true })
 </script>
 
 <template>
@@ -612,7 +606,7 @@ onMounted(async () => {
     <div class="page-head">
       <div>
         <h1 class="page-title">
-          {{ detailMode ? (form.id ? '处方详情' : '新建处方') : '处方管理' }}
+          {{ detailMode ? (!detailReady || form.id ? '处方详情' : '新建处方') : '处方管理' }}
         </h1>
       </div>
       <div class="page-actions">
@@ -620,7 +614,7 @@ onMounted(async () => {
           <a-button :disabled="busy" @click="backToList">返回处方列表</a-button>
         </template>
         <template v-else>
-          <a-button :loading="loading" :disabled="loading || busy" @click="load">
+          <a-button :loading="listLoading" :disabled="listLoading || busy" @click="loadList()">
             <template #icon><ReloadOutlined /></template>
             刷新数据
           </a-button>
@@ -728,12 +722,11 @@ onMounted(async () => {
     </a-card>
 
     <div v-if="loading" class="loading-block">
-      <a-typography-text type="secondary">正在加载订单和药品…</a-typography-text>
+      <a-typography-text type="secondary">正在加载处方…</a-typography-text>
       <a-skeleton active :paragraph="{ rows: 8 }" />
     </div>
 
-    <template v-else-if="detailMode">
-      <div ref="editorRef" class="editor-anchor" />
+    <template v-else-if="detailMode && detailReady">
 
       <a-alert
         v-if="form.status === 'REJECTED'"
@@ -992,16 +985,18 @@ onMounted(async () => {
           :data-source="form.items"
           row-key="key"
           :pagination="false"
-          :scroll="{ x: 800 }"
+          :scroll="{ x: 1060 }"
           size="middle"
           bordered
         >
           <template #bodyCell="{ column, record, index }">
             <template v-if="column.key === 'index'">{{ index + 1 }}</template>
             <template v-else-if="column.key === 'drug'">
-              <strong>{{ readDrugName(record) }}</strong>
-              <div class="read-spec">{{ drugById(record.drugId)?.specification || record.specification || '' }}</div>
+              <strong>{{ record.drugName }}</strong>
+              <div class="read-spec">{{ record.specification }}</div>
             </template>
+            <template v-else-if="column.key === 'price'">¥{{ record.unitPrice }}</template>
+            <template v-else-if="column.key === 'subtotal'">¥{{ record.subtotal }}</template>
             <template v-else-if="column.key === 'quantity'">{{ record.quantity }} 最小单位</template>
             <template v-else-if="column.key === 'dose'">{{ readDose(record) }}</template>
             <template v-else-if="column.key === 'frequency'">
@@ -1108,9 +1103,6 @@ onMounted(async () => {
   margin-top: 12px;
 }
 
-.editor-anchor {
-  scroll-margin-top: 80px;
-}
 
 .page-alert {
   margin-bottom: 0;

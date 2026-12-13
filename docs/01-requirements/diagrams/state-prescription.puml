@@ -1,4 +1,5 @@
-@startuml 处方状态图
+@startuml state-prescription
+title 处方状态图
 hide empty description
 skinparam state {
   BackgroundColor #F8F9FA

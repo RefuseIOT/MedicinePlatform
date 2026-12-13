@@ -11,13 +11,16 @@ autonumber
 actor "患者 A" as PA
 participant "JwtAuthenticationFilter" as F
 participant "ConsultationOrderController" as C
-participant "ConsultationOrderAppService" as S
-participant "OrderRepository" as R
+participant "ConsultationOrderQueryService" as S
+participant "OrderQueryPort" as R
 database "MySQL" as DB
 participant "GlobalExceptionHandler" as H
 PA -> F : GET /api/v1/consultation-orders/1002\nAuthorization: Bearer <token>
-F -> F : 解析 JWT，写入 SecurityContext\nCurrentUser(A, PATIENT)
-alt token 缺失 / 过期 / 非法
+F -> F : 校验签名、到期时间及会话字段
+opt 令牌格式及签名有效
+  F -> SessionRegistry : 核对账号、版本与撤销表
+end
+alt token 缺失 / 过期 / 非法 / 已失效
   F --> PA : 401 UNAUTHORIZED
 else token 有效
   F -> C : 继续过滤链
@@ -25,8 +28,8 @@ else token 有效
   alt 权限点不符（如药师访问患者订单）
     C --> PA : 403 FORBIDDEN
   else 权限通过
-    C -> S : getOrder(orderId=1002, currentUser=A)
-    S -> R : findByIdAndPatientId(1002, A.userId)
+    C -> S : getOrder(A, 1002)
+    S -> R : findOrder(1002, A.userId, null)
     R -> DB : SELECT ... WHERE id = ? AND patient_id = ?
     DB --> R : 0 行（订单属于 B，或根本不存在）
     R --> S : Optional.empty()

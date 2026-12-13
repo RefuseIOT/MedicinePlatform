@@ -11,8 +11,9 @@ Ctl -> Svc : 创建/更新草稿(医生, 订单, 明细)
 Svc -> Svc : 校验订单属于本人且问诊中
 Svc -> DrugRepo : 查询药品
 alt 药品停用/重复/超过 5 条
-  Svc --> Ctl : 40001 具体原因
+  Svc --> Ctl : 400 参数或业务校验失败
 else 可保存
+  Svc -> Svc : 按剂量折算数量，不能换算时保留输入数量
   Svc -> Svc : 保存名称/规格/单价快照与结构化剂量
   Svc -> PreRepo : 保存草稿
   PreRepo -> DB : INSERT/UPDATE prescription, prescription_item

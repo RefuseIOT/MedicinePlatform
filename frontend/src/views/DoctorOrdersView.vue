@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { messageApi, orderApi, prescriptionApi } from '@/services/api'
+import { endDecision, sameDecision } from '@/services/endDecision.js'
 import { useAuthStore } from '@/stores/auth'
 import { useConversation } from '@/services/useConversation'
 import ChatImage from '@/components/ChatImage.vue'
@@ -27,8 +28,8 @@ let queueRequest = 0
 let statusOrder = null
 const refuseReason = ref('')
 const showRefuse = ref(false)
-const showEnd = ref(false)
-const endChoice = ref('prescription')
+const endTarget = ref(null)
+const endError = ref('')
 const now = ref(Date.now())
 const prescriptions = ref([])
 const completion = ref(null)
@@ -73,15 +74,9 @@ const emptyText = computed(() => `没有处于「${tabLabel.value}」的订单`)
 
 const usablePrescription = computed(() => completion.value?.usablePrescription ?? null)
 const blockers = computed(() => completion.value?.blockingPrescriptions ?? [])
-const canEndWithPrescription = computed(
-  () => Boolean(usablePrescription.value) && !blockers.value.length,
-)
-const canEndWithoutPrescription = computed(
-  () => Boolean(completion.value) && !usablePrescription.value && !blockers.value.length,
-)
-const canEnd = computed(
-  () => canEndWithPrescription.value || canEndWithoutPrescription.value,
-)
+const decision = computed(() => endDecision(selected.value, completion.value))
+const canEnd = computed(() => Boolean(decision.value))
+const endChanged = computed(() => !sameDecision(endTarget.value, decision.value))
 const endHint = computed(() => {
   if (completionError.value) return completionError.value
   if (!completion.value) return '正在核对本次问诊的处方状态'
@@ -181,6 +176,7 @@ async function loadPrescriptions() {
 }
 
 async function pollPrescriptions() {
+  if (busy.value === 'end') return
   if (document.visibilityState === 'hidden') return
   if (!selected.value || selected.value.status !== 'IN_CONSULTATION') return
   await loadPrescriptions()
@@ -203,7 +199,7 @@ async function pollChat() {
   }
 }
 
-async function act(action, payload = {}) {
+async function act(action) {
   if (!selected.value || busy.value) return
   if (action === 'refuse' && refuseReason.value.trim().length < 5) {
     actionError.value = '拒诊理由至少 5 个字'
@@ -213,17 +209,15 @@ async function act(action, payload = {}) {
   try {
     if (action === 'accept') await orderApi.accept(selected.value.id, { version: selected.value.version })
     if (action === 'refuse') await orderApi.refuse(selected.value.id, { version: selected.value.version, reason: refuseReason.value.trim() })
-    if (action === 'end') await orderApi.end(selected.value.id, { version: selected.value.version, noPrescription: payload.noPrescription })
-    message.success(action === 'accept' ? '已接诊，请及时与患者沟通' : action === 'refuse' ? '已拒诊，订单已关闭' : '本次问诊已结束')
+    message.success(action === 'accept' ? '已接诊，请及时与患者沟通' : '已拒诊，订单已关闭')
     showRefuse.value = false
     refuseReason.value = ''
-    const destination = action === 'accept' ? 'IN_CONSULTATION' : action === 'end' ? 'COMPLETED' : tab.value
+    const destination = action === 'accept' ? 'IN_CONSULTATION' : tab.value
     if (destination !== tab.value) tab.value = destination
     else await load()
   } catch (e) {
     actionError.value = e.message
     message.error(e.message)
-    if (action === 'end') await loadPrescriptions()
   } finally { busy.value = '' }
 }
 
@@ -242,18 +236,43 @@ function openPrescriptionById(id) {
   router.push({ path: '/doctor/prescriptions', query: { prescriptionId: id } })
 }
 
-/** 结束问诊不可逆：在一个弹窗里选择“带处方结束”或“无需处方结束”。 */
 function openEnd() {
-  if (!canEnd.value) return
-  endChoice.value = canEndWithPrescription.value ? 'prescription' : 'none'
-  showEnd.value = true
+  if (!canEnd.value || busy.value) return
+  endTarget.value = decision.value
+  endError.value = ''
 }
 
 async function submitEnd() {
-  const noPrescription = endChoice.value === 'none'
-  if (noPrescription ? !canEndWithoutPrescription.value : !canEndWithPrescription.value) return
-  await act('end', { noPrescription })
-  showEnd.value = false
+  if (busy.value || endChanged.value) return
+  const target = endTarget.value
+  busy.value = 'end'
+  endError.value = ''
+  ++completionRequest // 忽略确认前已经发出的轮询结果
+  try {
+    const [order, status] = await Promise.all([
+      orderApi.detail(target.id),
+      orderApi.prescriptionCompletionStatus(target.id),
+    ])
+    if (target !== endTarget.value) return
+    completion.value = status
+    completionError.value = ''
+    if (!sameDecision(target, endDecision(order, status)) || endChanged.value) {
+      await load()
+      if (target === endTarget.value) endError.value = '订单或处方状态已变化，请返回工作台重新确认'
+      return
+    }
+    await orderApi.end(target.id, { version: target.version, noPrescription: target.noPrescription })
+    endTarget.value = null
+    message.success('本次问诊已结束')
+    tab.value = 'COMPLETED'
+  } catch (e) {
+    endError.value = e.message
+    await load()
+    await loadPrescriptions()
+    if (!endTarget.value) message.error(e.message)
+  } finally {
+    busy.value = ''
+  }
 }
 
 watch(tab, () => {
@@ -262,6 +281,7 @@ watch(tab, () => {
   changePage(1)
 })
 watch(selectedId, (id) => {
+  endTarget.value = null
   actionError.value = ''; showRefuse.value = false
   prescriptions.value = []
   completion.value = null
@@ -621,43 +641,31 @@ onUnmounted(() => {
       </a-form>
     </a-modal>
 
-    <!-- 结束问诊：把“有处方结束 / 无处方结束”合并为一个临床结论选择 -->
     <a-modal
-      v-model:open="showEnd"
+      :open="Boolean(endTarget)"
       title="结束问诊"
       ok-text="确认结束"
       cancel-text="取消"
       :confirm-loading="busy === 'end'"
-      :ok-button-props="{ danger: endChoice === 'none' }"
+      :ok-button-props="{ disabled: endChanged, danger: true }"
+      :closable="!busy"
+      :cancel-button-props="{ disabled: Boolean(busy) }"
+      :mask-closable="!busy"
+      :keyboard="!busy"
+      @cancel="endTarget = null"
       @ok="submitEnd"
     >
-      <a-alert
-        type="warning"
-        show-icon
-        message="结束问诊后会话将变为只读，且不可恢复。"
-        class="refuse-alert"
-      />
-      <a-alert
-        v-if="usablePrescription"
-        :type="usablePrescription.status === 'DISPENSED' ? 'success' : 'info'"
-        show-icon
-        :message="usablePrescription.status === 'DISPENSED' ? '本次问诊已有已核销处方' : '本次问诊已有待核销处方'"
-        class="end-option-alert"
-      />
-      <a-radio-group v-model:value="endChoice" class="end-options">
-        <a-radio value="prescription" :disabled="!canEndWithPrescription" class="end-option">
-          <span class="end-option-title">使用当前处方结束</span>
-          <span class="end-option-desc">
-            处方已通过药师审核；结束问诊后患者仍可查看电子处方。
-          </span>
-        </a-radio>
-        <a-radio value="none" :disabled="!canEndWithoutPrescription" class="end-option">
-          <span class="end-option-title">本次无需处方结束</span>
-          <span class="end-option-desc">
-            医生确认本次问诊不需要用药；已有可用处方时不能选择。
-          </span>
-        </a-radio>
-      </a-radio-group>
+      <template v-if="endTarget">
+        <a-alert v-if="endChanged" type="warning" show-icon
+          :message="completionError || '订单或处方状态已变化，请返回工作台重新确认'"
+        />
+        <template v-else>
+          <p>{{ selected?.patientName }} · {{ selected?.orderNo }}</p>
+          <p>{{ endTarget.noPrescription ? '确认本次无需开具处方并结束问诊？' : '已有可用处方，确认结束问诊？' }}</p>
+          <p>结束后会话将变为只读，无法恢复。</p>
+          <a-alert v-if="endError" type="error" show-icon :message="endError" />
+        </template>
+      </template>
     </a-modal>
   </div>
 </template>
@@ -786,40 +794,6 @@ onUnmounted(() => {
   flex: 1;
   height: auto;
   min-height: 0;
-}
-
-.end-option-alert {
-  margin: 10px 0;
-}
-
-.end-options {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.end-option {
-  display: flex;
-  align-items: flex-start;
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #e8ebf3;
-  border-radius: 10px;
-}
-
-.end-option-title {
-  display: block;
-  color: #1f2d4d;
-  font-weight: 600;
-}
-
-.end-option-desc {
-  display: block;
-  margin-top: 2px;
-  color: #65728b;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .rx-strip {

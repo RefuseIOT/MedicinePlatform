@@ -9,7 +9,6 @@ class "用户\nUser" as User {
   - name : String
   - role : Role
   - status : UserStatus
-  - lastLoginAt : LocalDateTime
   - version : int
 }
 
@@ -45,7 +44,7 @@ enum "操作结果\nOperationResult" as OperationResult {
 
 interface "用户仓储\nUserRepository" as UserRepository
 interface "审计写入端口\nAuditPort" as AuditPort
-interface "日志查询端口\nOperationLogQueryPort" as OperationLogQueryPort
+interface "日志查询端口\nAuditLogQueryPort" as AuditLogQueryPort
 
 class "认证服务\nAuthAppService" as AuthAppService <<application service>>
 class "账号管理服务\nUserAdminService" as UserAdminService <<application service>>
@@ -55,13 +54,26 @@ User ..> Role
 User ..> UserStatus
 UserRepository ..> User
 AuditPort ..> OperationLog
-OperationLogQueryPort ..> OperationLog
+class AuditEntry {
+  + operatorName : String
+}
+AuditLogQueryPort ..> AuditEntry
+AuditEntry --> OperationLog
 AuthAppService ..> UserRepository
 UserAdminService ..> UserRepository
-AdminStatsService ..> OperationLogQueryPort
+AdminStatsService ..> AuditLogQueryPort
 
 note bottom of OperationLog
   operation_log 只追加；traceId 可空。
-  当前 traceId 未与审计关联，见 Known Gaps D-05。
+  响应 traceId 与操作日志未自动关联。
 end note
+AuthAppService ..> AuditPort : 登录与模拟重置
+interface SessionRegistry {
+  + isActive(CurrentUser) : boolean
+  + revoke(CurrentUser)
+}
+class SessionRegistryImpl
+SessionRegistryImpl ..|> SessionRegistry
+JwtAuthenticationFilter ..> SessionRegistry : 认证
+AuthAppService ..> SessionRegistry : 退出
 @enduml

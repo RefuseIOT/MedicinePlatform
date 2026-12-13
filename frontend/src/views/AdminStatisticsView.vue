@@ -3,9 +3,13 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { adminApi } from '@/services/api'
 
+import {
+  ACTION_OPTIONS, actionLabel, roleLabel, resultLabel, targetText, operatorLabel, auditCsv,
+} from '@/services/auditDisplay.js'
+
 const SIZE = 20
 
-const filters = reactive({ from: null, to: null, action: '', actorRole: '' })
+const filters = reactive({ from: null, to: null, action: undefined, actorRole: '' })
 const stats = ref(null)
 const logs = ref([])
 const page = ref(1)
@@ -34,78 +38,8 @@ const ROLE_OPTIONS = [
   { value: 'DOCTOR', label: '医生' },
   { value: 'PHARMACIST', label: '药师' },
   { value: 'ADMIN', label: '管理员' },
+  { value: 'SYSTEM', label: '系统' },
 ]
-
-/** 审计日志的存储值是稳定英文码，页面展示统一转中文。 */
-const ACTION_OPTIONS = [
-  { value: 'LOGIN', label: '登录' },
-  { value: 'PASSWORD_RESET', label: '找回密码' },
-  { value: 'ORDER_CREATE', label: '创建订单' },
-  { value: 'ORDER_PAY', label: '订单支付' },
-  { value: 'ORDER_ACCEPT', label: '医生接诊' },
-  { value: 'ORDER_REJECT', label: '医生拒诊' },
-  { value: 'ORDER_END', label: '结束问诊' },
-  { value: 'ORDER_CANCEL', label: '取消订单' },
-  { value: 'ORDER_REFUND', label: '确认退款' },
-  { value: 'PRESCRIPTION_SUBMIT', label: '提交处方' },
-  { value: 'PRESCRIPTION_APPROVE', label: '审方通过' },
-  { value: 'PRESCRIPTION_REJECT', label: '审方驳回' },
-  { value: 'PRESCRIPTION_DISPENSE', label: '处方核销' },
-  { value: 'PRESCRIPTION_WITHDRAW', label: '撤回处方' },
-  { value: 'PRESCRIPTION_CANCEL', label: '处方作废' },
-  { value: 'PRESCRIPTION_EXPIRE', label: '处方过期' },
-  { value: 'REVIEW_CREATE', label: '提交评价' },
-  { value: 'REVIEW_MODERATE', label: '评价审核' },
-  { value: 'USER_CREATE', label: '创建账号' },
-  { value: 'USER_STATUS_CHANGE', label: '启停账号' },
-  { value: 'USER_RESET_PASSWORD', label: '重置密码' },
-]
-
-const ACTION_LABELS = Object.fromEntries(ACTION_OPTIONS.map((item) => [item.value, item.label]))
-const ROLE_LABELS = { PATIENT: '患者', DOCTOR: '医生', PHARMACIST: '药师', ADMIN: '管理员', SYSTEM: '系统' }
-const TARGET_LABELS = { ORDER: '订单', PRESCRIPTION: '处方', USER: '用户', DRUG: '药品' }
-const RESULT_LABELS = { SUCCESS: '成功', FAILURE: '失败' }
-
-function actionLabel(value) {
-  return ACTION_LABELS[value] || '其他操作'
-}
-
-function roleLabel(value) {
-  return ROLE_LABELS[value] || value || '—'
-}
-
-function targetLabel(value) {
-  return TARGET_LABELS[value] || value || '—'
-}
-
-function resultLabel(value) {
-  return RESULT_LABELS[value] || value || '—'
-}
-
-function targetText(record) {
-  if (!record?.targetType) return '—'
-  return record.targetId == null
-    ? targetLabel(record.targetType)
-    : `${targetLabel(record.targetType)} #${record.targetId}`
-}
-
-const users = ref([])
-const userMap = computed(() => new Map(users.value.map((user) => [String(user.id), user])))
-
-function operatorLabel(id) {
-  const user = userMap.value.get(String(id))
-  if (!user) return `用户 #${id ?? '—'}`
-  return `${user.name || '未命名'}（${roleLabel(user.role)}）`
-}
-
-async function loadUsers() {
-  try {
-    const data = await adminApi.users({ page: 1, size: 100 })
-    users.value = data?.items || []
-  } catch {
-    users.value = []
-  }
-}
 
 function filterAction(input, option) {
   const text = String(input || '').toLowerCase()
@@ -182,7 +116,7 @@ function onTableChange(nextPagination) {
 function resetFilters() {
   filters.from = null
   filters.to = null
-  filters.action = ''
+  filters.action = undefined
   filters.actorRole = ''
   load(1)
 }
@@ -192,11 +126,6 @@ function openDetail(entry) {
   detailOpen.value = true
 }
 
-function csvCell(value) {
-  const text = String(value ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
 /** 导出当前筛选条件下的全部日志（逐页拉取，最多 10 页 / 1000 条）。 */
 async function exportCsv() {
   if (exporting.value) return
@@ -204,21 +133,13 @@ async function exportCsv() {
   error.value = ''
   try {
     const rows = []
+    const query = { ...filters }
     for (let p = 1; p <= 10; p += 1) {
-      const data = await adminApi.auditLogs({ ...filters, from: filters.from || undefined, to: filters.to || undefined, page: p, size: 100 })
+      const data = await adminApi.auditLogs({ ...query, page: p, size: 100 })
       rows.push(...(data.items || []))
       if (rows.length >= (data.total || 0)) break
     }
-    const header = ['ID', '时间', '动作', '目标', '操作人', '操作角色', '结果', '客户端IP', '详情']
-    const lines = [header.join(',')]
-    rows.forEach((row) => {
-      lines.push([
-        row.id, row.createdAt, actionLabel(row.action), targetText(row),
-        operatorLabel(row.operatorId), roleLabel(row.actorRole), resultLabel(row.result),
-        row.clientIp, JSON.stringify(row.detail ?? {}),
-      ].map(csvCell).join(','))
-    })
-    const blob = new Blob([`\ufeff${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob(['\ufeff', auditCsv(rows)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -252,7 +173,6 @@ function useRecentSevenDays() {
 
 onMounted(() => {
   useRecentSevenDays()
-  loadUsers()
   load()
 })
 </script>
@@ -292,7 +212,8 @@ onMounted(() => {
           />
         </a-form-item>
         <a-form-item label="操作动作">
-          <a-auto-complete
+          <a-select
+            show-search
             v-model:value="filters.action"
             :options="ACTION_OPTIONS"
             :filter-option="filterAction"
@@ -440,7 +361,7 @@ onMounted(() => {
             </a-tag>
           </template>
           <template v-else-if="column.key === 'operator'">
-            {{ operatorLabel(record.operatorId) }}
+            {{ operatorLabel(record) }}
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-button type="link" size="small" @click.stop="openDetail(record)">详情</a-button>
@@ -464,7 +385,7 @@ onMounted(() => {
             </a-tag>
           </a-descriptions-item>
           <a-descriptions-item label="操作角色">{{ roleLabel(selected.actorRole) }}</a-descriptions-item>
-          <a-descriptions-item label="操作人">{{ operatorLabel(selected.operatorId) }}</a-descriptions-item>
+          <a-descriptions-item label="操作人">{{ operatorLabel(selected) }}</a-descriptions-item>
           <a-descriptions-item label="客户端 IP">
             <span class="mono">{{ selected.clientIp || '未记录' }}</span>
           </a-descriptions-item>

@@ -3,11 +3,11 @@ package com.medicine.platform.admin.interfaces;
 import java.util.List;
 
 import com.medicine.platform.admin.application.AdminStatsService;
+import com.medicine.platform.admin.application.AuditEntry;
 import com.medicine.platform.admin.application.StatsOverview;
 import com.medicine.platform.admin.interfaces.dto.OperationLogVO;
 import com.medicine.platform.common.api.ApiResponse;
 import com.medicine.platform.common.api.PageResponse;
-import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.security.CurrentUser;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -51,7 +51,7 @@ public class AdminStatsController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @AuthenticationPrincipal CurrentUser currentUser) {
-        PageResponse<OperationLog> result = adminStatsService.listAuditLogs(
+        PageResponse<AuditEntry> result = adminStatsService.listAuditLogs(
                 currentUser, action, actorRole, from, to, page, size);
         List<OperationLogVO> items = result.items().stream().map(OperationLogVO::from).toList();
         return ApiResponse.ok(PageResponse.of(items, result.page(), result.size(), result.total()));

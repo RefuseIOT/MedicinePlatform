@@ -7,10 +7,11 @@ participant "处方状态机\nPrescriptionStateMachine" as SM <<control>>
 participant "处方仓储\nPrescriptionRepository" as Repo <<entity>>
 participant "流转记录仓储\nPrescriptionFlowRecordRepository" as Flow <<entity>>
 database "MySQL" as DB
+note over 药师,Ctl : 药师人工核对后勾选并二次确认，凭证号选填
 药师 -> Ctl : POST /prescriptions/{id}/dispense(voucherNo, version)
 Ctl -> Svc : 核销(药师, 处方, voucherNo, version)
 Svc -> Repo : 查询处方
-alt 已是已核销
+alt 已核销
   Svc --> Ctl : 返回首次核销结果（幂等）
 else 超过有效期
   Svc --> Ctl : 40901 已过期
@@ -21,7 +22,7 @@ else 成功
   Svc -> Repo : 按 version 更新为已核销
   Repo -> DB : UPDATE prescription
   Svc -> Flow : 追加 T8 记录
-  Svc -> Svc : 记录核销人/时间/凭证号；写审计
+  Svc -> Svc : 记录核销人/时间/可选凭证号；写审计
   Svc --> Ctl : 已核销
 end
 @enduml

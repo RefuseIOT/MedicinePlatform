@@ -11,7 +11,6 @@ import java.util.Map;
 
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageResponse;
-import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -32,6 +31,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AdminStatsService {
+
+    private static final int DEFAULT_RANGE_DAYS = 30;
 
     private final StatQueryPort statQueryPort;
     private final AuditLogQueryPort auditLogQueryPort;
@@ -54,7 +55,7 @@ public class AdminStatsService {
     /**
      * 分页查询审计日志：仅管理员可看，按 created_at 倒序。
      */
-    public PageResponse<OperationLog> listAuditLogs(CurrentUser currentUser, String action,
+    public PageResponse<AuditEntry> listAuditLogs(CurrentUser currentUser, String action,
                                                     String actorRole, String from, String to,
                                                     int page, int size) {
         requireAdmin(currentUser);
@@ -117,7 +118,9 @@ public class AdminStatsService {
 
     private Range parseRange(String from, String to) {
         LocalDate toDate = (to == null || to.isBlank()) ? LocalDate.now() : parseDate(to);
-        LocalDate fromDate = (from == null || from.isBlank()) ? toDate.minusDays(30) : parseDate(from);
+        // 结束日也占一天。查询使用 [起日零点, 止日次日零点)，默认正好覆盖 30 个自然日。
+        LocalDate fromDate = (from == null || from.isBlank())
+                ? toDate.minusDays(DEFAULT_RANGE_DAYS - 1L) : parseDate(from);
         if (fromDate.isAfter(toDate)) {
             throw new BizException(ErrorCode.BAD_REQUEST);
         }

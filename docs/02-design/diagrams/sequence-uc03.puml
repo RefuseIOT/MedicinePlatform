@@ -22,7 +22,7 @@ else 成功
   SafetySvc --> Ctl : 安全参数结果
 end
 note over SafetySvc
-  安全参数只影响机器预审，不参与开方合法性；
+  安全参数用于剂量换算和机器预审，
   停用药品不影响历史处方快照。
 end note
 @enduml

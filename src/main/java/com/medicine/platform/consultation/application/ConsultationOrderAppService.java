@@ -24,6 +24,7 @@ import com.medicine.platform.identity.domain.UserRepository;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -62,7 +63,8 @@ public class ConsultationOrderAppService {
     /**
      * 患者下单：校验角色与医生在线状态，按医生问诊价快照生成待支付订单。
      */
-    @Transactional
+    // 等待患者行锁后必须读到先行请求已提交的订单，不能沿用查询医生时的快照。
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ConsultationOrder createOrder(CurrentUser currentUser, Long doctorId, String illnessDescription) {
         if (currentUser.role() != Role.PATIENT) {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅患者可下单");
@@ -84,6 +86,10 @@ public class ConsultationOrderAppService {
         ConsultationOrder order = ConsultationOrder.create(
                 generateOrderNo(now), currentUser.userId(), doctorId, illnessDescription, fee, now);
         order.attachDisplayNames(currentUser.name(), doctorUser.getName());
+        if (orderRepository.hasActiveOrderForUpdate(currentUser.userId(), doctorId)) {
+            throw new BizException(ErrorCode.DUPLICATE_OPERATION.getCode(),
+                    "您与该医生已有未结束的问诊，请到“我的问诊”查看");
+        }
         Long orderId = orderRepository.insert(order);
         order.assignId(orderId);
         auditOrder("ORDER_CREATE", currentUser, order.getId(), null);
@@ -143,8 +149,11 @@ public class ConsultationOrderAppService {
         if (currentUser.role() != Role.DOCTOR) {
             throw new BizException(ErrorCode.FORBIDDEN.getCode(), "仅医生可拒诊");
         }
-        if (reason == null || reason.trim().length() < 5) {
-            throw new BizException(ErrorCode.BAD_REQUEST);
+        int length = reason == null ? 0 : reason.trim().length();
+        if (length < ConsultationOrder.REJECT_REASON_MIN_LENGTH
+                || length > ConsultationOrder.REJECT_REASON_MAX_LENGTH) {
+            throw new BizException(ErrorCode.BAD_REQUEST.getCode(), "拒诊理由长度需在 "
+                    + ConsultationOrder.REJECT_REASON_MIN_LENGTH + "～" + ConsultationOrder.REJECT_REASON_MAX_LENGTH + " 字之间");
         }
         Long doctorId = currentUser.userId();
         ConsultationOrder order = orderRepository.findByIdAndDoctorId(orderId, doctorId)
@@ -154,7 +163,7 @@ public class ConsultationOrderAppService {
             throw new BizException(ErrorCode.VERSION_CONFLICT);
         }
         Map<String, Object> reasonDetail = new LinkedHashMap<>();
-        reasonDetail.put("reason", reason);
+        reasonDetail.put("reason", order.getCancelReason());
         auditOrder("ORDER_REJECT", currentUser, orderId, reasonDetail);
         return order;
     }

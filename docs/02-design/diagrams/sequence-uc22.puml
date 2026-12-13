@@ -1,0 +1,25 @@
+@startuml sequence-uc22
+title UC-22 患者模拟重置密码
+actor 患者
+boundary "Web 或小程序" as UI
+participant AuthController as C
+control AuthAppService as S
+entity UserRepository as R
+UI -> C : GET /auth/forgot-password
+C --> UI : 演示开关
+opt 已开启
+ 患者 -> UI : 输入手机号和两遍新密码
+ UI -> C : POST /auth/forgot-password
+ C -> S : 校验开关和密码一致性
+ S -> R : 按手机号查用户
+ alt 启用患者
+  S -> R : BCrypt 编码，条件更新密码并递增账号版本
+  S -> AuditPort : SYSTEM / PASSWORD_RESET
+  C --> UI : 200，data 为空
+  UI --> 患者 : 保留手机号并返回登录
+ else 不适用账号
+  C --> UI : 40301
+ end
+end
+note over UI,S : 仅供隔离演示，未校验手机号归属
+@enduml

@@ -9,8 +9,10 @@ import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.audit.OperationResult;
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.exception.BizException;
+import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.JwtTokenProvider;
 import com.medicine.platform.common.security.Role;
+import com.medicine.platform.common.security.SessionRegistry;
 import com.medicine.platform.identity.domain.User;
 import com.medicine.platform.identity.domain.UserRepository;
 import com.medicine.platform.identity.domain.UserStatus;
@@ -35,16 +37,22 @@ public class AuthAppService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuditPort auditPort;
+    private final SessionRegistry sessions;
     private final boolean demoResetEnabled;
 
     public AuthAppService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                          JwtTokenProvider jwtTokenProvider, AuditPort auditPort,
+                          JwtTokenProvider jwtTokenProvider, AuditPort auditPort, SessionRegistry sessions,
                           @Value("${demo.password-reset-enabled:false}") boolean demoResetEnabled) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.auditPort = auditPort;
+        this.sessions = sessions;
         this.demoResetEnabled = demoResetEnabled;
+    }
+
+    public void logout(CurrentUser currentUser) {
+        sessions.revoke(currentUser);
     }
 
     public LoginResult login(String phone, String password) {
@@ -64,7 +72,7 @@ public class AuthAppService {
                     user.getId(), ex.getMessage());
             log.debug("updateLastLoginAt failed", ex);
         }
-        String token = jwtTokenProvider.generateToken(user.getId(), user.getRole(), user.getName());
+        String token = jwtTokenProvider.generateToken(user.getId(), user.getRole(), user.getName(), user.getVersion());
         auditPort.record(loginAudit(user));
         return new LoginResult(token, jwtTokenProvider.getExpiresInSeconds(), user);
     }

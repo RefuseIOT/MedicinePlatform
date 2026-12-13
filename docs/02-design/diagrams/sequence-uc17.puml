@@ -14,11 +14,11 @@ Svc --> Ctl : 总量/状态分布/驳回率/核销率
 管理员 -> Ctl : GET /admin/audit-logs?action&actorRole&from&to
 Ctl -> Svc : 分页查询审计日志
 Svc -> Audit : 按条件查询
-Audit -> DB : SELECT operation_log
-Svc --> Ctl : 日志分页
+Audit -> DB : SELECT operation_log LEFT JOIN sys_user
+Svc --> Ctl : 日志分页、当前姓名和原角色快照
 Ctl --> 管理员 : 200 OK
 note over Svc
-  默认最近 30 天；分母为 0 时比率为 0；
+  默认起日为止日前 29 天，含首尾共 30 天；分母为 0 时比率为 0；
   比率保留 4 位小数。
 end note
 @enduml
