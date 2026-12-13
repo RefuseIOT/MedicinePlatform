@@ -3,8 +3,6 @@ package com.medicine.platform.admin.infrastructure;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import com.medicine.platform.common.audit.infrastructure.AuditLogRow;
-
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -16,17 +14,19 @@ import org.apache.ibatis.annotations.Select;
 public interface AdminAuditLogMapper {
 
     @Select("""
-            SELECT id, trace_id, operator_id, actor_role, action, target_type, target_id, result,
-                   client_ip, user_agent, detail, created_at
-            FROM operation_log
-            WHERE (#{action} IS NULL OR action = #{action})
-              AND (#{actorRole} IS NULL OR actor_role = #{actorRole})
-              AND created_at >= #{from}
-              AND created_at < #{to}
-            ORDER BY created_at DESC, id DESC
+            SELECT l.id, l.trace_id, l.operator_id, u.name AS operator_name, l.actor_role,
+                   l.action, l.target_type, l.target_id, l.result, l.client_ip, l.user_agent,
+                   l.detail, l.created_at
+            FROM operation_log l
+            LEFT JOIN sys_user u ON u.id = l.operator_id
+            WHERE (#{action} IS NULL OR l.action = #{action})
+              AND (#{actorRole} IS NULL OR l.actor_role = #{actorRole})
+              AND l.created_at >= #{from}
+              AND l.created_at < #{to}
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
-    List<AuditLogRow> list(@Param("action") String action, @Param("actorRole") String actorRole,
+    List<AdminAuditRow> list(@Param("action") String action, @Param("actorRole") String actorRole,
                            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                            @Param("offset") int offset, @Param("limit") int limit);
 

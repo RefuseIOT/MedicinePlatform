@@ -3,9 +3,13 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { adminApi } from '@/services/api'
 
+import {
+  ACTION_OPTIONS, actionLabel, roleLabel, resultLabel, targetText, operatorLabel, auditCsv,
+} from '@/services/auditDisplay.js'
+
 const SIZE = 20
 
-const filters = reactive({ from: null, to: null, action: '', actorRole: '' })
+const filters = reactive({ from: null, to: null, action: undefined, actorRole: '' })
 const stats = ref(null)
 const logs = ref([])
 const page = ref(1)
@@ -34,29 +38,7 @@ const ROLE_OPTIONS = [
   { value: 'DOCTOR', label: '医生' },
   { value: 'PHARMACIST', label: '药师' },
   { value: 'ADMIN', label: '管理员' },
-]
-
-/** 审计日志的动作是稳定的英文操作码；下拉给出中文含义，也允许直接输入。 */
-const ACTION_OPTIONS = [
-  { value: 'LOGIN', label: '登录（LOGIN）' },
-  { value: 'ORDER_CREATE', label: '创建订单（ORDER_CREATE）' },
-  { value: 'ORDER_PAY', label: '订单支付（ORDER_PAY）' },
-  { value: 'ORDER_ACCEPT', label: '医生接诊（ORDER_ACCEPT）' },
-  { value: 'ORDER_REJECT', label: '医生拒诊（ORDER_REJECT）' },
-  { value: 'ORDER_END', label: '结束问诊（ORDER_END）' },
-  { value: 'ORDER_CANCEL', label: '取消订单（ORDER_CANCEL）' },
-  { value: 'ORDER_REFUND', label: '确认退款（ORDER_REFUND）' },
-  { value: 'PRESCRIPTION_SUBMIT', label: '提交处方（PRESCRIPTION_SUBMIT）' },
-  { value: 'PRESCRIPTION_APPROVE', label: '审方通过（PRESCRIPTION_APPROVE）' },
-  { value: 'PRESCRIPTION_REJECT', label: '审方驳回（PRESCRIPTION_REJECT）' },
-  { value: 'PRESCRIPTION_DISPENSE', label: '处方核销（PRESCRIPTION_DISPENSE）' },
-  { value: 'PRESCRIPTION_CANCEL', label: '处方作废（PRESCRIPTION_CANCEL）' },
-  { value: 'PRESCRIPTION_EXPIRE', label: '处方过期（PRESCRIPTION_EXPIRE）' },
-  { value: 'REVIEW_CREATE', label: '提交评价（REVIEW_CREATE）' },
-  { value: 'REVIEW_MODERATE', label: '评价审核（REVIEW_MODERATE）' },
-  { value: 'USER_CREATE', label: '创建账号（USER_CREATE）' },
-  { value: 'USER_STATUS_CHANGE', label: '启停账号（USER_STATUS_CHANGE）' },
-  { value: 'USER_RESET_PASSWORD', label: '重置密码（USER_RESET_PASSWORD）' },
+  { value: 'SYSTEM', label: '系统' },
 ]
 
 function filterAction(input, option) {
@@ -134,7 +116,7 @@ function onTableChange(nextPagination) {
 function resetFilters() {
   filters.from = null
   filters.to = null
-  filters.action = ''
+  filters.action = undefined
   filters.actorRole = ''
   load(1)
 }
@@ -144,11 +126,6 @@ function openDetail(entry) {
   detailOpen.value = true
 }
 
-function csvCell(value) {
-  const text = String(value ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
 /** 导出当前筛选条件下的全部日志（逐页拉取，最多 10 页 / 1000 条）。 */
 async function exportCsv() {
   if (exporting.value) return
@@ -156,21 +133,13 @@ async function exportCsv() {
   error.value = ''
   try {
     const rows = []
+    const query = { ...filters }
     for (let p = 1; p <= 10; p += 1) {
-      const data = await adminApi.auditLogs({ ...filters, from: filters.from || undefined, to: filters.to || undefined, page: p, size: 100 })
+      const data = await adminApi.auditLogs({ ...query, page: p, size: 100 })
       rows.push(...(data.items || []))
       if (rows.length >= (data.total || 0)) break
     }
-    const header = ['ID', '时间', '动作', '目标类型', '目标ID', '操作人ID', '操作角色', '结果', '客户端IP', '详情']
-    const lines = [header.join(',')]
-    rows.forEach((row) => {
-      lines.push([
-        row.id, row.createdAt, row.action, row.targetType, row.targetId,
-        row.operatorId, row.actorRole, row.result, row.clientIp,
-        JSON.stringify(row.detail ?? {}),
-      ].map(csvCell).join(','))
-    })
-    const blob = new Blob([`\ufeff${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob(['\ufeff', auditCsv(rows)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -243,11 +212,12 @@ onMounted(() => {
           />
         </a-form-item>
         <a-form-item label="操作动作">
-          <a-auto-complete
+          <a-select
+            show-search
             v-model:value="filters.action"
             :options="ACTION_OPTIONS"
             :filter-option="filterAction"
-            placeholder="选择或输入，如 ORDER_PAY"
+            placeholder="选择操作类型"
             allow-clear
             :disabled="busy"
             class="action-input"
@@ -359,7 +329,7 @@ onMounted(() => {
 
     <a-card title="审计日志" :body-style="{ padding: 0 }">
       <template #extra>
-        <span class="muted">共 {{ total }} 条 · 点击行查看 detail</span>
+        <span class="muted">共 {{ total }} 条 · 点击行查看详情</span>
       </template>
       <a-table
         :columns="columns"
@@ -377,16 +347,21 @@ onMounted(() => {
             <span class="mono">{{ short(record.createdAt) }}</span>
           </template>
           <template v-else-if="column.key === 'action'">
-            <span class="mono">{{ record.action }}</span>
+            <span :title="record.action">{{ actionLabel(record.action) }}</span>
           </template>
           <template v-else-if="column.key === 'target'">
-            <span class="mono">{{ record.targetType }}#{{ record.targetId }}</span>
+            {{ targetText(record) }}
+          </template>
+          <template v-else-if="column.key === 'actorRole'">
+            {{ roleLabel(record.actorRole) }}
           </template>
           <template v-else-if="column.key === 'result'">
-            <a-tag :color="record.result === 'SUCCESS' ? 'success' : 'error'">{{ record.result }}</a-tag>
+            <a-tag :color="record.result === 'SUCCESS' ? 'success' : 'error'">
+              {{ resultLabel(record.result) }}
+            </a-tag>
           </template>
           <template v-else-if="column.key === 'operator'">
-            <span class="mono">{{ record.operatorId }}</span>
+            {{ operatorLabel(record) }}
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-button type="link" size="small" @click.stop="openDetail(record)">详情</a-button>
@@ -400,24 +375,23 @@ onMounted(() => {
         <a-descriptions bordered size="small" :column="1">
           <a-descriptions-item label="时间">{{ short(selected.createdAt) }}</a-descriptions-item>
           <a-descriptions-item label="动作">
-            <span class="mono">{{ selected.action }}</span>
+            <span :title="selected.action">{{ actionLabel(selected.action) }}</span>
+            <span class="muted mono">（{{ selected.action }}）</span>
           </a-descriptions-item>
-          <a-descriptions-item label="目标">
-            <span class="mono">{{ selected.targetType }}#{{ selected.targetId }}</span>
-          </a-descriptions-item>
+          <a-descriptions-item label="目标">{{ targetText(selected) }}</a-descriptions-item>
           <a-descriptions-item label="结果">
-            <a-tag :color="selected.result === 'SUCCESS' ? 'success' : 'error'">{{ selected.result }}</a-tag>
+            <a-tag :color="selected.result === 'SUCCESS' ? 'success' : 'error'">
+              {{ resultLabel(selected.result) }}
+            </a-tag>
           </a-descriptions-item>
-          <a-descriptions-item label="操作角色">{{ selected.actorRole }}</a-descriptions-item>
-          <a-descriptions-item label="操作人">
-            <span class="mono">{{ selected.operatorId }}</span>
-          </a-descriptions-item>
+          <a-descriptions-item label="操作角色">{{ roleLabel(selected.actorRole) }}</a-descriptions-item>
+          <a-descriptions-item label="操作人">{{ operatorLabel(selected) }}</a-descriptions-item>
           <a-descriptions-item label="客户端 IP">
             <span class="mono">{{ selected.clientIp || '未记录' }}</span>
           </a-descriptions-item>
         </a-descriptions>
 
-        <a-divider orientation="left">detail</a-divider>
+        <a-divider orientation="left">详情数据</a-divider>
         <pre class="mono log-json">{{ detailText }}</pre>
       </template>
       <a-empty v-else description="请选择一条日志" />
