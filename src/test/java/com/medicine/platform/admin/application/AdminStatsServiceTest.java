@@ -20,8 +20,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.medicine.platform.admin.interfaces.AdminStatsController;
 import com.medicine.platform.common.api.PageResponse;
 import com.medicine.platform.common.audit.OperationLog;
+import com.medicine.platform.common.audit.OperationResult;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -77,16 +79,41 @@ class AdminStatsServiceTest {
 
     @Test
     void listAuditLogsFiltersAndPaginates() {
-        PageResponse<OperationLog> page = PageResponse.of(List.of(), 2, 10, 0);
+        PageResponse<AuditEntry> page = PageResponse.of(List.of(), 2, 10, 0);
         when(auditLogQueryPort.search(any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(page);
 
-        PageResponse<OperationLog> result = adminStatsService.listAuditLogs(
+        PageResponse<AuditEntry> result = adminStatsService.listAuditLogs(
                 admin(), "PRESCRIPTION_APPROVE", "PHARMACIST", "2026-12-01", "2026-12-08", 2, 10);
 
         assertThat(result.total()).isEqualTo(0);
         verify(auditLogQueryPort).search("PRESCRIPTION_APPROVE", "PHARMACIST",
                 LocalDateTime.of(2026, 12, 1, 0, 0), LocalDateTime.of(2026, 12, 9, 0, 0), 2, 10);
+    }
+
+    @Test
+    void auditPageKeepsIdentityAndRoleWhenNamesRepeatOrAreMissing() {
+        List<AuditEntry> entries = List.of(
+                entry(1L, 101L, "DOCTOR", "李明"),
+                entry(2L, 102L, "PATIENT", "李明"),
+                entry(3L, 103L, "PATIENT", null),
+                entry(4L, null, "SYSTEM", null));
+        when(auditLogQueryPort.search(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(PageResponse.of(entries, 2, 4, 8));
+
+        var result = new AdminStatsController(adminStatsService)
+                .auditLogs(null, null, null, null, 2, 4, admin()).data();
+
+        assertThat(result.page()).isEqualTo(2);
+        assertThat(result.items()).extracting("operatorName").containsExactly("李明", "李明", null, null);
+        assertThat(result.items()).extracting("operatorId").containsExactly(101L, 102L, 103L, null);
+        assertThat(result.items()).extracting("actorRole").containsExactly("DOCTOR", "PATIENT", "PATIENT", "SYSTEM");
+    }
+
+    private AuditEntry entry(Long id, Long operatorId, String role, String name) {
+        OperationLog log = new OperationLog(id, null, operatorId, role, "LOGIN", "USER",
+                null, OperationResult.SUCCESS, null, null, null, LocalDateTime.now());
+        return new AuditEntry(log, name);
     }
 
     @Test

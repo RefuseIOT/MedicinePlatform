@@ -11,7 +11,6 @@ import java.util.Map;
 
 import com.medicine.platform.common.api.ErrorCode;
 import com.medicine.platform.common.api.PageResponse;
-import com.medicine.platform.common.audit.OperationLog;
 import com.medicine.platform.common.exception.BizException;
 import com.medicine.platform.common.security.CurrentUser;
 import com.medicine.platform.common.security.Role;
@@ -56,7 +55,7 @@ public class AdminStatsService {
     /**
      * 分页查询审计日志：仅管理员可看，按 created_at 倒序。
      */
-    public PageResponse<OperationLog> listAuditLogs(CurrentUser currentUser, String action,
+    public PageResponse<AuditEntry> listAuditLogs(CurrentUser currentUser, String action,
                                                     String actorRole, String from, String to,
                                                     int page, int size) {
         requireAdmin(currentUser);

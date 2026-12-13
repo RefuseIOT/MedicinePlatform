@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import { cancellationTarget, cancellationNotice } from '@/services/orderCancellation.js'
+import { message } from 'ant-design-vue'
 import { orderApi, prescriptionApi, reviewApi } from '@/services/api'
 import { buildPrescriptionSlip, downloadPrescriptionPng } from '@/services/slip'
 import { useAuthStore } from '@/stores/auth'
@@ -24,6 +25,8 @@ const selected = ref(null)
 const detailOpen = ref(false)
 const payPassword = ref('')
 const cancelReason = ref('')
+const cancelTarget = ref(null)
+const cancelError = ref('')
 
 const slipOpen = ref(false)
 const slip = ref(null)
@@ -127,7 +130,9 @@ function statusColor(value) {
   return STATUS_COLOR[value] || 'default'
 }
 
+let listRequest = 0
 async function load() {
+  const request = ++listRequest
   loading.value = true
   error.value = ''
   try {
@@ -136,12 +141,14 @@ async function load() {
       page: page.value,
       size,
     })
+    if (request !== listRequest) return
     orders.value = data?.items || []
     total.value = data?.total || 0
+    if (page.value > totalPages.value) goPage(totalPages.value)
   } catch (e) {
-    error.value = e.message
+    if (request === listRequest) error.value = e.message
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -174,6 +181,7 @@ function syncQuery() {
 }
 
 async function pay(order) {
+  if (submitting.value || cancelTarget.value) return
   if (payPassword.value.length < 6) return (actionError.value = '请输入登录密码（至少 6 位）')
   submitting.value = true
   actionError.value = ''
@@ -194,37 +202,57 @@ async function pay(order) {
   }
 }
 
-async function cancel(order) {
+function confirmCancel(order) {
+  if (submitting.value || cancelTarget.value) return
+  cancelTarget.value = cancellationTarget(order)
+  cancelReason.value = ''
+  cancelError.value = ''
+}
+
+function showingOrder(id) {
+  return detailOpen.value && selected.value?.id === id
+}
+
+async function cancel() {
+  const target = cancelTarget.value
+  if (submitting.value || !target) return
   submitting.value = true
-  actionError.value = ''
-  notice.value = ''
+  cancelError.value = ''
   try {
-    selected.value = await orderApi.cancel(order.id, {
+    const result = await orderApi.cancel(target.id, {
       reason: cancelReason.value.trim(),
-      version: order.version,
+      version: target.version,
     })
-    cancelReason.value = ''
-    notice.value = '订单已取消，已支付金额进入待退款'
-    message.success('订单已取消')
+    cancelTarget.value = null
+    const text = cancellationNotice(result)
+    if (showingOrder(target.id)) {
+      selected.value = result
+      actionError.value = ''
+      notice.value = text
+      payPassword.value = ''
+    } else {
+      message.success(text)
+    }
     await load()
   } catch (e) {
-    actionError.value = e.message
+    if (e.status !== 409) {
+      cancelError.value = e.message
+      return
+    }
+    cancelTarget.value = null
+    message.warning(e.message)
+    await load()
+    if (showingOrder(target.id)) {
+      try {
+        const latest = await orderApi.detail(target.id)
+        if (showingOrder(target.id)) open(latest)
+      } catch {
+        if (showingOrder(target.id)) closeDetail()
+      }
+    }
   } finally {
     submitting.value = false
   }
-}
-
-function confirmCancel() {
-  const order = selected.value
-  if (!order) return
-  Modal.confirm({
-    title: '确认取消这笔问诊订单？',
-    content: '取消后不可恢复；如果已经支付，金额会进入待退款。',
-    okText: '确认取消',
-    okType: 'danger',
-    cancelText: '再想想',
-    onOk: () => cancel(order),
-  })
 }
 
 async function openSlip(order) {
@@ -385,7 +413,7 @@ onMounted(load)
       :data-source="orders"
       :loading="loading"
       :pagination="paginationConfig"
-      :scroll="{ x: 900 }"
+      :scroll="{ x: 1060 }"
       row-key="id"
       :custom-row="customRow"
       @change="onTableChange"
@@ -427,6 +455,15 @@ onMounted(load)
               电子处方
             </a-button>
             <a-button
+              v-if="['PENDING_PAYMENT', 'PENDING_ACCEPT'].includes(record.status)"
+              danger
+              size="small"
+              :disabled="submitting"
+              @click.stop="confirmCancel(record)"
+            >
+              取消订单
+            </a-button>
+            <a-button
               v-if="record.status === 'COMPLETED'"
               size="small"
               @click.stop="openReview(record)"
@@ -439,7 +476,8 @@ onMounted(load)
       </template>
 
       <template #emptyText>
-        <a-empty description="还没有问诊记录">
+        <a-empty v-if="status" :description="`暂无${statusLabel[status]}订单`" />
+        <a-empty v-else description="还没有问诊记录">
           <a-typography-text type="secondary">
             从医生目录选一位在线医生，发起第一次图文问诊。
           </a-typography-text>
@@ -451,6 +489,29 @@ onMounted(load)
         </a-empty>
       </template>
     </a-table>
+
+    <a-modal
+      :open="Boolean(cancelTarget)"
+      title="确认取消这笔问诊订单？"
+      ok-text="确认取消"
+      ok-type="danger"
+      cancel-text="再想想"
+      :confirm-loading="submitting"
+      :cancel-button-props="{ disabled: submitting }"
+      :closable="!submitting"
+      :mask-closable="!submitting"
+      :keyboard="!submitting"
+      @ok="cancel"
+      @cancel="cancelTarget = null"
+    >
+      <template v-if="cancelTarget">
+        <p>{{ cancelTarget.doctorName }} · {{ cancelTarget.orderNo }}</p>
+        <p>{{ cancelTarget.paid ? '取消后不可恢复，已支付金额将进入待退款。' : '订单尚未支付，取消后不可恢复。' }}</p>
+        <a-input v-model:value="cancelReason" :maxlength="255" :disabled="submitting"
+          aria-label="取消原因" placeholder="取消原因（选填）" />
+        <a-alert v-if="cancelError" type="error" show-icon :message="cancelError" class="drawer-alert" />
+      </template>
+    </a-modal>
 
     <a-drawer
       :open="detailOpen"
@@ -504,18 +565,6 @@ onMounted(load)
           </a-form>
         </template>
 
-        <template v-if="['PENDING_PAYMENT', 'PENDING_ACCEPT'].includes(selected.status)">
-          <a-form layout="vertical">
-            <a-form-item label="取消原因（可留空）">
-              <a-input
-                v-model:value="cancelReason"
-                :maxlength="255"
-                placeholder="例如：暂时不需要了"
-              />
-            </a-form-item>
-          </a-form>
-        </template>
-
         <a-alert v-if="notice" type="success" show-icon :message="notice" class="drawer-alert" />
         <a-alert
           v-if="actionError"
@@ -538,7 +587,7 @@ onMounted(load)
             v-if="['PENDING_PAYMENT', 'PENDING_ACCEPT'].includes(selected.status)"
             danger
             :disabled="submitting"
-            @click="confirmCancel"
+            @click="confirmCancel(selected)"
           >
             取消订单
           </a-button>
@@ -552,6 +601,9 @@ onMounted(load)
             评价医生
           </a-button>
         </a-space>
+        <a-typography-text v-if="selected.status === 'IN_CONSULTATION'" type="secondary" class="cancel-hint">
+          问诊已开始，如需结束请联系医生。
+        </a-typography-text>
       </template>
     </a-drawer>
 
@@ -722,6 +774,12 @@ onMounted(load)
 
 .drawer-actions {
   margin-top: 16px;
+}
+
+.cancel-hint {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
 }
 
 .slip-head {

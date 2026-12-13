@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -10,13 +10,17 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons-vue'
+import { prescriptionForOrder, snapshotItem } from '@/services/prescriptionDetail.js'
 import { message } from 'ant-design-vue'
 import { drugApi, orderApi, prescriptionApi } from '@/services/api'
 
 const route = useRoute()
+const router = useRouter()
 const orders = ref([]), drugs = ref([]), loading = ref(true), busy = ref(false), pending = ref('')
 const error = ref('')
-const editorRef = ref(null)
+const detailMode = computed(() => Boolean(route.query.prescriptionId || route.query.orderId || route.query.draft))
+const detailReady = ref(false)
+let requestId = 0
 
 const form = reactive({
   id: '',
@@ -34,7 +38,7 @@ const form = reactive({
 
 const statusLabel = {
   DRAFT: '草稿', PENDING_REVIEW: '待药师审核', REJECTED: '已驳回',
-  PENDING_DISPENSING: '待发药', DISPENSED: '已核销', CANCELLED: '已作废',
+  PENDING_DISPENSING: '待核销', DISPENSED: '已核销', CANCELLED: '已作废',
 }
 const statusColor = {
   DRAFT: 'default', PENDING_REVIEW: 'processing', REJECTED: 'error',
@@ -58,10 +62,11 @@ const editable = computed(() => !form.id || canEdit(form.status))
 const list = ref([])
 const listLoading = ref(false)
 const listTotal = ref(0)
-const listPage = ref(1)
+const savedList = window.history.state?.prescriptionList
+const listPage = ref(savedList?.page || 1)
 const listSize = 8
-const listKeyword = ref('')
-const listStatus = ref('')
+const listKeyword = ref(savedList?.keyword || '')
+const listStatus = ref(savedList?.status || '')
 const listTotalPages = computed(() => Math.max(1, Math.ceil(listTotal.value / listSize)))
 
 const listColumns = [
@@ -75,6 +80,7 @@ const listColumns = [
 ]
 
 async function loadList(page = listPage.value) {
+  error.value = ''
   listLoading.value = true
   try {
     const data = await prescriptionApi.listMine({
@@ -113,19 +119,20 @@ function goPage(delta) {
   loadList(next)
 }
 
-/** 从列表打开处方：加载详情后滚动到编辑区，医生不需要记处方 ID。 */
-async function openPrescription(id) {
-  busy.value = true
-  error.value = ''
-  try {
-    await hydrate(await prescriptionApi.detail(id))
-    await nextTick()
-    editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  } catch (e) {
-    error.value = e.status === 403 ? '该处方不属于当前医生' : e.message
-  } finally {
-    busy.value = false
-  }
+function listState() {
+  return { prescriptionList: { keyword: listKeyword.value, status: listStatus.value, page: listPage.value } }
+}
+
+function openPrescription(id) {
+  router.push({ path: route.path, state: listState(), query: { prescriptionId: String(id) } })
+}
+
+function openNewDraft() {
+  router.push({ path: route.path, state: listState(), query: { draft: '1' } })
+}
+
+function backToList() {
+  router.replace({ path: route.path, state: listState() })
 }
 
 /* ----------------------------- 结构化剂量与单位联动 ----------------------------- */
@@ -313,7 +320,7 @@ function drugOptions(record) {
 const doseWarnings = computed(() => {
   const warnings = []
   form.items.forEach((item, index) => {
-    const name = drugById(item.drugId)?.name || `第 ${index + 1} 行`
+    const name = (editable.value ? drugById(item.drugId)?.name : item.drugName) || `第 ${index + 1} 行`
     const quantity = Number(item.quantity)
     const frequency = item.frequencyPerDay === null || item.frequencyPerDay === ''
       ? null : Number(item.frequencyPerDay)
@@ -344,6 +351,24 @@ const columns = [
   { title: '用法用量', key: 'dosage', width: 240 },
   { title: '操作', key: 'actions', width: 120, fixed: 'right', align: 'center' },
 ]
+
+/** 只读详情用普通表格展示，不用置灰输入框，避免“看不清”。 */
+const readonlyColumns = [
+  { title: '#', key: 'index', width: 52, align: 'center' },
+  { title: '药品', key: 'drug', width: 210 },
+  { title: '单价', key: 'price', width: 90 },
+  { title: '小计', key: 'subtotal', width: 90 },
+  { title: '数量', key: 'quantity', width: 100 },
+  { title: '单次剂量', key: 'dose', width: 140 },
+  { title: '每日次数', key: 'frequency', width: 110 },
+  { title: '天数', key: 'days', width: 90 },
+  { title: '用法用量', key: 'dosage' },
+]
+
+function readDose(item) {
+  if (item.singleDose === null || item.singleDose === undefined || item.singleDose === '') return '—'
+  return `${formatNumber(item.singleDose)}${unitLabel(item.doseUnit)}`
+}
 
 let itemSeq = 0
 function nextKey() { itemSeq += 1; return itemSeq }
@@ -403,14 +428,16 @@ function validate({ forSubmit = false } = {}) {
   return ''
 }
 
-async function hydrate(data) {
+async function hydrate(data, request = requestId) {
   const missing = new Set((data.items || []).map(item => String(item.drugId)).filter(id => !drugById(id)))
   // A saved prescription can reference a drug outside the currently visible search results.
-  for (let page = 1; missing.size; page++) {
+  for (let page = 1; canEdit(data.status) && missing.size; page++) {
     const result = await drugApi.list({ page, size: 100 })
+    if (request !== requestId) return
     cacheDrugs(result.items.filter(row => missing.delete(String(row.id))))
     if (!result.items.length || page * result.size >= Number(result.total)) break
   }
+  if (request !== requestId) return
   Object.assign(form, {
     id: String(data.id),
     prescriptionNo: data.prescriptionNo,
@@ -425,7 +452,7 @@ async function hydrate(data) {
     items: (data.items || []).map((item) => ({
       key: nextKey(),
       drugId: String(item.drugId),
-      drugName: item.drugNameSnapshot,
+      ...snapshotItem(item),
       quantity: item.quantity,
       dosage: item.dosage ?? '',
       days: item.days,
@@ -445,19 +472,10 @@ function newDraft(orderId = '') {
   error.value = ''
 }
 
-/** 从接诊工作台带订单进来：已有处方自动打开，没有则新建草稿。 */
-async function openFromWorkbench(orderId) {
-  try {
-    await hydrate(await prescriptionApi.byOrder(orderId))
-  } catch (e) {
-    if (e.status === 403 || e.status === 404) newDraft(orderId)
-    else error.value = e.message
-  }
-}
-
 async function saveDraft() {
   error.value = validate()
   if (error.value) return
+  const request = requestId
   busy.value = true
   pending.value = 'save'
   try {
@@ -465,10 +483,12 @@ async function saveDraft() {
     const data = isUpdate
       ? await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
       : await prescriptionApi.createDraft(form.orderId, payload())
-    await hydrate(data)
+    await hydrate(data, request)
+    if (request !== requestId) return
     message.success(isUpdate ? '处方草稿已保存，可继续编辑' : '处方草稿已创建，可继续编辑')
-    await loadList(isUpdate ? listPage.value : 1)
+    if (!isUpdate) await router.replace({ path: route.path, state: listState(), query: { prescriptionId: form.id } })
   } catch (e) {
+    if (request !== requestId) return
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
   } finally {
     busy.value = false
@@ -483,15 +503,18 @@ async function submit() {
     error.value = '请先保存草稿，再提交审核'
     return
   }
+  const request = requestId
   busy.value = true
   pending.value = 'submit'
   try {
     const saved = await prescriptionApi.updateDraft(form.id, { ...payload(), version: form.version })
-    await hydrate(saved)
-    await hydrate(await prescriptionApi.submit(form.id, form.version))
+    await hydrate(saved, request)
+    if (request !== requestId) return
+    await hydrate(await prescriptionApi.submit(form.id, form.version), request)
+    if (request !== requestId) return
     message.success('处方已提交药师审核')
-    await loadList()
   } catch (e) {
+    if (request !== requestId) return
     error.value = e.status === 409 ? `处方状态或版本已变化：${e.message}` : e.message
   } finally {
     busy.value = false
@@ -504,6 +527,7 @@ async function resolvePrescription(action) {
   if (action === 'cancel' && reason.length < 2) {
     return
   }
+  const request = requestId
   busy.value = true
   pending.value = action
   error.value = ''
@@ -511,11 +535,12 @@ async function resolvePrescription(action) {
     const result = action === 'withdraw'
       ? await prescriptionApi.withdraw(form.id, form.version)
       : await prescriptionApi.cancel(form.id, form.version, reason)
-    await hydrate(result)
+    await hydrate(result, request)
+    if (request !== requestId) return
     showCancel.value = false
     message.success(action === 'withdraw' ? '已撤回，处方回到草稿' : '处方已作废')
-    await loadList()
   } catch (e) {
+    if (request !== requestId) return
     showCancel.value = false
     error.value = e.message
   } finally {
@@ -535,59 +560,76 @@ async function loadOptions(fetchPage, filters) {
   }
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    orders.value = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
-  } catch (e) {
-    error.value = `订单加载失败：${e.message}`
+// 详情由路由驱动。只在编辑时加载目录，历史处方不依赖当前药品是否仍在售。
+watch(() => route.query, async ({ prescriptionId, orderId, draft }) => {
+  if (route.name !== 'doctor-prescriptions') return
+  const request = ++requestId
+  detailReady.value = false
+  showCancel.value = false
+  cancelReason.value = ''
+  newDraft()
+  loading.value = detailMode.value
+  if (!detailMode.value) {
+    await loadList()
+    return
   }
+  window.scrollTo(0, 0)
   try {
-    await searchDrugs()
+    let data
+    if (prescriptionId) data = await prescriptionApi.detail(prescriptionId)
+    else if (orderId) data = await prescriptionForOrder(orderId, orderApi, prescriptionApi)
+    else if (draft !== '1') throw new Error('无效的处方入口')
+    if (request !== requestId) return
+    if (!data || canEdit(data.status)) {
+      await searchDrugs()
+      if (!data) {
+        const rows = await loadOptions(orderApi.doctorList, { status: 'IN_CONSULTATION' })
+        if (request !== requestId) return
+        orders.value = rows
+        if (orderId && !rows.some(row => String(row.id) === orderId)) throw new Error('该订单已不在问诊中')
+      }
+    }
+    if (request !== requestId) return
+    if (data) await hydrate(data, request)
+    else newDraft(orderId)
+    if (request === requestId) detailReady.value = true
   } catch (e) {
-    error.value = `药品加载失败：${e.message}`
+    if (request === requestId) error.value = e.status === 403 ? '无权访问该订单或处方' : e.message
   } finally {
-    loading.value = false
+    if (request === requestId) loading.value = false
   }
-}
-
-onMounted(async () => {
-  await load()
-  await loadList(1)
-  const prescriptionId = route.query.prescriptionId
-  if (prescriptionId) {
-    await openPrescription(String(prescriptionId))
-  } else if (route.query.orderId) {
-    await openFromWorkbench(String(route.query.orderId))
-  } else {
-    newDraft()
-  }
-})
+}, { immediate: true })
 </script>
 
 <template>
   <div class="page">
     <div class="page-head">
       <div>
-        <h1 class="page-title">处方管理</h1>
+        <h1 class="page-title">
+          {{ detailMode ? (!detailReady || form.id ? '处方详情' : '新建处方') : '处方管理' }}
+        </h1>
       </div>
       <div class="page-actions">
-        <a-button :loading="loading" :disabled="loading || busy" @click="load">
-          <template #icon><ReloadOutlined /></template>
-          刷新数据
-        </a-button>
-        <a-button type="primary" @click="newDraft()">
-          <template #icon><PlusOutlined /></template>
-          新建草稿
-        </a-button>
+        <template v-if="detailMode">
+          <a-button :disabled="busy" @click="backToList">返回处方列表</a-button>
+        </template>
+        <template v-else>
+          <a-button :loading="listLoading" :disabled="listLoading || busy" @click="loadList()">
+            <template #icon><ReloadOutlined /></template>
+            刷新数据
+          </a-button>
+          <a-button type="primary" @click="openNewDraft">
+            <template #icon><PlusOutlined /></template>
+            新建草稿
+          </a-button>
+        </template>
       </div>
     </div>
 
     <a-alert v-if="error" type="error" show-icon :message="error" class="page-alert" />
 
     <!-- 我的处方：用患者姓名 / 状态查找，不再要求医生记住处方 ID -->
-    <a-card :bordered="false" class="list-card">
+    <a-card v-if="!detailMode" :bordered="false" class="list-card">
       <template #title>
         <a-space :size="12" wrap>
           <span>我的处方</span>
@@ -680,12 +722,11 @@ onMounted(async () => {
     </a-card>
 
     <div v-if="loading" class="loading-block">
-      <a-typography-text type="secondary">正在加载订单和药品…</a-typography-text>
+      <a-typography-text type="secondary">正在加载处方…</a-typography-text>
       <a-skeleton active :paragraph="{ rows: 8 }" />
     </div>
 
-    <template v-else>
-      <div ref="editorRef" class="editor-anchor" />
+    <template v-else-if="detailMode && detailReady">
 
       <a-alert
         v-if="form.status === 'REJECTED'"
@@ -709,85 +750,93 @@ onMounted(async () => {
         class="page-alert"
       />
 
-      <!-- 基本信息 -->
-      <a-card :bordered="false" title="基本信息">
-        <template #extra>
-          <a-space :size="8" wrap>
+      <!-- 基本信息与处方明细合并为同一张处方卡片 -->
+      <a-card :bordered="false" class="rx-card">
+        <template #title>
+          <a-space :size="12" wrap>
+            <span>{{ editable ? (form.id ? '处方信息' : '新建处方') : '处方详情' }}</span>
             <a-tag :color="statusColor[form.status] || 'default'">
               {{ statusLabel[form.status] || form.status }}
             </a-tag>
           </a-space>
         </template>
+        <template #extra>
+          <a-typography-text type="secondary" class="rx-total">
+            总额 <strong>¥{{ form.totalAmount || '0.00' }}</strong>
+          </a-typography-text>
+        </template>
 
-        <a-form layout="vertical" :model="form" @submit.prevent>
-          <a-form-item label="进行中订单">
-            <a-select
-              v-model:value="form.orderId"
-              :options="orderOptions"
-              placeholder="请选择问诊中的订单"
-              show-search
-              option-filter-prop="label"
-              allow-clear
-              :disabled="Boolean(form.id)"
-            />
-            <template #extra>
-              <span v-if="form.id">已保存的处方不能更换订单；需要换单请新建草稿。</span>
-            </template>
-          </a-form-item>
+        <a-descriptions
+          v-if="form.id"
+          :column="{ xs: 1, sm: 2, lg: 4 }"
+          size="small"
+          bordered
+          class="meta"
+        >
+          <a-descriptions-item label="处方号">
+            <span class="mono">{{ form.prescriptionNo }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="患者">
+            {{ form.patientName || `ID ${form.patientId}` }}
+          </a-descriptions-item>
+          <a-descriptions-item label="所属订单">
+            <span class="mono">#{{ form.orderId }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="状态版本">
+            <span class="mono">v{{ form.version }}</span>
+          </a-descriptions-item>
+        </a-descriptions>
 
-          <a-descriptions
-            v-if="form.id"
-            :column="{ xs: 1, sm: 2, lg: 4 }"
-            size="small"
-            bordered
-            class="meta"
-          >
-            <a-descriptions-item label="处方号">
-              <span class="mono">{{ form.prescriptionNo }}</span>
-            </a-descriptions-item>
-            <a-descriptions-item label="患者">{{ form.patientName || `ID ${form.patientId}` }}</a-descriptions-item>
-            <a-descriptions-item label="状态版本">
-              <span class="mono">v{{ form.version }}</span>
-            </a-descriptions-item>
-            <a-descriptions-item label="保存后总额">¥{{ form.totalAmount }}</a-descriptions-item>
-          </a-descriptions>
+        <template v-if="editable">
+          <a-form layout="vertical" :model="form" @submit.prevent>
+            <a-form-item v-if="!form.id" label="进行中订单">
+              <a-select
+                v-model:value="form.orderId"
+                :options="orderOptions"
+                placeholder="请选择问诊中的订单"
+                show-search
+                option-filter-prop="label"
+                allow-clear
+              />
+            </a-form-item>
 
-          <a-form-item label="诊断">
-            <a-textarea
-              v-model:value="form.diagnosis"
-              :rows="4"
-              :maxlength="500"
-              show-count
-              :disabled="!editable"
-              placeholder="草稿可暂留空，提交审核前必须填写"
-            />
-          </a-form-item>
-        </a-form>
-      </a-card>
+            <a-form-item label="诊断">
+              <a-textarea
+                v-model:value="form.diagnosis"
+                :rows="3"
+                :maxlength="500"
+                show-count
+                placeholder="草稿可暂留空，提交审核前必须填写"
+              />
+            </a-form-item>
+          </a-form>
+        </template>
+        <div v-else class="rx-diagnosis">
+          <span class="rx-label">诊断</span>
+          <p>{{ form.diagnosis || '未填写诊断' }}</p>
+        </div>
 
       <!-- 处方明细：1–5 条，行内可编辑；天数放在用法用量前，所有剂量字段联动 -->
-      <a-card :bordered="false">
-        <template #title>
+        <div class="items-head">
           <a-space :size="12" wrap>
-            <span>处方明细</span>
+            <strong>处方明细</strong>
             <a-typography-text type="secondary" class="section-hint">
-              1–5 条；数量按最小单位自动折算，金额按单价 × 数量计算
+              {{ editable ? '1–5 条；数量按最小单位自动折算，金额按单价 × 数量计算' : `${form.items.length} 种药品` }}
             </a-typography-text>
           </a-space>
-        </template>
-        <template #extra>
-          <a-space>
+          <a-space v-if="editable">
             <a-typography-text type="secondary" class="estimate">
               预计总额 <strong>{{ estimatedTotal == null ? '—' : `¥${estimatedTotal}` }}</strong>
             </a-typography-text>
-            <a-button :disabled="!editable || form.items.length >= 5" @click="addItem">
+            <a-button :disabled="form.items.length >= 5" @click="addItem">
               <template #icon><PlusOutlined /></template>
               添加药品
             </a-button>
           </a-space>
-        </template>
+        </div>
 
         <a-table
+          v-if="editable"
           :columns="columns"
           :data-source="form.items"
           row-key="key"
@@ -930,44 +979,74 @@ onMounted(async () => {
           </template>
         </a-table>
 
-        <a-typography-paragraph type="secondary" class="form-tip">
+        <a-table
+          v-else
+          :columns="readonlyColumns"
+          :data-source="form.items"
+          row-key="key"
+          :pagination="false"
+          :scroll="{ x: 1060 }"
+          size="middle"
+          bordered
+        >
+          <template #bodyCell="{ column, record, index }">
+            <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+            <template v-else-if="column.key === 'drug'">
+              <strong>{{ record.drugName }}</strong>
+              <div class="read-spec">{{ record.specification }}</div>
+            </template>
+            <template v-else-if="column.key === 'price'">¥{{ record.unitPrice }}</template>
+            <template v-else-if="column.key === 'subtotal'">¥{{ record.subtotal }}</template>
+            <template v-else-if="column.key === 'quantity'">{{ record.quantity }} 最小单位</template>
+            <template v-else-if="column.key === 'dose'">{{ readDose(record) }}</template>
+            <template v-else-if="column.key === 'frequency'">
+              {{ record.frequencyPerDay ? `每日 ${record.frequencyPerDay} 次` : '—' }}
+            </template>
+            <template v-else-if="column.key === 'days'">{{ record.days }} 天</template>
+            <template v-else-if="column.key === 'dosage'">{{ record.dosage || '—' }}</template>
+          </template>
+        </a-table>
+
+        <a-typography-paragraph v-if="editable" type="secondary" class="form-tip">
           有可换算的药品含量时自动计算最小单位数量；缺少含量或单位不兼容时，请手工核对数量。
         </a-typography-paragraph>
-      </a-card>
 
-      <div class="form-actions">
-        <a-button
-          :disabled="!editable || busy"
-          :loading="pending === 'save'"
-          @click="saveDraft"
-        >
-          {{ form.id ? '保存草稿' : '创建草稿' }}
-        </a-button>
-        <a-button
-          type="primary"
-          :disabled="!editable || busy"
-          :loading="pending === 'submit'"
-          @click="submit"
-        >
-          保存并提交药师审核
-        </a-button>
-        <a-button
-          v-if="form.status === 'PENDING_REVIEW'"
-          :disabled="busy"
-          :loading="pending === 'withdraw'"
-          @click="resolvePrescription('withdraw')"
-        >
-          撤回审核
-        </a-button>
-        <a-button
-          v-if="form.id && editable"
-          danger
-          :disabled="busy"
-          @click="cancelReason = ''; showCancel = true"
-        >
-          {{ form.status === 'REJECTED' ? '废弃驳回处方' : '作废草稿' }}
-        </a-button>
-      </div>
+        <div v-if="editable || form.status === 'PENDING_REVIEW'" class="form-actions">
+          <template v-if="editable">
+            <a-button
+              :disabled="busy"
+              :loading="pending === 'save'"
+              @click="saveDraft"
+            >
+              {{ form.id ? '保存草稿' : '创建草稿' }}
+            </a-button>
+            <a-button
+              type="primary"
+              :disabled="busy"
+              :loading="pending === 'submit'"
+              @click="submit"
+            >
+              保存并提交药师审核
+            </a-button>
+            <a-button
+              v-if="form.id"
+              danger
+              :disabled="busy"
+              @click="cancelReason = ''; showCancel = true"
+            >
+              {{ form.status === 'REJECTED' ? '废弃驳回处方' : '作废草稿' }}
+            </a-button>
+          </template>
+          <a-button
+            v-else
+            :disabled="busy"
+            :loading="pending === 'withdraw'"
+            @click="resolvePrescription('withdraw')"
+          >
+            撤回审核
+          </a-button>
+        </div>
+      </a-card>
       <a-modal
         v-model:open="showCancel"
         title="作废处方"
@@ -1024,9 +1103,6 @@ onMounted(async () => {
   margin-top: 12px;
 }
 
-.editor-anchor {
-  scroll-margin-top: 80px;
-}
 
 .page-alert {
   margin-bottom: 0;
@@ -1038,8 +1114,52 @@ onMounted(async () => {
   white-space: pre-wrap;
 }
 
+.rx-card {
+  margin-bottom: 4px;
+}
+
+.rx-total strong {
+  color: #cf1322;
+}
+
 .meta {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+}
+
+.rx-diagnosis {
+  margin-bottom: 20px;
+}
+
+.rx-label {
+  display: block;
+  margin-bottom: 4px;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 14px;
+}
+
+.rx-diagnosis p {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f7f8fc;
+  color: rgba(0, 0, 0, 0.85);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.items-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 12px;
+  flex-wrap: wrap;
+}
+
+.read-spec {
+  margin-top: 2px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
 }
 
 .section-hint {
