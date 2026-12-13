@@ -81,7 +81,7 @@
 | `POST /consultation-orders/{id}/end` | 医 | `EndOrderRequest` | `ConsultationOrderVO` | 重新检查结束条件 |
 | `POST /consultation-orders/{id}/cancel` | 患 | `CancelOrderRequest` | `ConsultationOrderVO` | 仅待支付或待接诊 |
 | `POST /consultation-orders/{id}/refund` | 管 | `RefundOrderRequest` | `ConsultationOrderVO` | 已取消且待退款，登记已退款 |
-| `GET /consultation-orders/refunds` | 管 | `status=PENDING,keyword=,page=1,size=10` | `PageResponse<ConsultationOrderVO>` | 按退款状态和关键词筛选 |
+| `GET /consultation-orders/refunds` | 管 | `status=PENDING,keyword=,page=1,size=10` | `PageResponse<ConsultationOrderVO>` | 仅查已取消订单，按退款状态和关键词筛选。此处 NONE 表示未支付取消 |
 | `GET /consultation-orders/refunds/summary` | 管 | — | `RefundSummary` | 退款分布和待退款金额 |
 
 ### 5.3 药品
@@ -200,6 +200,7 @@
 - 草稿 diagnosis 最多 500 字，items 必传，可为空数组，提交时需诊断和 1–5 种启用药品。明细 quantity 为 1–999，dosage 非空且最多 255 字，days 为 1–30。singleDose 最小 0.001，最多 3 位小数，doseUnit 最长 10 字，frequencyPerDay 为 1–6。服务端可按剂量重新计算数量。
 - 通过意见最多 255 字，有红色风险时至少 5 字。驳回理由 10–500 字，作废原因 2–255 字。核销凭证号可选，最多 64 字。重复核销已成功的处方返回原结果。
 - 患者按订单查询处方时仅可返回待核销、已核销或因 EXPIRED 作废的最近一张。患者按处方 ID 查询详情、风险和时间线也校验归属与上述可见状态，不符合时返回 40301。队列查询和单张处方查询的权限范围不同。
+- 管理员审计查询按账号 ID 关联当前姓名 operatorName，可为空。operatorId、actorRole 来自日志，系统任务及模拟重置可返回空操作人 ID 和 SYSTEM 角色。action 和 actorRole 的筛选参数使用编码。
 - 统计与审计 from、to 为 yyyy-MM-dd，包含首尾日。to 默认今天，from 默认为 to 减 29 天，含首尾共 30 个自然日。显式传入相同日期时只查一天。比率为小数，展示百分比时由客户端换算。
 
 ## 8 响应数据字段
@@ -223,7 +224,7 @@
 | DoctorReviewVO | `Long id, Long orderId, Long doctorId, int rating, Map<String, Integer> dimensions, List<String> tags, String comment, boolean anonymous, ReviewStatus status, LocalDateTime createdAt` |
 | DoctorRatingVO | `Long doctorId, BigDecimal average, long count` |
 | StatsOverview | `long orderTotal, Map<String, Long> orderStatusCounts, long prescriptionTotal, Map<String, Long> prescriptionStatusCounts, BigDecimal rejectionRate, BigDecimal dispenseRate` |
-| OperationLogVO | `Long id, String action, String targetType, Long targetId, Long operatorId, String actorRole, OperationResult result, Map<String, Object> detail, String clientIp, LocalDateTime createdAt` |
+| OperationLogVO | `Long id, String action, String targetType, Long targetId, Long operatorId, String operatorName, String actorRole, OperationResult result, Map<String, Object> detail, String clientIp, LocalDateTime createdAt` |
 | PrescriptionSummary | `String id, String status, String rejectReason, LocalDateTime dispensedAt` |
 | DrugSafety | `id, name, strength, doseUnit, maxDailyDose, maxDays, allergen, antibioticLevel, version`，Map 查询，空列可能省略 |
 

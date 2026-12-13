@@ -44,7 +44,7 @@ enum "操作结果\nOperationResult" as OperationResult {
 
 interface "用户仓储\nUserRepository" as UserRepository
 interface "审计写入端口\nAuditPort" as AuditPort
-interface "日志查询端口\nOperationLogQueryPort" as OperationLogQueryPort
+interface "日志查询端口\nAuditLogQueryPort" as AuditLogQueryPort
 
 class "认证服务\nAuthAppService" as AuthAppService <<application service>>
 class "账号管理服务\nUserAdminService" as UserAdminService <<application service>>
@@ -54,10 +54,14 @@ User ..> Role
 User ..> UserStatus
 UserRepository ..> User
 AuditPort ..> OperationLog
-OperationLogQueryPort ..> OperationLog
+class AuditEntry {
+  + operatorName : String
+}
+AuditLogQueryPort ..> AuditEntry
+AuditEntry --> OperationLog
 AuthAppService ..> UserRepository
 UserAdminService ..> UserRepository
-AdminStatsService ..> OperationLogQueryPort
+AdminStatsService ..> AuditLogQueryPort
 
 note bottom of OperationLog
   operation_log 只追加；traceId 可空。
