@@ -2,7 +2,7 @@
 
 患者可在 Web 或微信小程序找医生、模拟支付、图文问诊、查看电子处方并评价医生。医生、药师和管理员使用 Web 工作台。两个客户端共用一个 Spring Boot 服务和 MySQL 数据库。请使用虚构演示数据。
 
-[需求与规则](docs/01-requirements/需求规格说明书.md) · [系统设计](docs/02-design/系统设计规格说明书.md) · [需求设计追踪](docs/02-design/需求设计追踪矩阵.md) · [API](docs/03-api/API接口规范.md) · [技术决策](docs/adr) · [部署](deploy/README.md)
+[需求与规则](docs/01-requirements/需求规格说明书.md) · [系统设计](docs/02-design/系统设计规格说明书.md) · [需求设计追踪](docs/02-design/需求设计追踪矩阵.md) · [API](docs/03-api/API接口规范.md) · [技术决策](docs/adr) · [部署](deploy/README.md) · [测试用例与测试报告](docs/04-test/测试用例与测试报告.md)
 
 ## [Web 四角色功能演示](docs/showcase/README.md)
 
