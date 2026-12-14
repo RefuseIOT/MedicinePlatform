@@ -140,7 +140,18 @@ async function submit() {
     } else {
       await auth.login(form.phone, form.password)
     }
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : roleHome[auth.user.role]
+    // 只接受当前角色工作区内的 redirect，避免从旧角色 URL 登录后落到 403。
+    const rolePrefix = {
+      PATIENT: '/patient',
+      DOCTOR: '/doctor',
+      PHARMACIST: '/pharmacist',
+      ADMIN: '/admin',
+    }
+    const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const prefix = rolePrefix[auth.user.role]
+    const redirect = prefix && requested.startsWith(prefix)
+      ? requested
+      : roleHome[auth.user.role]
     await router.replace(redirect || '/login')
   } catch (e) {
     if (mode.value === 'login' && e.status === 401) error.value = '手机号或密码错误；还没有账号可点击「患者注册」'
