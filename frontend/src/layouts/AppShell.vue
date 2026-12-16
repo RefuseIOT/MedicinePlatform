@@ -33,6 +33,17 @@ function resize() {
 onMounted(() => breakpoint.addEventListener('change', resize))
 onUnmounted(() => breakpoint.removeEventListener('change', resize))
 watch(() => route.path, () => { drawerOpen.value = false })
+
+/** 会话在页面内失效（401、改密、停用账号）时，路由守卫不会重新执行，必须主动回登录页。 */
+watch(
+  () => auth.isLoggedIn,
+  (loggedIn) => {
+    if (!loggedIn) {
+      router.replace({ name: 'login', query: { redirect: route.fullPath } })
+    }
+  },
+  { immediate: true },
+)
 function toggleMenu() {
   if (mobile.value) drawerOpen.value = !drawerOpen.value
   else collapsed.value = !collapsed.value

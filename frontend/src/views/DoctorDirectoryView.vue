@@ -77,9 +77,33 @@ const orderRules = {
   ],
 }
 
-const departmentOptions = computed(() =>
-  departments.value.map((item) => ({ label: item.name, value: String(item.id) })),
-)
+const quickDepartments = computed(() => [
+  { id: undefined, name: '全部' },
+  ...departments.value.filter((item) => item.name),
+])
+
+/** 演示数据里呼吸专科归在内科下，用擅长关键词补一个可点击的快捷入口。 */
+const specialtyShortcuts = [{ name: '呼吸科', keyword: '呼吸' }]
+
+function selectDepartment(id) {
+  filter.departmentId = id == null ? undefined : String(id)
+  onFilterChange()
+}
+
+function isDepartmentActive(id) {
+  return String(filter.departmentId || '') === String(id || '')
+}
+
+function selectSpecialty(item) {
+  filter.departmentId = undefined
+  keyword.value = item.keyword
+  rememberSearch(item.keyword)
+  loadDoctors(1)
+}
+
+function isSpecialtyActive(item) {
+  return !filter.departmentId && keyword.value.trim() === item.keyword
+}
 
 const hasFilter = computed(() => Boolean(
   keyword.value.trim()
@@ -316,17 +340,43 @@ onMounted(async () => {
       </div>
     </div>
 
+    <a-card :bordered="false" class="department-card">
+      <template #title>
+        <a-space :size="10" wrap>
+          <span>按科室找医生</span>
+          <a-typography-text type="secondary" class="department-hint">
+            点击科室快速筛选
+          </a-typography-text>
+        </a-space>
+      </template>
+      <div class="department-chips" role="group" aria-label="按科室筛选医生">
+        <button
+          v-for="department in quickDepartments"
+          :key="String(department.id ?? 'ALL')"
+          type="button"
+          class="department-chip"
+          :class="{ active: isDepartmentActive(department.id) }"
+          @click="selectDepartment(department.id)"
+        >
+          <span class="department-mark">{{ String(department.name).slice(0, 1) }}</span>
+          {{ department.name }}
+        </button>
+        <button
+          v-for="item in specialtyShortcuts"
+          :key="item.name"
+          type="button"
+          class="department-chip"
+          :class="{ active: isSpecialtyActive(item) }"
+          :title="`按擅长搜索${item.name}医生`"
+          @click="selectSpecialty(item)"
+        >
+          <span class="department-mark">{{ item.name.slice(0, 1) }}</span>
+          {{ item.name }}
+        </button>
+      </div>
+    </a-card>
+
     <div class="toolbar filter-toolbar">
-      <a-select
-        v-model:value="filter.departmentId"
-        class="filter-select"
-        aria-label="按科室筛选医生"
-        :options="departmentOptions"
-        placeholder="全部科室"
-        allow-clear
-        :loading="loading"
-        @change="onFilterChange"
-      />
       <a-auto-complete
         v-model:value="keyword"
         class="filter-input"
@@ -598,6 +648,63 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.department-card {
+  margin-bottom: 16px;
+}
+
+.department-hint {
+  font-size: 12px;
+}
+
+.department-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.department-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 6px 16px 6px 8px;
+  border: 1px solid #e3e8f3;
+  border-radius: 12px;
+  background: #f8f9fd;
+  color: #273759;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.department-chip:hover {
+  border-color: #6572dc;
+  background: #f0f2ff;
+}
+
+.department-chip.active {
+  border-color: #303aa6;
+  background: #303aa6;
+  color: #fff;
+}
+
+.department-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #e9edff;
+  color: #303aa6;
+  font-size: 13px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.department-chip.active .department-mark {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
 .filter-toolbar {
   align-items: center;
   flex-wrap: wrap;
